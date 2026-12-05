@@ -1,10 +1,10 @@
 // landmarks/blue-back-cheesecake.js: the Cheesecake Factory block of Blue Back Square (OSM w88854462), east of Isham
 // Road between the library plaza and Memorial Road, running back to Raymond Road.
 //
-// From photos (Wikimedia Commons 2008, Flickr 2009): five storeys. The north end on Isham Road (where the Cheesecake
-// Factory and its ornate cast-stone entrance are) is orange-red brick with wide glazed bays between brick piers, a
-// cream cast-stone shop storey and a low hipped slate roof. The south end, at the Memorial Road corner, is buff with
-// a projecting corner pavilion whose top floor has round-arched windows. Shopfronts with awnings run along both streets.
+// From older photos (Wikimedia Commons 2008, Flickr 2009) and the project's 2018 Street View capture
+// Knq7JSYQ3jdJ9rWbYARZRA: orange-red brick, broad floor-height glazed bays, cream vertical strips and horizontal
+// spandrels, plus a strongly glazed ground floor at the Isham-facing block. The south end, at Memorial Road, is buff
+// with a projecting corner pavilion whose top floor has round-arched windows. Shopfronts with awnings run along both streets.
 import { BB, makeKit, storefront, windows, piers, cornice } from './blue-back-kit.js';
 
 export default function blueBackCheesecake(ctx) {
@@ -37,15 +37,25 @@ export default function blueBackCheesecake(ctx) {
       // buff stretch: paired punched windows with cast-stone heads
       windows(e, s0, BUFF, [0, 1, 2, 3].map(floors), { bay: 2.6, w: 1.5, off: 0.07 });
       e.box(s0, BUFF, H - 4.2, H - 3.9, -0.2, 0.18, BB.stone);
-      // red-brick stretch: glazed bays between piers, three storeys of glass, a band, then the top floor
+      // The Street View shows the Isham facade as a contemporary brick-and-glass wall: broad dark window fields,
+      // buff vertical strips at the brick pier lines, and a light horizontal spandrel at each floor. Keep the glazed
+      // bays individually framed so the facade reads clearly at street distance without a photo texture.
       const g0 = BUFF + 0.6, g1 = e.len;
       piers(e, g0, g1, 5.4, SH + 0.3, H - 0.4, BB.brick, 0.9, 0.3);
       e.bays(g0, g1, 5.4, (c, bw) => {
-        e.plane(c - bw / 2 + 0.55, c + bw / 2 - 0.55, SH + 0.6, SH + 3 * FL - 0.2, 0.05, BB.glassUp);
-        for (let k = 1; k < 3; k++) e.box(c - bw / 2 + 0.5, c + bw / 2 - 0.5, SH + k * FL - 0.25, SH + k * FL + 0.15, -0.1, 0.12, BB.brick);
-        e.box(c - 0.06, c + 0.06, SH + 0.6, SH + 3 * FL - 0.2, 0.03, 0.1, BB.frame);
-        e.plane(c - bw / 2 + 0.55, c + bw / 2 - 0.55, SH + 3 * FL + 0.5, SH + 4 * FL - 0.5, 0.05, BB.glassUp);
+        const a = c - bw / 2 + 0.48, b = c + bw / 2 - 0.48;
+        for (let k = 0; k < 4; k++) {
+          const y0 = SH + k * FL + 0.55, y1 = SH + (k + 1) * FL - 0.5;
+          e.plane(a, b, y0, y1, 0.05, BB.glassUp);
+          // Heavy dark mullions and a cross rail make the large reflective panels read from the sidewalk.
+          e.box(c - 0.055, c + 0.055, y0, y1, 0.03, 0.13, BB.dark);
+          e.box(a, b, y0 + (y1 - y0) * 0.57, y0 + (y1 - y0) * 0.57 + 0.075, 0.03, 0.13, BB.dark);
+          if (k < 3) e.box(c - bw / 2 + 0.1, c + bw / 2 - 0.1, SH + (k + 1) * FL - 0.48,
+            SH + (k + 1) * FL - 0.12, -0.08, 0.18, BB.stone);
+        }
       });
+      // Fine pale strips on the outward brick piers echo the light vertical panel joints in the reference.
+      piers(e, g0, g1, 5.4, SH + 0.4, H - 0.5, BB.stone, 0.2, 0.4);
       e.box(g0, g1, SH + 3 * FL, SH + 3 * FL + 0.35, -0.2, 0.36, BB.stone);
       // the Cheesecake Factory entrance: a tall cast-stone surround with a scrolled crest (painted, text-free)
       const ce = e.len - 9;

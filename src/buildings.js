@@ -255,7 +255,7 @@ export function buildBuildings(data, heightAt, skip = new Set()) {
 
   const material = buildingMaterial(), group = new THREE.Group();
   let triangles = 0;
-  for (const B of chunks.values()) { const m = B.mesh(material); triangles += B.P.length / 9; group.add(m); }
+  for (const B of chunks.values()) { const m = B.mesh(material); m.castShadow = true; triangles += B.P.length / 9; group.add(m); }
   return { group, grid, records, material, stats: { buildings: extruded, chunks: chunks.size, drawCalls: chunks.size, triangles, styles: count } };
 }
 
@@ -364,7 +364,7 @@ function buildingMaterial() {
           float tv = vWorld.y / 0.14, k = 1.0 - smoothstep(0.012, 0.035, fwidth(vWorld.y));
           col *= 1.0 - k * 0.12 * smoothstep(0.75, 1.0, fract(tv));
         }
-        gl_FragColor = vec4(fog(twoTone(col, n, 1.0), vWorld), 1.0);
+        gl_FragColor = vec4(fog(twoTone(col, n, sunShadow(vWorld, n)), vWorld), 1.0);
         #include <colorspace_fragment>
       }`,
   });

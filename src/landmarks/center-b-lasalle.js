@@ -64,9 +64,18 @@ export function centerBStarbucks(ctx) { return build(ctx, 4.4, CB.brickDark, { a
 export function centerB25LaSalle(ctx) { return build(ctx, 5.2, '#a8805c', { awnings: [CB.awnBlack, CB.awnGreen, CB.awnBurg], bay: 4.8, seed: 1, only: 'lasalle' }).mesh(); }
 // 30-36 LaSalle: one storey to the street, the deeper rear part under a low tan-shingled pitched roof (LiDAR ridge ~7 m)
 export function centerB30LaSalle(ctx) {
-  const kit = build(ctx, 4.8, CB.brick, { awnings: [CB.awnBlack, '#8a2f2a', CB.awnTan], bay: 4.6, seed: 0, only: 'lasalle' });
+  // The 26 LaSalle Street View shows this row's narrow brick shopfront under a small half-timbered gable, beside
+  // the larger pale JoS. A. Bank frontage. Keep the low eave at the shop row height; only one bay rises into the gable.
+  const kit = build(ctx, 4.8, CB.brick, { awnings: [CB.awnGreen, CB.awnBlack], bay: 4.6, seed: 0, only: 'lasalle' });
   const E = kit.edges(), eF = E.find(e => facing(e) === 'lasalle');
-  if (eF) kit.gableBlock(eF, 1.5, eF.len - 1.5, -26, -9, 4.9, 7.0, '#9b8466', CB.brick);
+  if (eF) {
+    // The dark green fabric awnings and brick/Tudor shop bay read clearly from the road; the rear roof mass is
+    // retained from the LiDAR/aerial estimate and kept behind the shallow front gable.
+    kit.frontGable(eF, eF.len * 0.57, 4.0, 4.25, 6.2, 0.34, {
+      wall: CB.stucco, roof: CB.slate, back: -0.7, timber: CB.timber,
+    });
+    kit.gableBlock(eF, 1.5, eF.len - 1.5, -26, -9, 4.9, 7.0, '#9b8466', CB.brick);
+  }
   return kit.mesh();
 }
 

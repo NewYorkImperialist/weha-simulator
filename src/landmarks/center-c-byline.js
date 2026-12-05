@@ -6,7 +6,7 @@
 // From the building's own exterior photo (thebylineweha.com, 2025) and the 920 entrance photo: five storeys, about
 // 19 m: a tall glazed shop storey with white piers under a white fascia band, then four apartment floors in bays of
 // charcoal brick, wood-look cladding and big white-framed windows; a slim charcoal-brick corner tower on the west end
-// (the vertical sign, not modelled), and a flat roof whose east half cantilevers out as a thin white canopy with a
+// (with its circular B mark), and a flat roof whose east half cantilevers out as a thin white canopy with a
 // wood soffit. Flat dark membrane roof (2023+ aerial).
 import { CC, makeCC } from './center-c-kit.js';
 
@@ -68,6 +68,31 @@ export default function byline(ctx) {
   bigWin(26.5, 32.0);
   // white spandrel bands between floors on the glazed bays
   for (const y of floors.slice(1)) for (const [a0, a1] of [[3.3, 7.3], [15.3, 19.85], [26.3, 32.4]]) span(a0, a1, y - 0.05, y + 0.35, -0.1, 0.18, WHITE);
+  // Street View at 924 Farmington clearly shows the adjacent 920 Byline tower, its round B logo, and the 920
+  // address on the shop fascia. Keep these as a handful of merged, low-poly sign pieces rather than photo texture.
+  const logoS = S(1.48), logoY = Y(11.9);
+  C.disc(E, logoS, logoY, 0.59, 0.35, '#eeeae2', 16);
+  C.disc(E, logoS, logoY, 0.50, 0.39, '#20262c', 16);
+  // compact block B inside the circular mark
+  span(1.39, 1.51, 11.48, 12.32, 0.44, 0.49, WHITE);
+  for (const [y0, y1] of [[12.20, 12.32], [11.85, 11.97], [11.48, 11.60]]) span(1.46, 1.79, y0, y1, 0.44, 0.49, WHITE);
+  span(1.70, 1.82, 12.02, 12.20, 0.44, 0.49, WHITE);
+  span(1.70, 1.82, 11.60, 11.85, 0.44, 0.49, WHITE);
+  // address in small raised strokes on the white fascia, centered over the west storefront
+  const segs = {
+    top: [0.10, 0.28, 0.45, 0.34], mid: [0.10, 0.00, 0.45, 0.06], bot: [0.10, -0.27, 0.45, -0.21],
+    ul: [0.06, 0.07, 0.12, 0.27], ur: [0.43, 0.07, 0.49, 0.27],
+    ll: [0.06, -0.20, 0.12, -0.01], lr: [0.43, -0.20, 0.49, -0.01],
+  };
+  const digits = { '9': ['top', 'ul', 'ur', 'mid', 'lr', 'bot'], '2': ['top', 'ur', 'mid', 'll', 'bot'], '0': ['top', 'ul', 'ur', 'll', 'lr', 'bot'] };
+  const addressX = 5.0, addressY = GF - 0.38;
+  [...'920'].forEach((digit, i) => {
+    const x = addressX + i * 0.55;
+    for (const key of digits[digit]) {
+      const [x0, y0, x1, y1] = segs[key];
+      span(x + x0, x + x1, addressY + y0, addressY + y1, 0.53, 0.57, '#424148');
+    }
+  });
   // the roof edge: a white fascia over the west half, the cantilevered canopy over the east half
   span(3.3, 20.0, TOP - 0.2, PAR + 0.2, -0.2, 0.75, WHITE);
   L.box(20.0, 35.2, PAR, PAR + 0.45, -9, FB + 1.6, WHITE);

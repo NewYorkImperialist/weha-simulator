@@ -3,7 +3,8 @@
 //
 // Shops (OSM POIs, north to south): Nero Kitchen and The Next Chapter books (13), Citizens Bank and Homewatch
 // CareGivers (15), SIGHT and Kaoud Rugs (17).
-// From photos (Bing image results of listing / shop photos, 15 S Main retail listing and Kaoud Rugs' own page): red-brick
+// From photos (Bing image results of listing / shop photos, 15 S Main retail listing and Kaoud Rugs' own page) and the
+// project's partial 2024 Street View capture at 24 S Main (pano b8Sed2mE2DJc_I41BiryZw): red-brick
 // piers between big shop windows, a sign board over each shop (green Citizens, white Play It Again Sports at the time,
 // black Kaoud Rugs), and above them a sloped false-mansard of grey horizontal siding, with a small white gable holding
 // a round clock. LiDAR (2016): flat roof 4.9 m, the street front rises to 6.4 m (the mansard), rooftop units ~6 m.
@@ -31,7 +32,13 @@ export default function strip(ctx) {
       e.plane(a, b, Y(g + 0.6), SH - 0.9, 0.03, GLASS);
       e.box(a, b, Y(g + 0.35), Y(g + 0.6), -0.1, 0.12, BRICK);                 // brick sill wall
       e.box(a, b, SH - 0.95, SH - 0.85, 0, 0.08, DARK);
-      const mid = (a + b) / 2; e.box(mid - 0.04, mid + 0.04, Y(g + 0.6), SH - 0.9, 0, 0.07, DARK); // door / mullion
+      // The captured South Main frontage reads as separated display bays behind the sign band. Fine mullions and a
+      // transom rail break each broad pane into storefront-scale glazing, matching the visible shop windows.
+      for (const f of [0.25, 0.5, 0.75]) {
+        const x = a + (b - a) * f;
+        e.box(x - 0.035, x + 0.035, Y(g + 0.6), SH - 0.9, 0, 0.07, DARK);
+      }
+      e.box(a, b, SH - 1.45, SH - 1.37, 0, 0.08, DARK);
     }
     for (const s of piersAt) e.box(s - 0.45, s + 0.45, Y(g + 0.35), SH, -0.1, 0.22, BRICK);
     for (const [a, b, col] of signs) e.box(a, b, SH - 0.8, SH - 0.05, 0, 0.16, col);

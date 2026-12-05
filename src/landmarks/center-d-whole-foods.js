@@ -81,6 +81,34 @@ export default function wholeFoods(ctx) {
       }
     }
   }
+  // The Raymond Road Street View capture shows a fenced outdoor seating strip along the long west
+  // storefront: three muted teal umbrellas over dark cafe tables, with a black metal rail by the walk.
+  // Keep the furniture simple and low-poly; it is a streetscape detail rather than an image texture.
+  const westFront = E.find(e => e.nx < -0.85 && e.len > 50);
+  if (westFront) {
+    const patioY = yG + 0.08;
+    westFront.box(11, westFront.len - 10, patioY, patioY + 0.08, 5.0, 5.12, '#24272a'); // low rail sill
+    for (let s = 11; s <= westFront.len - 10; s += 1.8) {
+      westFront.box(s - 0.035, s + 0.035, patioY, patioY + 1.05, 4.96, 5.12, '#24272a');
+    }
+    westFront.box(11, westFront.len - 10, patioY + 0.98, patioY + 1.06, 4.96, 5.12, '#24272a'); // top rail
+    for (const s of [19, 29, 39]) {
+      const [x, z] = westFront.at(s, 3.0);
+      K.cyl(x, z, 0.045, 0.045, patioY, patioY + 0.7, '#343438', 8); // table pedestal
+      K.cyl(x, z, 0.56, 0.56, patioY + 0.66, patioY + 0.76, '#554a40', 12); // round table
+      K.cyl(x, z, 0.035, 0.035, patioY + 0.74, patioY + 2.45, '#343438', 8); // umbrella pole
+      for (let k = 0; k < 6; k++) {
+        const a = k * Math.PI / 3, col = k % 2 ? '#4c817c' : '#598f89';
+        K.cyl(x, z, 1.02, 0.16, patioY + 2.3, patioY + 2.62, col, 3, false, a, Math.PI / 3);
+      }
+      for (const ds of [-0.9, 0.9]) {
+        const [cx, cz] = westFront.at(s + ds, 3.1);
+        K.box(cx, patioY + 0.03, cz, 0.46, 0.08, 0.46, '#37383b'); // chair seat
+        K.box(cx, patioY + 0.12, cz - 0.2, 0.46, 0.58, 0.08, '#37383b'); // chair back
+        for (const dx of [-0.17, 0.17]) K.box(cx + dx, patioY + 0.12, cz, 0.045, 0.4, 0.045, '#37383b');
+      }
+    }
+  }
   // the gables over the front: big one over the entrance projection, smaller ones along the roof
   const north = E.filter(e => e.nz < -0.85 && e.len > 6);
   const entr = north.reduce((a, e) => (Math.abs(e.ax - 235) < Math.abs(a.ax - 235) ? e : a));

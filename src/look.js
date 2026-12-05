@@ -9,6 +9,7 @@
 // Colours are sRGB hex here; THREE.Color converts them to linear for the shaders, and every material ends with the
 // same fog() call so nothing pops out at distance.
 import * as THREE from 'three';
+import { SHADOW, SHADOW_UNIFORMS } from './shadows.js';
 
 export const palette = {
   // West Hartford Center, late October, golden hour (DESIGN.md). Low sun from the west-southwest, warm amber light,
@@ -80,13 +81,16 @@ export const U = {
   uFog: { value: new THREE.Vector4(...palette.fog) }, uFogDesat: { value: palette.fogDesat },
   uSkyTop: { value: lin(palette.skyTop) }, uSkyMid: { value: lin(palette.skyMid) }, uSunColor: { value: lin(palette.sun) },
 };
+Object.assign(U, SHADOW_UNIFORMS); // the sun's shadow maps (shadows.js): every material that spreads U gets them
 U.uAirMid = { value: U.uSkyMid.value }; // the same colour under a name no other shader declares (FOG uses it)
 
 // Two-tone lighting. One sun; each fragment is lit or in shade with a tight terminator. Shade multiplies the
 // surface's own colour (it keeps its hue: red stays red, grass stays green) and never gets brighter than ~60% of lit.
-// There are no shadow maps in the starter; `shadow` is there so you can plug one in (0 = in cast shadow, 1 = lit).
+// `shadow` is the cast shadow (0 = in cast shadow, 1 = lit): pass sunShadow(worldPos, normal) from shadows.js (SHADOW,
+// included here), so a cast shadow goes to the same cool shade colour as a face turned from the sun, never to black.
 export const LIGHT = /* glsl */`
 uniform vec3 uSunDir, uSunTint, uShadeMul, uBounce;
+${SHADOW}
 float luma(vec3 c) { return dot(c, vec3(0.2126, 0.7152, 0.0722)); }
 vec3 twoTone(vec3 albedo, vec3 n, float shadow) {
   float ndl = dot(n, uSunDir);
@@ -158,7 +162,8 @@ export function solidMaterial() {
     fragmentShader: /* glsl */`${LIGHT}${FOG}
       varying vec3 vCol, vN, vWorld;
       void main() {
-        gl_FragColor = vec4(fog(twoTone(vCol, normalize(vN), 1.0), vWorld), 1.0);
+        vec3 n = normalize(vN);
+        gl_FragColor = vec4(fog(twoTone(vCol, n, sunShadow(vWorld, n)), vWorld), 1.0);
         #include <colorspace_fragment>
       }`,
   });

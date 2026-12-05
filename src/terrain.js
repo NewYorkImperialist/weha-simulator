@@ -132,7 +132,8 @@ export function buildTerrain(field, groundTex) {
             albedo = mix(albedo, asph * tint, cov(dR, fR));
           }
         }
-        gl_FragColor = vec4(fog(twoTone(albedo, normalize(vN), 1.0), vWorld), 1.0);
+        vec3 n = normalize(vN);
+        gl_FragColor = vec4(fog(twoTone(albedo, n, sunShadow(vWorld, n)), vWorld), 1.0);
         #include <colorspace_fragment>
       }`,
   });

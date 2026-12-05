@@ -148,9 +148,25 @@ function farMaterial(uNear) {
     fragmentShader: /* glsl */`${LIGHT}${FOG}
       varying vec3 vCol, vN, vWorld;
       void main() {
-        gl_FragColor = vec4(fog(twoTone(vCol, normalize(vN), 1.0), vWorld), 1.0);
+        vec3 n = normalize(vN);
+        gl_FragColor = vec4(fog(twoTone(vCol, n, sunShadow(vWorld, n)), vWorld), 1.0);
         #include <colorspace_fragment>
       }`,
+  });
+}
+
+// The far tier in the sun's depth pass (shadows.js): the same cut-out, no colour.
+function farDepthMaterial(uNear) {
+  return new THREE.ShaderMaterial({
+    uniforms: { uNear }, colorWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 2.2, polygonOffsetUnits: 2,
+    vertexShader: /* glsl */`
+      uniform vec4 uNear;
+      void main() {
+        mat4 m = modelMatrix * instanceMatrix;
+        if (distance(m[3].xyz, uNear.xyz) < uNear.w) { gl_Position = vec4(0.0, 0.0, -2.0, 1.0); return; }
+        gl_Position = projectionMatrix * viewMatrix * m * vec4(position, 1.0);
+      }`,
+    fragmentShader: /* glsl */`void main() { gl_FragColor = vec4(1.0); }`,
   });
 }
 
@@ -297,12 +313,12 @@ export function buildTrees(data, heightAt, buildings, ground) {
     const m = new THREE.InstancedMesh(g, nearMat, cap);
     m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(cap * 3), 3).setUsage(THREE.DynamicDrawUsage);
-    m.count = 0; m.frustumCulled = false; m.name = `trees-near-${k}`;
+    m.count = 0; m.frustumCulled = false; m.name = `trees-near-${k}`; m.castShadow = true;
     group.add(m);
     return m;
   });
   // ---------------------------------------------------------------- far tier
-  const uNear = { value: new THREE.Vector4(0, -1e5, 0, 0) }, farProtos = farPrototypes(phone), farMat = farMaterial(uNear), cells = new Map();
+  const uNear = { value: new THREE.Vector4(0, -1e5, 0, 0) }, farProtos = farPrototypes(phone), farMat = farMaterial(uNear), farDepth = farDepthMaterial(uNear), cells = new Map();
   trees.forEach((t, i) => {
     const k = `${Math.floor(t.x / FAR_CELL)},${Math.floor(t.z / FAR_CELL)}`;
     if (!cells.has(k)) cells.set(k, [[], []]);
@@ -314,7 +330,7 @@ export function buildTrees(data, heightAt, buildings, ground) {
     if (!list.length) return;
     const m = new THREE.InstancedMesh(farProtos[kind], farMat, list.length);
     list.forEach((i, j) => { m.instanceMatrix.array.set(farMats.subarray(i * 16, i * 16 + 16), j * 16); m.instanceColor || m.setColorAt(0, col); m.instanceColor.array.set(cols.subarray(i * 3, i * 3 + 3), j * 3); });
-    m.computeBoundingSphere(); m.name = 'trees-far';
+    m.computeBoundingSphere(); m.name = 'trees-far'; m.castShadow = true; m.userData.shadowMaterial = farDepth; // shadows.js: past the near tier, the blobs cast
     farTris += list.length * farProtos[kind].index.count / 3;
     far.push(m); group.add(m);
   });

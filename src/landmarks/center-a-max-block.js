@@ -47,6 +47,25 @@ export default function maxBlock(ctx) {
       // brick piers between shops
       for (const s of [0.4, 13.1, 25.1, 40.3, L - 0.4]) e.box(s - 0.5, s + 0.5, 0, H - 0.4, -0.2, 0.22, CA.brick);
       e.box(-0.1, L + 0.1, SB1 + 0.3, SB1 + 0.45, -0.2, 0.16, CA.castStone);  // a thin stone string course
+
+      // The 966 Farmington Street View shows Max's outdoor dining set between its red awning and the curb. Model a
+      // compact row of cafe tables and two-tone low umbrellas on the frontage apron, leaving the restaurant doors clear.
+      for (const s of [28.0, 33.0, 38.0]) {
+        const [x, z] = e.at(s, 3.15);
+        kit.cyl(x, z, 0.045, 0.045, 0.05, 0.72, '#343438', 8); // table pedestal
+        kit.cyl(x, z, 0.58, 0.58, 0.68, 0.78, '#554a40', 12); // round cafe table
+        kit.cyl(x, z, 0.035, 0.035, 0.76, 2.35, '#343438', 8); // umbrella pole
+        for (let k = 0; k < 6; k++) {
+          const a = k * Math.PI / 3, col = k % 2 ? '#3d3432' : '#672e2b';
+          kit.cyl(x, z, 1.02, 0.16, 2.28, 2.66, col, 3, false, a, Math.PI / 3);
+        }
+        for (const ds of [-0.9, 0.9]) {
+          const [cx, cz] = e.at(s + ds, 3.35);
+          kit.box(cx, 0.05, cz, 0.46, 0.08, 0.46, '#37383b'); // chair seat
+          kit.box(cx, 0.13, cz - 0.2, 0.46, 0.58, 0.08, '#37383b'); // chair back
+          for (const dx of [-0.17, 0.17]) kit.box(cx + dx, 0.13, cz, 0.045, 0.4, 0.045, '#37383b');
+        }
+      }
     } else if (e === eEast) {
       // the bank's face on the Veterans Memorial green: entrance, ATM, three tall windows
       front(e, 1.2, L - 1.2, { frame: CA.dark, band: '#e8e2d2', text: '#2f6a3e', doors: [L - 4] });

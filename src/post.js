@@ -1,5 +1,5 @@
 // post.js: the cinematic layer (bloom, sun glow / shafts, colour grade), with a lighter tier on phones.
-// Owned by the look agent. createPost returns { render(dt), resize(w, h) }.
+// Owned by the look agent. createPost returns { render(dt), resize(w, h) }. before(): drawn first each frame (shadow maps).
 //
 //   scene -> sceneRT (half float, so the sun, lamps and windows can go brighter than white)
 //     -> bloom: soft-threshold prefilter + 13-tap downsample chain, 9-tap tent upsample back up
@@ -37,7 +37,7 @@ const TIERS = {
   low: { bloomDiv: 4, levels: 3, shaftDiv: 8, shaftTaps: 6, shaftPasses: 2, msaa: 0 },
 };
 
-export function createPost({ renderer, scene, camera, mobile }) {
+export function createPost({ renderer, scene, camera, mobile, before = null }) {
   const params = new URLSearchParams(location.search), q = params.get('q');
   const tierName = q === 'low' || q === 'high' ? q : mobile ? 'low' : 'high';
   const tier = TIERS[tierName];
@@ -230,6 +230,7 @@ export function createPost({ renderer, scene, camera, mobile }) {
 
   function render() {
     renderer.info.reset();
+    before?.(); // shadows.js: the sun's depth maps, counted in this frame's calls
     if (api.bypass) { renderer.setRenderTarget(null); renderer.render(scene, camera); return; } // ?post=0: no post at all
     renderer.setRenderTarget(sceneRT);
     renderer.render(scene, camera);

@@ -404,7 +404,7 @@ export function markingMaterial(fadeFar = 520) {
         float wear = vn(vWorld.xz * 0.9) * 0.6 + vn(vWorld.xz * 3.7 + 4.0) * 0.4; // paint scuffed thin in soft patches
         a *= mix(0.62, 0.95, smoothstep(0.3, 0.62, wear));
         vec3 col = vKind > 0.5 ? vec3(0.80, 0.52, 0.07) : vec3(0.80, 0.79, 0.74);
-        gl_FragColor = vec4(fog(twoTone(col, vec3(0.0, 1.0, 0.0), 1.0), vWorld), a);
+        gl_FragColor = vec4(fog(twoTone(col, vec3(0.0, 1.0, 0.0), sunShadow(vWorld, vec3(0.0, 1.0, 0.0))), vWorld), a);
         #include <colorspace_fragment>
       }`,
   });

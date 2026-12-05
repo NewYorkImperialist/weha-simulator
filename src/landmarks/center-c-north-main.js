@@ -7,7 +7,8 @@
 // - w155557734, 15 North Main (Family Cleaners, Regus offices), west side of the street at Brace Road: three storeys,
 //   ~13.3 m (LiDAR), dark roof with plant. No ground photo found: a 1970s brown-brick office with window bands is a guess.
 // - w155557438, 18 North Main, east side: a 1973 three-storey office (~11.5-12.5 m, LiDAR). The aerial shows a sawtooth
-//   of angled bays down the North Main front; brown brick with bronze glass is a guess.
+//   of angled bays down the North Main front. Street View pano odKLULTzJC50P-7r3DasuA shows dark, reflective glazing
+//   in broad horizontal bands, with narrow brown-brick piers and charcoal mullions.
 import { CC, makeCC, flatBlock, shopfront, punched, ribbon } from './center-c-kit.js';
 
 const WEST = [-1, 0], EAST = [1, 0];
@@ -77,12 +78,23 @@ export function northMain18(ctx) {
       e.bays(0.6, e.len - 0.6, 3.2, c => {
         for (const [y0, y1] of [[g + 0.9, g + 3.0], [g + 4.4, g + 6.5], [g + 7.9, g + 10.0]]) {
           const a = e.at(c - 1.5, 0), b = e.at(c + 1.5, 0), tip = e.at(c + 0.9, 1.1);
-          // a triangular prism: wall facet from a to tip (glass), tip to b (brick)
+          // A shallow sawtooth bay: one dark reflective glass facet and one brick return.
           const P = [[a, tip], [tip, b]];
           P.forEach(([p, q], k) => {
             const f = kit.frame(p[0], p[1], q[0], q[1], 1);
             f.box(0, f.len, y0 - 0.9, y1 + 0.5, -0.05, 0.05, '#7d4d3b');
-            if (k === 0) f.plane(0.15, f.len - 0.15, y0, y1, 0.07, '#3d3f44');
+            if (k === 0) {
+              f.plane(0.15, f.len - 0.15, y0, y1, 0.07, '#30343b');
+              // The captured frontage reads as broad dark window panels. Slim mullions and a strong floor rail
+              // preserve that glassy appearance at street height while keeping the original angled bay rhythm.
+              for (const x of [0.12, f.len / 2, f.len - 0.12]) {
+                f.box(x - 0.045, x + 0.045, y0, y1, 0.08, 0.16, '#20252a');
+              }
+              f.box(0.12, f.len - 0.12, y0 + (y1 - y0) * 0.58, y0 + (y1 - y0) * 0.58 + 0.11,
+                0.08, 0.17, '#20252a');
+              f.box(0.12, f.len - 0.12, y0 - 0.12, y0, -0.02, 0.16, '#a99d8e');
+              f.box(0.12, f.len - 0.12, y1, y1 + 0.12, -0.02, 0.16, '#a99d8e');
+            }
           });
         }
       });

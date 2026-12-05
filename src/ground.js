@@ -106,7 +106,7 @@ export function paintGround(data, field, renderer) {
     const X = x => (x - field.x0) * s, Z = z => (z - field.z0) * s;
     const rgba = (c, a) => `rgba(${Math.round(c.r * 255)},${Math.round(c.g * 255)},${Math.round(c.b * 255)},${a})`;
     const sh = new THREE.Color(palette.canopyShade || '#5a5448'), tmp = new THREE.Color();
-    const shadeIn = rgba(sh, 0.3), shadeMid = rgba(sh, 0.14), clear = rgba(sh, 0);
+    const shadeIn = rgba(sh, 0.12), shadeMid = rgba(sh, 0.05), clear = rgba(sh, 0); // faint: the real cast shadow is shadows.js; this is only contact shade (and all there is past the sun box)
     // pass 1: shade pools, an ellipse stretched away from the low sun
     for (const t of items) {
       const R = t.r * s;

@@ -24,12 +24,18 @@ export default function centerB977(ctx) {
   const s1 = L - GLASS;
   eF.box(-0.1, s1, foot, 0.4, -0.3, 0.1, '#8d8378');
   // shop storey: dark glass between buff piers, buff sign band, red awnings
+  const shopAwning = [CB.awnBlue || '#3269a6', CB.awnBurg, CB.awnBlack, CB.awnTan];
   eF.bays(0.3, s1 - 0.3, 5.2, (c, bw, i) => {
     const w = bw - 0.9;
     eF.plane(c - w / 2, c + w / 2, 0.4, GF - 1.2, 0.04, CB.glass);
+    // Shopfront mullions and door leafs keep the broad display glass from reading as one dark slab.
+    for (const x of [c - w / 2 + 0.12, c + w / 2 - 0.12]) eF.box(x - 0.035, x + 0.035, 0.4, GF - 1.2, 0.08, 0.13, CB.dark);
+    eF.box(c - w * 0.22, c - w * 0.03, 0.4, GF - 1.2, 0.09, 0.14, '#24272c');
+    eF.box(c - w * 0.22, c - w * 0.03, 1.05, 1.12, 0.1, 0.15, CB.frame);
+    eF.box(c - w / 2, c + w / 2, GF - 1.45, GF - 1.36, 0.08, 0.15, CB.dark);
     eF.box(c - w / 2, c + w / 2, GF - 1.2, GF - 1.05, 0, 0.1, CB.dark);
-    kit.slope(eF, c - w / 2, c + w / 2, GF - 1.9, 1.5, GF - 1.15, 0.05, i === 3 ? CB.awnBurg : CB.awnRed);
-    eF.box(c - w / 2, c + w / 2, GF - 2.25, GF - 1.9, 1.42, 1.5, i === 3 ? CB.awnBurg : CB.awnRed);
+    kit.slope(eF, c - w / 2, c + w / 2, GF - 1.9, 1.5, GF - 1.15, 0.05, shopAwning[i % shopAwning.length]);
+    eF.box(c - w / 2, c + w / 2, GF - 2.25, GF - 1.9, 1.42, 1.5, shopAwning[i % shopAwning.length]);
   });
   {
     const n = Math.max(1, Math.round((s1 - 0.6) / 5.2)), bw = (s1 - 0.6) / n;
@@ -38,18 +44,40 @@ export default function centerB977(ctx) {
   eF.box(-0.1, s1, GF - 1.0, GF, -0.3, 0.26, CB.cream);              // buff sign band
   eF.bays(0.3, s1 - 0.3, 5.2, (c, bw, i) => { if (i % 2 === 0) eF.box(c - 1.3, c + 1.3, GF - 0.82, GF - 0.18, 0.26, 0.32, CB.sign); });
   // upper storey: red brick, a buff band of recessed panels, then tall round-arched windows between buff piers
-  const yA = GF + 1.25, yS = H - 1.6;
+  const yA = GF + 0.7, yS = H - 0.9;
   eF.box(-0.1, s1, GF + 0.35, GF + 1.05, -0.3, 0.08, CB.buffBrick);
-  eF.bays(0.3, s1 - 0.3, 1.9, (c, bw, i) => {
-    eF.box(c - 0.45, c + 0.45, GF + 0.45, GF + 0.95, 0.08, 0.1, CB.brickRed);  // red panels in the buff band
-    eF.plane(c - 0.55, c + 0.55, yA, yS, 0.04, CB.glassUp);
-    eF.arch(c, 1.1, yS, yS, 0.04, CB.glassUp, 8);
-    eF.arch(c, 1.45, yS, yS, 0.02, CB.buffBrick, 8);                          // buff arch ring
-    eF.box(c - 0.03, c + 0.03, yA, yS + 0.5, 0.04, 0.08, CB.frame);
+  eF.bays(0.3, s1 - 0.3, 6.0, (c, bw, i) => {
+    const ww = Math.min(2.55, bw * 0.54);
+    eF.box(c - 0.65, c + 0.65, GF + 0.45, GF + 0.95, 0.08, 0.1, CB.brickRed);  // red panels in the buff band
+    eF.plane(c - ww / 2, c + ww / 2, yA, yS, 0.04, CB.glassUp);
+    eF.arch(c, ww, yS, yS, 0.04, CB.glassUp, 10);
+    eF.arch(c, ww + 0.5, yS, yS, 0.02, CB.cream, 10);                          // pale stone arch surround
+    // French-door glazing and a fanlight division echo the tall arched upper windows in the reference.
+    eF.box(c - 0.035, c + 0.035, yA, yS + ww * 0.5, 0.07, 0.12, CB.frame);
+    eF.box(c - ww * 0.42, c + ww * 0.42, yA + 1.05, yA + 1.12, 0.07, 0.12, CB.frame);
     eF.box(c - 0.62, c + 0.62, yA - 0.15, yA, -0.1, 0.14, CB.cream);          // sill
+    // Shallow black Juliet rails make the upper openings read as doors, not opaque punched windows.
+    const railY = yA + 0.35, railD = 0.56;
+    eF.box(c - ww * 0.43, c + ww * 0.43, railY, railY + 0.07, railD, railD + 0.07, CB.dark);
+    eF.box(c - ww * 0.43, c + ww * 0.43, railY + 0.62, railY + 0.7, railD, railD + 0.07, CB.dark);
+    for (let k = -2; k <= 2; k++) { const rx = c + k * ww * 0.15; eF.box(rx - 0.025, rx + 0.025, railY + 0.07, railY + 0.62, railD + 0.02, railD + 0.05, CB.dark); }
     eF.box(c + bw / 2 - 0.2, c + bw / 2 + 0.2, GF + 1.05, H - 0.3, -0.2, 0.12, CB.buffBrick); // pier
   });
   eF.box(-0.1, s1, H - 0.3, H + 0.15, -0.3, 0.25, CB.cream);         // coping
+
+  // The reference has a dark, steep mansard above the brick parapet, with three broad dormers.
+  // Keep it as a handful of low-poly pieces so the long block adds little draw cost.
+  kit.slope(eF, 0, s1, H + 0.12, 0.35, H + 1.95, -2.15, '#37363a', 0.22);
+  eF.box(-0.1, s1, H + 0.02, H + 0.28, 0.1, 0.43, '#4b4849');         // dark eave fascia
+  const dormerCount = Math.max(2, Math.round(s1 / 15));
+  for (let i = 0; i < dormerCount; i++) {
+    const c = (s1 * (i + 0.5)) / dormerCount, w = Math.min(3.1, s1 / dormerCount * 0.52);
+    const y0 = H + 0.6, y1 = H + 1.55, d = -0.75;
+    eF.box(c - w / 2, c + w / 2, y0, y1, d - 0.12, d + 0.08, '#3a393d');
+    eF.box(c - w / 2 + 0.18, c + w / 2 - 0.18, y0 + 0.16, y1 - 0.12, d + 0.1, d + 0.15, CB.glassUp);
+    eF.box(c - 0.04, c + 0.04, y0 + 0.16, y1 - 0.12, d + 0.16, d + 0.2, CB.frame);
+    eF.box(c - w / 2 - 0.18, c + w / 2 + 0.18, y1, y1 + 0.16, d - 0.22, d + 0.24, '#4b4849');
+  }
 
   // ---- the glass corner (Westfield Bank) -------------------------------------------------------------------------
   // The curtain wall is on the footprint line; the brick column and the deep fascia stand out in front of it (the

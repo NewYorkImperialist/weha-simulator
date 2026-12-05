@@ -1,86 +1,110 @@
-// bike.js: the player's bike, a low-poly commuter in fall colours. Adapted (much simplified) from Stanford Simulator's
-// bike (Matthew Yu, used with permission).
+// bike.js: the player's bike, a low-poly commuter in fall colours: a rust-red frame, cream fenders and rear rack,
+// leather saddle and grips, a lamp. Ported from Stanford Simulator's bike (Matthew Yu, used with permission): the same
+// geometry (73 degree seat and head tubes, the saddle set so the leg is 96% straight at the bottom of the stroke) and
+// the same bones; WeHa's colours, a rack where Stanford has a basket, fewer spokes.
 //
-// Bike-local frame, same as the character's: -z forward, +x right, origin on the ground midway between the tyre
-// contacts. Four meshes share the one solid material: frame (with saddle, rack, fenders, chainring), fork (fork,
-// stem, handlebar; turns with the steering) and the two wheels (spin by distance). Each is merged, flat painted.
+// One SkinnedMesh with rigid skinning, sharing the figure's material (avatar.js), so the bike is one draw call. Bones:
+// frame (root), fork (steers about the head-tube axis), the two wheels, the crank and its two pedals (which stay
+// level), the kickstand. avatar.js poses them every frame.
+//
+// Bike-local frame: +z forward, +x on the rider's left, origin on the ground midway between the tyre contacts.
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { paint } from './look.js';
+import { Rig, seg, T, v } from './avatar.js';
 
-export const WR = 0.34, HUB = 0.52;                     // wheel radius, hub distance from the middle
-export const BB = new THREE.Vector3(0, 0.3, 0.06);      // bottom bracket (the feet circle it on the pedals)
-export const CRANK = 0.16;
-export const SADDLE = new THREE.Vector3(0, 0.92, 0.25); // where the rider's hips sit
-const HEAD = new THREE.Vector3(0, 0.8, -0.44);           // top of the head tube: the steering pivot
+export const WR = 0.335, HUB = 0.51; // wheel radius, hub distance from the middle
+const PI = Math.PI;
+const C = { frame: '#a8432a', cream: '#efe2c8', tyre: '#2a2624', rim: '#b7b3ac', spoke: '#8f8b86', steel: '#9c9792', leather: '#5a3a26', dark: '#2b2826', lamp: '#f4ecd8', red: '#c3201c' };
+const LEG = 0.82; // the rider's leg (thigh + shin), avatar.js
 
-const C = { frame: '#a8432a', cream: '#efe2c8', tyre: '#2a2624', steel: '#9c9792', leather: '#5a3a26' };
-
-const up = new THREE.Vector3(0, 1, 0), q = new THREE.Quaternion();
-// a round tube from a to b
-function seg(a, b, r, hex, sides = 6) {
-  const d = new THREE.Vector3().subVectors(b, a), len = d.length();
-  const g = new THREE.CylinderGeometry(r, r, len, sides, 1, true);
-  g.applyQuaternion(q.setFromUnitVectors(up, d.normalize()));
-  g.translate((a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2);
-  return paint(g, hex);
-}
-const v = (x, y, z) => new THREE.Vector3(x, y, z);
-const box = (w, h, d, x, y, z, hex) => paint(new THREE.BoxGeometry(w, h, d).translate(x, y, z), hex);
-
-function wheelGeo() { // centred on its hub, axle along x
-  const parts = [
-    paint(new THREE.TorusGeometry(WR - 0.025, 0.026, 5, 22).rotateY(Math.PI / 2), C.tyre),
-    paint(new THREE.TorusGeometry(WR - 0.055, 0.012, 3, 22).rotateY(Math.PI / 2), C.steel),
-    paint(new THREE.CylinderGeometry(0.03, 0.03, 0.1, 6).rotateZ(Math.PI / 2), C.steel),
-  ];
-  for (let i = 0; i < 4; i++) { // four bars through the hub: few enough to see them turn
-    const a = i / 4 * Math.PI;
-    parts.push(paint(new THREE.BoxGeometry(0.012, 2 * (WR - 0.06), 0.012).rotateX(a), C.steel));
+function bikeGeom() {
+  const RH = v(0, WR, -HUB), FH = v(0, WR, HUB), BBp = v(0, 0.28, -0.08);
+  const seatDir = v(0, Math.sin(1.274), -Math.cos(1.274)); // 73 degree seat tube
+  const ankleLow = v(0, BBp.y - 0.17 + 0.075, BBp.z - 0.06); // the ankle with the pedal at the bottom
+  let s = 0.4, S;
+  for (; s < 1; s += 0.005) { // saddle height: the leg 96% straight at the bottom of the stroke
+    S = BBp.clone().addScaledVector(seatDir, s).add(v(0, 0.035, 0));
+    if (Math.hypot(S.y + 0.06 - ankleLow.y, S.z + 0.03 - ankleLow.z) >= 0.96 * LEG) break;
   }
-  return mergeGeometries(parts);
+  const ST = BBp.clone().addScaledVector(seatDir, 0.5); // seat tube top
+  const axis = v(0, Math.sin(1.274), -Math.cos(1.274)); // the steering axis (also 73 degrees)
+  const HB = v(0, 0.63, 0.43), HT = HB.clone().addScaledVector(axis, 0.16);
+  return { RH, FH, BB: BBp, S, ST, axis, HB, HT, barY: S.y + 0.1, barZ: 0.31, gripX: 0.255 };
 }
 
-export function buildBike(mat) {
-  const RH = v(0, WR, HUB), FHw = v(0, WR, -HUB);              // hubs (bike-local)
-  const ST = v(0, 0.78, 0.2), HB = v(0, 0.6, -0.4);              // seat tube top, head tube bottom
-  const frame = new THREE.Mesh(mergeGeometries([
-    seg(BB, ST, 0.024, C.frame), seg(BB, HB, 0.028, C.frame), seg(ST, HEAD, 0.022, C.frame), // main triangle
-    seg(HB, HEAD, 0.032, C.frame),                                                       // head tube
-    ...[1, -1].flatMap(s => [seg(v(0.02 * s, ST.y, ST.z), v(0.05 * s, RH.y, RH.z), 0.012, C.frame), // stays
-      seg(v(0.03 * s, BB.y, BB.z), v(0.05 * s, RH.y, RH.z), 0.013, C.frame)]),
-    seg(ST, v(0, SADDLE.y - 0.04, SADDLE.z - 0.01), 0.014, C.steel),                     // seat post
-    box(0.17, 0.06, 0.26, 0, SADDLE.y - 0.01, SADDLE.z + 0.02, C.leather),               // saddle
-    box(0.07, 0.04, 0.1, 0, SADDLE.y - 0.02, SADDLE.z - 0.14, C.leather),                // saddle nose
-    paint(new THREE.CylinderGeometry(0.1, 0.1, 0.02, 12).rotateZ(Math.PI / 2).translate(-0.06, BB.y, BB.z), C.steel), // chainring
-    seg(v(-0.07, BB.y, BB.z), v(-0.07, RH.y, RH.z), 0.012, C.tyre),                      // chain (as one strip)
-    // rear rack and fender in cream (a commuter's bike)
-    box(0.16, 0.02, 0.36, 0, 0.72, RH.z + 0.02, C.cream),
-    ...[1, -1].map(s => seg(v(0.07 * s, 0.72, RH.z + 0.16), v(0.05 * s, RH.y, RH.z), 0.009, C.cream)),
-    paint(new THREE.TorusGeometry(WR + 0.04, 0.02, 3, 10, 1.9).scale(1, 1, 3).rotateZ(0.9).rotateY(Math.PI / 2).translate(0, RH.y, RH.z), C.cream),
-  ]), mat);
-
-  const P = p => p.clone().sub(HEAD);                                                    // into the fork's frame
-  const barY = 1.0, barZ = -0.34;
-  const fork = new THREE.Mesh(mergeGeometries([
-    ...[1, -1].map(s => seg(P(v(0.035 * s, HB.y, HB.z)), P(v(0.05 * s, FHw.y, FHw.z)), 0.014, C.frame)),
-    seg(P(v(-0.05, HB.y, HB.z)), P(v(0.05, HB.y, HB.z)), 0.02, C.frame),                  // crown
-    seg(P(HEAD), P(v(0, barY, HEAD.z + 0.02)), 0.016, C.steel),                          // stem
-    seg(P(v(0, barY, HEAD.z + 0.02)), P(v(0, barY, barZ)), 0.015, C.steel),
-    seg(P(v(-0.28, barY, barZ)), P(v(0.28, barY, barZ)), 0.013, C.steel),                // bar
-    ...[1, -1].map(s => seg(P(v(0.19 * s, barY, barZ)), P(v(0.29 * s, barY, barZ)), 0.02, C.leather)), // grips
-    paint(new THREE.CylinderGeometry(0.035, 0.028, 0.06, 8).rotateX(Math.PI / 2).translate(0, HEAD.y - 0.06 - HEAD.y, -0.06), C.cream), // lamp
-    paint(new THREE.TorusGeometry(WR + 0.04, 0.02, 3, 10, 1.6).scale(1, 1, 3).rotateZ(0.4).rotateY(Math.PI / 2).translate(0, FHw.y - HEAD.y, FHw.z - HEAD.z), C.cream),
-  ]), mat);
-  const fpivot = new THREE.Group(); fpivot.position.copy(HEAD);
-
-  const wg = wheelGeo();
-  const fWheel = new THREE.Mesh(wg, mat), rWheel = new THREE.Mesh(wg, mat);
-  fWheel.position.copy(FHw).sub(HEAD); rWheel.position.copy(RH);
-  fpivot.add(fork, fWheel);
-
-  const group = new THREE.Group();
-  group.rotation.order = 'YXZ'; // yaw, then pitch, then lean about the bike's own long axis
-  group.add(frame, fpivot, rWheel);
-  return { group, fpivot, fWheel, rWheel };
+export function buildBike() {
+  const G = bikeGeom(), { RH, FH, BB, S, ST, axis, HB, HT, barY, barZ } = G;
+  const R = new Rig(), B = {};
+  B.root = R.bone('frame', null, 0, 0, 0);
+  B.fork = R.bone('fork', B.root, HB.x, HB.y, HB.z);
+  B.fWheel = R.bone('fWheel', B.fork, FH.x, FH.y, FH.z);
+  B.rWheel = R.bone('rWheel', B.root, RH.x, RH.y, RH.z);
+  B.crank = R.bone('crank', B.root, BB.x, BB.y, BB.z);
+  B.pedalL = R.bone('pedalL', B.crank, 0.13, BB.y + 0.17, BB.z);
+  B.pedalR = R.bone('pedalR', B.crank, -0.13, BB.y - 0.17, BB.z);
+  const KP = v(0.06, 0.29, -0.17);
+  B.kick = R.bone('kick', B.root, KP.x, KP.y, KP.z);
+  const add = (g, b, c) => R.add(g, b, c);
+  const P = (p, x = 0, y = 0, z = 0) => v(p.x + x, p.y + y, p.z + z);
+  const tube = (a, b, r1, r2, n = 6) => seg(a, b, r1, r2, n, true); // open ends: the joints hide them
+  // frame: top tube, down tube, seat tube, head tube, stays, bottom bracket shell
+  add(tube(ST, HT, 0.019, 0.019), B.root, C.frame);
+  add(tube(BB, HB, 0.024, 0.021), B.root, C.frame);
+  add(tube(BB, P(ST, 0, 0.02, -0.006), 0.02, 0.019), B.root, C.frame);
+  add(seg(HB.clone().addScaledVector(axis, -0.02), HT.clone().addScaledVector(axis, 0.02), 0.027, 0.027, 8), B.root, C.frame);
+  for (const s of [1, -1]) {
+    add(tube(P(ST, 0.018 * s), P(RH, 0.05 * s), 0.011, 0.01, 4), B.root, C.frame);
+    add(tube(P(BB, 0.035 * s), P(RH, 0.055 * s), 0.013, 0.011, 4), B.root, C.frame);
+  }
+  add(seg(P(BB, -0.09), P(BB, 0.09), 0.03, 0.03, 8), B.root, C.frame);
+  // seat post and a sprung leather saddle
+  add(tube(ST, P(S, 0, -0.03, 0.01), 0.013, 0.013), B.root, C.steel);
+  add(T(new THREE.SphereGeometry(0.075, 8, 4), S.x, S.y, S.z - 0.025, 1, 0.38, 1.05), B.root, C.leather);
+  add(T(new THREE.BoxGeometry(0.045, 0.03, 0.12), S.x, S.y + 0.003, S.z + 0.075), B.root, C.leather);
+  // fork, stem, a swept bar, leather grips, the lamp
+  for (const s of [1, -1]) add(tube(P(HB, 0.032 * s), P(FH, 0.048 * s), 0.014, 0.011, 5), B.fork, C.frame);
+  add(seg(P(HB, 0.045), P(HB, -0.045), 0.018, 0.018, 6), B.fork, C.frame);
+  const stemTop = HT.clone().addScaledVector(axis, 0.07);
+  add(tube(HT, stemTop, 0.016, 0.016), B.fork, C.steel);
+  add(tube(stemTop, v(0, barY, barZ), 0.015, 0.015), B.fork, C.steel);
+  add(tube(v(-0.2, barY, barZ), v(0.2, barY, barZ), 0.011, 0.011), B.fork, C.steel);
+  for (const s of [1, -1]) add(seg(v(0.2 * s, barY, barZ), v(0.305 * s, barY, barZ), 0.017, 0.017, 6), B.fork, C.leather);
+  add(T(new THREE.CylinderGeometry(0.03, 0.022, 0.055, 8).rotateX(PI / 2), 0, HT.y - 0.03, HT.z + 0.05), B.fork, C.cream);
+  add(T(new THREE.CircleGeometry(0.024, 8), 0, HT.y - 0.03, HT.z + 0.078), B.fork, C.lamp);
+  // wheels: tyre, rim, hub, 12 spokes
+  const wheel = (hub, bone) => {
+    add(T(new THREE.TorusGeometry(WR - 0.021, 0.021, 4, 20).rotateY(PI / 2), hub.x, hub.y, hub.z), bone, C.tyre);
+    add(T(new THREE.TorusGeometry(WR - 0.043, 0.008, 3, 20).rotateY(PI / 2), hub.x, hub.y, hub.z), bone, C.rim);
+    add(seg(P(hub, -0.05), P(hub, 0.05), 0.019, 0.019, 6), bone, C.steel);
+    for (let i = 0; i < 12; i++) {
+      const a = i / 12 * 2 * PI, sd = i % 2 ? 1 : -1;
+      add(tube(P(hub, 0.03 * sd, Math.sin(a) * 0.02, Math.cos(a) * 0.02), P(hub, 0, Math.sin(a + 0.3 * sd) * (WR - 0.045), Math.cos(a + 0.3 * sd) * (WR - 0.045)), 0.003, 0.003, 3), bone, C.spoke);
+    }
+  };
+  wheel(FH, B.fWheel); wheel(RH, B.rWheel);
+  // cream fenders over each wheel, a rear reflector
+  const fender = (hub, bone, a0, arc) => add(T(new THREE.TorusGeometry(WR + 0.03, 0.014, 3, 12, arc).scale(1, 1, 2.4).rotateZ(a0).rotateY(PI / 2), hub.x, hub.y, hub.z), bone, C.cream);
+  fender(RH, B.root, -0.25, 2.1); fender(FH, B.fork, 0.75, 1.9);
+  add(T(new THREE.BoxGeometry(0.045, 0.03, 0.012), 0, RH.y + Math.sin(0.5) * (WR + 0.04), RH.z - Math.cos(0.5) * (WR + 0.04), 1, 1, 1, -1.0), B.root, C.red);
+  // rear rack: a cream deck over the wheel on two struts each side, braced to the seat stays
+  const rackY = RH.y + WR + 0.1, rz0 = RH.z - 0.16, rz1 = RH.z + 0.2;
+  add(T(new THREE.BoxGeometry(0.13, 0.014, rz1 - rz0), 0, rackY, (rz0 + rz1) / 2), B.root, C.cream);
+  for (const s of [1, -1]) {
+    add(tube(v(0.062 * s, rackY, rz0 + 0.03), P(RH, 0.06 * s), 0.007, 0.007, 3), B.root, C.cream);
+    add(tube(v(0.062 * s, rackY, rz1 - 0.01), P(ST, 0.02 * s, -0.04, -0.03), 0.006, 0.006, 3), B.root, C.cream);
+  }
+  // drivetrain: chainring, chain, cranks, pedals
+  add(T(new THREE.CylinderGeometry(0.095, 0.095, 0.008, 14).rotateZ(PI / 2), BB.x - 0.065, BB.y, BB.z), B.crank, C.steel);
+  for (const s of [1, -1]) add(tube(P(BB, -0.066, 0.095 * s), P(RH, -0.062, 0.042 * s), 0.005, 0.005, 3), B.root, C.dark);
+  add(seg(P(BB, -0.085), P(BB, -0.085, -0.17), 0.013, 0.011, 5), B.crank, C.steel);
+  add(seg(P(BB, 0.085), P(BB, 0.085, 0.17), 0.013, 0.011, 5), B.crank, C.steel);
+  add(T(new THREE.BoxGeometry(0.085, 0.022, 0.07), 0.15, BB.y + 0.17, BB.z), B.pedalL, C.dark);
+  add(T(new THREE.BoxGeometry(0.085, 0.022, 0.07), -0.15, BB.y - 0.17, BB.z), B.pedalR, C.dark);
+  // kickstand (left side): built pointing down; the bone swings it up along the chainstay
+  const kd = v(0.22, -1, -0.12).normalize(), th = 0.12, tn = Math.tan(th);
+  const KL = (KP.x * tn - KP.y) / (kd.y - kd.x * tn); // reaches the ground with the bike leaned 0.12 rad onto it
+  add(tube(KP, KP.clone().addScaledVector(kd, KL), 0.011, 0.009, 5), B.kick, C.steel);
+  add(T(new THREE.BoxGeometry(0.03, 0.012, 0.05), KP.x + kd.x * KL, KP.y + kd.y * KL + 0.004, KP.z + kd.z * KL), B.kick, C.steel);
+  const mesh = R.build();
+  B.kickUp = new THREE.Quaternion().setFromUnitVectors(kd, v(0.03, 0.12, -1).normalize());
+  return { mesh, B, G, parkRoll: -th };
 }

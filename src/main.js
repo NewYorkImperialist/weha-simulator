@@ -15,6 +15,8 @@ import { installDebug } from './debug.js';
 import { createTouch, guardContext, isMobile } from './touch.js';
 import { buildStreets } from './streets.js';
 import { createPost } from './post.js';
+import { createShadows } from './shadows.js';
+import { U } from './look.js';
 import { LANDMARKS, buildLandmarks } from './landmarks/index.js';
 import { toPts, inside, area } from './geom.js';
 import { createMinimap } from './minimap.js';
@@ -69,10 +71,15 @@ async function main() {
   scene.add(trees.group, sky.mesh);
   const streets = await buildStreets({ data, name, heightAt, buildings, mobile });
   scene.add(streets.group);
-  const post = createPost({ renderer, scene, camera, mobile });
-
   const player = createPlayer({ camera, dom: canvas, heightAt, buildings });
   scene.add(player.rig);
+  // sun shadows (shadows.js): casters are meshes with castShadow; the player rig (and anything with userData.avatar)
+  // casts through its own fine map. The starter capsule doesn't set castShadow itself, so give it one here unless the
+  // rig already chose (a real avatar sets castShadow on the meshes it wants casting).
+  landmarks.group.traverse(o => { if (o.isMesh) o.castShadow = true; });
+  { let any = false; player.rig.traverse(o => { if (o.castShadow) any = true; }); if (!any) player.rig.traverse(o => { if (o.isMesh) o.castShadow = true; }); }
+  const shadows = createShadows({ renderer, scene, camera, sunDir: U.uSunDir.value, heightAt, dynamic: [player.rig], mobile });
+  const post = createPost({ renderer, scene, camera, mobile, before: () => shadows.render(player.pos) });
   createTouch({ canvas, look: player.turn, setMove: player.setMove, setSprint: player.setSprint, jump: player.jump, zoomBy: player.zoomBy });
   // spawn at data.spawn (a recognisable spot) or the origin, or the nearest point outside every building
   const sp = data.spawn || { x: 0, z: 0 };
@@ -124,9 +131,10 @@ async function main() {
     post.render(dt);
   };
   const minimap = createMinimap({ data, player, camera, mobile }); // round map top-left; M or a tap opens the full map
-  const info = { name, mobile, buildings: buildings.stats, landmarks: landmarks.stats, trees: trees.stats };
+  const info = { name, mobile, buildings: buildings.stats, landmarks: landmarks.stats, trees: trees.stats, shadows: shadows.info };
   installDebug({ renderer, frame, player, heightAt, info });
   window.toolkit.map = minimap;
+  window.toolkit.shadows = shadows; // shadows.info.force = true redraws the sun map every frame (bench the worst case)
   console.info('toolkit: built', info);
 
   let last = performance.now();

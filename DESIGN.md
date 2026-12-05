@@ -15,8 +15,8 @@ use code from the full Stanford Simulator.
 - **Only-WeHa thing:** not given yet (ask again later).
 - **Phones:** "make sure it definitely works on phones."
 - **Host:** static hosting.
-- **Detail to get right:** the Noah Webster statue at Town Hall has its finger missing in real life. Model it that way
-  (check current photos for exactly how).
+- **Detail to get right:** the Noah Webster statue at Town Hall has its finger missing in real life. Model it that way:
+  it is the left index finger (the one that pointed down at the ground), confirmed by the user 2026-12-04.
 
 ## Reading of the answers
 

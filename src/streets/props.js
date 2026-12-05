@@ -51,8 +51,44 @@ function head() {
   ]);
 }
 
+const SIGN_GLYPHS = {
+  A: ['01110','10001','10001','11111','10001','10001','10001'], B: ['11110','10001','10001','11110','10001','10001','11110'],
+  C: ['01111','10000','10000','10000','10000','10000','01111'], D: ['11110','10001','10001','10001','10001','10001','11110'],
+  E: ['11111','10000','10000','11110','10000','10000','11111'], F: ['11111','10000','10000','11110','10000','10000','10000'],
+  G: ['01111','10000','10000','10111','10001','10001','01111'], H: ['10001','10001','10001','11111','10001','10001','10001'],
+  I: ['11111','00100','00100','00100','00100','00100','11111'], J: ['00111','00010','00010','00010','10010','10010','01100'],
+  K: ['10001','10010','10100','11000','10100','10010','10001'], L: ['10000','10000','10000','10000','10000','10000','11111'],
+  M: ['10001','11011','10101','10101','10001','10001','10001'], N: ['10001','11001','10101','10011','10001','10001','10001'],
+  O: ['01110','10001','10001','10001','10001','10001','01110'], P: ['11110','10001','10001','11110','10000','10000','10000'],
+  Q: ['01110','10001','10001','10001','10101','10010','01101'], R: ['11110','10001','10001','11110','10100','10010','10001'],
+  S: ['01111','10000','10000','01110','00001','00001','11110'], T: ['11111','00100','00100','00100','00100','00100','00100'],
+  U: ['10001','10001','10001','10001','10001','10001','01110'], V: ['10001','10001','10001','10001','10001','01010','00100'],
+  W: ['10001','10001','10001','10101','10101','10101','01010'], X: ['10001','10001','01010','00100','01010','10001','10001'],
+  Y: ['10001','10001','01010','00100','00100','00100','00100'], Z: ['11111','00001','00010','00100','01000','10000','11111'],
+  '0': ['01110','10001','10011','10101','11001','10001','01110'], '1': ['00100','01100','00100','00100','00100','00100','01110'],
+  '2': ['01110','10001','00001','00010','00100','01000','11111'], '3': ['11110','00001','00001','01110','00001','00001','11110'],
+  '4': ['00010','00110','01010','10010','11111','00010','00010'], '5': ['11111','10000','10000','11110','00001','00001','11110'],
+  '6': ['01110','10000','10000','11110','10001','10001','01110'], '7': ['11111','00001','00010','00100','01000','01000','01000'],
+  '8': ['01110','10001','10001','01110','10001','10001','01110'], '9': ['01110','10001','10001','01111','00001','00001','01110'],
+};
+
+function streetBladeText(name) {
+  if (!name) return [];
+  const text = name.toUpperCase().replace(/\bAVENUE\b/g, 'AVE').replace(/\bSTREET\b/g, 'ST').replace(/\bROAD\b/g, 'RD').replace(/\bBOULEVARD\b/g, 'BLVD');
+  const cell = Math.min(0.024, 1.34 / (text.length * 6));
+  const step = cell * 6, start = -text.length * step / 2, parts = [];
+  for (let i = 0; i < text.length; i++) {
+    const rows = SIGN_GLYPHS[text[i]];
+    if (!rows) continue;
+    for (let r = 0; r < 7; r++) for (let c = 0; c < 5; c++) if (rows[r][c] === '1') {
+      parts.push(box(cell * 0.82, cell * 0.82, 0.012, start + i * step + (c + 0.5) * cell, (3 - r) * cell, 0.045, COL.white));
+    }
+  }
+  return parts;
+}
+
 // Mast-arm signal: pole at the origin, arm over local -x, `heads` hanging at the given offsets, facing +z.
-export function signal(armLen, offsets) {
+export function signal(armLen, offsets, streetName = '') {
   const H = 6.3;
   const parts = [
     cyl(0.3, 0.26, 0.45, 0, COL.iron, 8, false), cyl(0.15, 0.115, H + 0.35, 0.45, COL.iron, 8), part(new THREE.ConeGeometry(0.13, 0.25, 6).translate(0, H + 0.92, 0), COL.iron),
@@ -60,6 +96,7 @@ export function signal(armLen, offsets) {
     // street-name blade near the pole and a pedestrian head facing the crosswalk
     box(1.5, 0.3, 0.03, -1.6, H + 0.32, 0.02, COL.street),
     box(0.3, 0.32, 0.22, 0.3, 2.8, 0, '#2a2925'), box(0.2, 0.2, 0.02, 0.3, 2.8, 0.12, [1.9, 0.75, 0.2]),
+    ...streetBladeText(streetName).map(g => g.translate(-1.6, H + 0.32, 0)),
   ];
   const hd = head();
   for (const o of offsets) parts.push(hd.clone().translate(-o, H - 0.05, 0));
@@ -68,7 +105,19 @@ export function signal(armLen, offsets) {
 
 function stopSign() {
   const oct = (r, z, col) => part(new THREE.CylinderGeometry(r, r, 0.02, 8).rotateY(Math.PI / 8).rotateX(Math.PI / 2).translate(0, 2.3, z), col);
-  return merge([box(0.06, 2.3, 0.06, 0, 1.15, -0.05, COL.steel), oct(0.4, -0.01, COL.white), oct(0.36, 0.005, COL.red), box(0.4, 0.07, 0.01, 0, 2.3, 0.02, COL.white)]);
+  const parts = [box(0.06, 2.3, 0.06, 0, 1.15, -0.05, COL.steel), oct(0.4, -0.01, COL.white), oct(0.36, 0.005, COL.red)];
+  // Raised white block strokes keep the sign legible at walking distance without a texture or extra draw call.
+  const w = 0.105, h = 0.17, t = 0.018, adv = 0.14, y = 2.3, z = 0.021;
+  const stroke = (x, yy, ww, hh) => parts.push(box(ww, hh, 0.006, x, yy, z, COL.white));
+  const glyphs = {
+    S: x => { stroke(x + w / 2, y + h / 2 - t / 2, w, t); stroke(x + t / 2, y + h / 4, t, h / 2); stroke(x + w / 2, y, w, t); stroke(x + w - t / 2, y - h / 4, t, h / 2); stroke(x + w / 2, y - h / 2 + t / 2, w, t); },
+    T: x => { stroke(x + w / 2, y + h / 2 - t / 2, w, t); stroke(x + w / 2, y, t, h); },
+    O: x => { stroke(x + t / 2, y, t, h); stroke(x + w - t / 2, y, t, h); stroke(x + w / 2, y + h / 2 - t / 2, w, t); stroke(x + w / 2, y - h / 2 + t / 2, w, t); },
+    P: x => { stroke(x + t / 2, y, t, h); stroke(x + w / 2, y + h / 2 - t / 2, w, t); stroke(x + w / 2, y, w, t); stroke(x + w - t / 2, y + h / 4, t, h / 2); },
+  };
+  const start = -1.5 * adv + 0.018;
+  for (const [i, letter] of [...'STOP'].entries()) glyphs[letter](start + i * adv);
+  return merge(parts);
 }
 
 function busStop() {

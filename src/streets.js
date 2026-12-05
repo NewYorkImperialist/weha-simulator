@@ -204,7 +204,8 @@ export async function buildStreets({ data, name, heightAt, buildings, mobile }) 
         const dx = x - C[0], dz = z - C[1], L = Math.hypot(dx, dz);
         if (L < 7) continue;
         const d = [dx / L, dz / L], same = legs.find(l => l.d[0] * d[0] + l.d[1] * d[1] > 0.82);
-        if (same) same.w = Math.max(same.w, p.w); else legs.push({ d, w: p.w });
+        if (same) { if (p.w >= same.w || !same.n) same.n = p.n || same.n; same.w = Math.max(same.w, p.w); }
+        else legs.push({ d, w: p.w, n: p.n || '' });
       }
     });
     if (!legs.length) continue;
@@ -221,7 +222,7 @@ export async function buildStreets({ data, name, heightAt, buildings, mobile }) 
       const reach = Math.max(3, Math.abs((x - C[0]) * rx + (z - C[1]) * rz));
       const lanes = leg.w >= 10 ? [0.3, 0.62, 0.92] : [0.35, 0.8];
       const offsets = lanes.map(f => 1.2 + (reach - 1.2) * f), armLen = offsets[offsets.length - 1] + 0.5;
-      put(signal(armLen, offsets), x, z, leg.d[0], leg.d[1], true, 0.1);
+      put(signal(armLen, offsets, leg.n), x, z, leg.d[0], leg.d[1], true, 0.1);
       taken.push([x, z, 1.5]); count('signalPoles'); placed.push(['sig', +x.toFixed(1), +z.toFixed(1), +leg.d[0].toFixed(2), +leg.d[1].toFixed(2), +armLen.toFixed(1)]);
     }
     count('intersections'); placed.push(['C', +C[0].toFixed(1), +C[1].toFixed(1)]);
@@ -341,7 +342,7 @@ export async function buildStreets({ data, name, heightAt, buildings, mobile }) 
     const g = mergeGeometries(geos); g.computeBoundingSphere();
     for (const x of geos) x.dispose();
     const mesh = new THREE.Mesh(g, material);
-    mesh.userData.far = far; mesh.matrixAutoUpdate = false;
+    mesh.userData.far = far; mesh.matrixAutoUpdate = false; mesh.castShadow = true; // lamps, signs, benches: shadows.js
     triangles += g.attributes.position.count / 3;
     group.add(mesh); furniture.push(mesh);
   }
