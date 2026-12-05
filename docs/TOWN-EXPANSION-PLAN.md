@@ -53,3 +53,16 @@ only as spatial input.
   - Screenshots: scratchpad/town/s1/{center,town,hall}-{desk,phone}.png; agent sets in scratchpad/s1-hud, s1-grass.
   - Toggles: `?grass=0|low|high`, `?title=0|1`. `window.__grass` debug global is still set unconditionally.
   - Trees part still in progress.
+
+- 2026-12-05, stage 1 (part: trees), commit de99b27. Stanford-style branching trees (src/tree-kit.js, tree-presets.js):
+  maple, oak, pear street tree, honey locust, white pine, spruce, half-bare maple; leaf-card crowns, foliage light,
+  near tier culled to view, far tier lumps/cones. Verified alone in a clean worktree, no errors, glError 0:
+  spawn desktop 6.9 ms (p90 10.1, 110 calls), phone 4.8 (p90 6.1, 88); residential (-402,95) desktop 6.6 (p90 9.5),
+  phone 4.2 (p90 8.5); `?data=weha-town` desktop 5.8, phone 4.9. p90 spikes were with three building agents running.
+  Agent A/B: +0.1 ms at the spawn, up to +0.8 desktop / +0.5 phone in tree-heavy streets.
+  Screenshots: scratchpad/town/s1/t-*-desk.png and -phone.png; agent sets in scratchpad/s1-trees/before and after.
+  Stage 1 not ticked yet: needs a quiet-machine bench pass (and a perf trim if over budget).
+  - FOUND: `center-c-byline.js` (committed in 0de4c65, live) throws "Y is not defined" at its Street View-derived logo
+    line, so the Byline may fall back to a generic box on the live site. The uncommitted center-b-977.js edit throws
+    "bw is not defined". Both are inside the Street View edits awaiting the user; not changed by the loop.
+    QUESTION FOR USER: revert those Street View edits (fixes both), or keep them and fix the bugs?
