@@ -36,6 +36,14 @@ import centerABank from './center-a-bank.js';
 import centerAOldLibrary from './center-a-old-library.js';
 import centerAFirehouse from './center-a-firehouse.js';
 import { centerA953, centerA959, centerA965, centerA967, centerA968 } from './center-a-farmington-row.js';
+import { CENTER_G } from './center-g-index.js';
+import { eFriendlyToast, eLuxBond, eLaSalle52, eHarvest, eLaSalle74, eBricco, eManeLoft } from './center-e-lasalle-east.js';
+import { eWebster65, ePostOffice, eMaxBurger, eLaSalle125 } from './center-e-lasalle-south.js';
+import { eSouthMain39, eSouthMain41, eKeyBank } from './center-e-south-main.js';
+import { e1001Farmington, eLunaGarage, e1010Farmington, eDale9, eDale10, eWaldenHouse, eFarm974, eFarm972, eFarmGarage } from './center-e-farmington-west.js';
+import { brace14 as fBrace14, northMain21 as fNorthMain21, northMain29 as fNorthMain29, northMain35 as fNorthMain35, northMain41 as fNorthMain41, northMain24 as fNorthMain24, northMain28 as fNorthMain28 } from './center-f-north-main.js';
+import { mews42 as fMews42, mews38 as fMews38, condoNorthW as fCondoNorthW, condoNorthE as fCondoNorthE } from './center-f-mews.js';
+import { rear927 as fRear927, rearMaxA as fRearMaxA, rearMaxB as fRearMaxB, farm932 as fFarm932, beaconBank as fBeaconBank, farm921 as fFarm921, molloy as fMolloy, farm901 as fFarm901 } from './center-f-farmington.js';
 
 export const LANDMARKS = {
   s4: exampleTower, // "Tower" in data/sample.json. Add yours: w123456789: myLibrary,
@@ -94,6 +102,49 @@ export const LANDMARKS = {
   w62371720: centerA965, // Center A: 965 Farmington Ave
   w62371721: centerA967, // Center A: 967 Farmington Ave (Milkcraft, Robeks, The Toy Shop)
   w59652347: centerA968, // Center A: 968 Farmington Ave
+  ...CENTER_G, // Center G (stage 2 east/south: police HQ, Isham Rd garage, Lofts, Raymond / Memorial / South Main): center-g-index.js
+  w59648527: eFriendlyToast, // Center E: 36-40 LaSalle Rd (The Friendly Toast, The Bunker)
+  w59648522: eLuxBond, // Center E: 46 LaSalle Rd (Lux Bond & Green)
+  w59648523: eLaSalle52, // Center E: 52-56 LaSalle Rd
+  w59648524: eHarvest, // Center E: 64-68 LaSalle Rd (Harvest Wine Bar, Matthew Phillips)
+  w1576304515: eLaSalle74, // Center E: 74 LaSalle Rd (Song, Qais Convenience)
+  w59648525: eBricco, // Center E: 76-78 LaSalle Rd (Restaurant Bricco, NY Deli)
+  w59608438: eManeLoft, // Center E: Mane Loft Salon, 977R Farmington Ave
+  w59608442: eWebster65, // Center E: 65 LaSalle Rd, the Webster Bank office building
+  w59651263: ePostOffice, // Center E: 102 LaSalle Rd (post office, PeoplesBank)
+  w447116226: eMaxBurger, // Center E: 124 LaSalle Rd (Max Burger)
+  w447116220: eLaSalle125, // Center E: 125 LaSalle Rd office
+  w60417457: eSouthMain39, // Center E: 37-39 South Main St shop strip
+  w1576304518: eSouthMain41, // Center E: 41-49 South Main St (Dunkin')
+  w702165716: eKeyBank, // Center E: KeyBank, 55 South Main St
+  w59665210: e1001Farmington, // Center E: 1001 Farmington Ave
+  w59665212: eLunaGarage, // Center E: garage block behind Luna Pizza
+  w155526576: e1010Farmington, // Center E: 1010 Farmington Ave (1957 office + bank)
+  w919302728: eWaldenHouse, // Center E: hip-roofed house by Walden St, Farmington Ave
+  w155525716: eDale9, // Center E: 9 Dale St
+  w155512924: eDale10, // Center E: 10 Dale St (office)
+  w59652307: eFarm974, // Center E: one-storey Farmington shopfront east of 976-978
+  w59652311: eFarm972, // Center E: one-storey Farmington shopfront by The Central
+  w59652319: eFarmGarage, // Center E: garage behind 986-990 Farmington Ave
+  w156026886: fBrace14, // Center F: 14 Brace Rd offices, front-gabled house
+  w155557735: fNorthMain21, // Center F: 21 North Main St, one-storey medical offices
+  w156035961: fNorthMain29, // Center F: 29 North Main St, two-storey office
+  w156038820: fNorthMain35, // Center F: 35 North Main St, gabled house turned office
+  w166379414: fNorthMain41, // Center F: 41 North Main St, three-storey office / medical
+  w739432328: fNorthMain24, // Center F: 24 North Main St, 2016 red-brick apartments
+  w155557439: fNorthMain28, // Center F: two-storey office behind 24 North Main St
+  w156039539: fMews42, // Center F: The Mews condominiums, 42 North Main St
+  w156039543: fMews38, // Center F: The Mews condominiums, 38 North Main St
+  w155940899: fCondoNorthW, // Center F: hipped-roof apartment block, east side of North Main (~60)
+  w155941689: fCondoNorthE, // Center F: hipped-roof apartment block around a courtyard, east of the last
+  w89970187: fRear927, // Center F: one-storey commercial behind Bank of America (OSM 927 Farmington Ave)
+  w448501119: fRearMaxA, // Center F: one-storey service building behind 962-966 Farmington Ave
+  w59651245: fRearMaxB, // Center F: one-storey service building behind 962-966 Farmington Ave
+  w156131644: fFarm932, // Center F: 932 Farmington Ave, gabled
+  w155558229: fBeaconBank, // Center F: Beacon Bank, 927 Farmington Ave
+  w155558232: fFarm921, // Center F: 921 Farmington Ave, one storey
+  w155549688: fMolloy, // Center F: Molloy Funeral Home, 906 Farmington Ave
+  w183643573: fFarm901, // Center F: 901 Farmington Ave, 1966 three-storey office
 };
 
 export function buildLandmarks(records, heightAt) {
