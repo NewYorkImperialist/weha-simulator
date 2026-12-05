@@ -11,6 +11,69 @@ import { U, LIGHT, FOG, palette } from './look.js';
 // walks, West Hartford Center's red brick paver bands, granite curbs
 const SURF = { asphalt: '#58585d', asphaltRes: '#68676a', lot: '#706d68', concrete: '#bdb7aa', brick: '#73453b', mortar: '#968b7d', curb: '#b6b1a8' };
 
+// Turf: one description of the lawn, shared by the ground shader here and the grass blades (grass.js), so a blade's
+// root is exactly the ground's colour under it and the ground beyond the blades is their average. Everything is
+// world-pinned and soft (never per-pixel noise): broad dried-gold and greener patches, darker brushed strokes laid
+// along the wind, and mowing stripes on the kept lawns (parks, greens, cemeteries, pitches). t = the turf mask
+// (grass.js: r = grass may grow, g = leaf litter, b = mown, a = stripe angle / pi). detail (1 near .. 0 far) fades
+// the strokes and stripes out before they can alias.
+export const TURF = /* glsl */`
+float tHash(vec2 p) { p = fract(p * vec2(233.34, 851.73)); p += dot(p, p + 23.45); return fract(p.x * p.y); }
+float tNoise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(tHash(i), tHash(i + vec2(1.0, 0.0)), f.x), mix(tHash(i + vec2(0.0, 1.0)), tHash(i + 1.0), f.x), f.y); }
+const vec2 TURF_WIND = vec2(0.92, 0.39); // the wind blows from the west-southwest, with the sun
+vec3 turfMod(vec2 p, vec4 t, float detail) {
+  float a = tNoise(p * 0.09 + 3.0), b = tNoise(p * 0.21 + 17.0), c = tNoise(p * 0.035 + 8.0);
+  float keep = t.b;                                                                 // kept lawn: evener, greener
+  vec3 m = vec3(1.0);
+  m *= mix(vec3(1.0), vec3(1.12, 1.04, 0.78), smoothstep(0.55, 0.82, a * 0.65 + c * 0.35) * (0.85 - 0.45 * keep)); // dried, gone gold
+  m *= mix(vec3(1.0), vec3(0.86, 1.0, 0.88), smoothstep(0.58, 0.86, b) * (0.55 + 0.3 * keep));                // greener, damper
+  m *= 1.0 - 0.09 * smoothstep(0.45, 0.75, tNoise(p * 0.6 + 41.0)) * (1.0 - 0.5 * keep);                    // clumps a little darker
+  // brushed strokes along the wind: short touches lighter or darker than the wash
+  vec2 q = vec2(dot(p, TURF_WIND), dot(p, vec2(-TURF_WIND.y, TURF_WIND.x)));
+  q += (vec2(tNoise(p * 0.23 + 5.0), tNoise(p * 0.19 + 23.0)) - 0.5) * 3.0;
+  float br = (smoothstep(0.35, 0.65, tNoise(q * vec2(0.9, 3.2) + 3.0)) - 0.5);
+  m *= 1.0 + br * 0.09 * detail * (1.0 - 0.6 * keep);
+  // mowing stripes, ~1.8 m wide, light and dark as the blades lie toward or away from the eye
+  if (keep > 0.01) {
+    float an = t.a * 3.14159265; vec2 d = vec2(cos(an), sin(an));
+    float s = clamp(sin(dot(p, d) * 1.745) * 2.2, -1.0, 1.0);
+    m *= mix(vec3(1.0), vec3(1.0 + 0.09 * s, 1.0 + 0.075 * s, 1.0 + 0.04 * s), keep * mix(0.45, 1.0, detail));
+  }
+  return m;
+}
+// Fallen leaves on the ground near the eye: one leaf per ~0.3 m cell where the litter is thick enough, in two offset
+// layers. Returns rgb = leaf colour, a = coverage. px = metres per pixel (leaves fade before they shimmer).
+uniform vec3 uLeaf[5];
+vec4 leafFleck(vec2 p, float litter, float px) {
+  vec4 o = vec4(0.0);
+  for (int k = 0; k < 2; k++) {
+    vec2 q = p / 0.3 + float(k) * vec2(0.5, 0.37), c = floor(q), f = fract(q) - 0.5;
+    float h = tHash(c + float(k) * 13.1);
+    if (h > litter * 0.8) continue;
+    f -= (vec2(tHash(c + 7.1), tHash(c + 3.3)) - 0.5) * 0.45;
+    float an = tHash(c + 1.9) * 6.2832, cs = cos(an), sn = sin(an);
+    vec2 r = vec2(cs * f.x - sn * f.y, sn * f.x + cs * f.y);
+    float big = 0.75 + 0.5 * tHash(c + 4.4), cv;
+    if (tHash(c + 8.8) < 0.5) { // a maple: a rounded, softly lobed blade
+      float lobe = 1.0 + 0.1 * cos(atan(r.y, r.x) * 5.0);
+      float e = length(r / (vec2(0.17, 0.15) * big)) / lobe, aa = px / 0.3 * 5.0 + 0.04;
+      cv = 1.0 - smoothstep(1.0 - aa, 1.0 + aa, e);
+    } else {        // an oak or a birch: a lens, pointed at both ends
+      vec2 s = r / (vec2(0.22, 0.09) * big); float aa = px / 0.3 * 5.0 / 0.09 * 0.5 + 0.08;
+      cv = (1.0 - smoothstep(1.0 - aa, 1.0 + aa, abs(s.y) + s.x * s.x)) * step(abs(s.x), 1.0);
+    }
+    if (cv <= 0.0) continue;
+    int ci = int(tHash(c + 5.5) * 4.99);
+    vec3 col = uLeaf[0];
+    for (int j = 1; j < 5; j++) if (j == ci) col = uLeaf[j];
+    col *= 0.72 + 0.34 * tHash(c + 9.7);                                              // each leaf its own value
+    col = mix(col, vec3(0.32, 0.2, 0.11), 0.35 * step(0.7, tHash(c + 2.2)));          // some already browned
+    o = vec4(col, max(o.a, cv));
+  }
+  return o;
+}`;
+
 export function makeHeightField(t) {
   const { x0, z0, dx, dz, nx, nz, h } = t;
   const grid = (x, z) => { // bilinear on the data grid, clamped at the edges
@@ -33,6 +96,10 @@ export function makeHeightField(t) {
 
 // The terrain mesh, textured with the painted ground canvas (ground.js) in world space, plus an apron out to the
 // horizon so the edge of the data never shows as a cliff against the sky.
+const BLANK = new THREE.DataTexture(new Uint8Array([255, 0, 0, 0]), 1, 1);
+BLANK.needsUpdate = true;
+export const leafColors = () => (palette.litter || ['#d9782c']).concat(palette.litter || []).slice(0, 5).map(h => new THREE.Color(h));
+
 export function buildTerrainMaterial(groundTex, field) {
   const { x0, z0, W, D } = field;
   const sf = groundTex.userData.surface;
@@ -43,12 +110,14 @@ export function buildTerrainMaterial(groundTex, field) {
       uField: { value: sf.tex }, uFRect: { value: sf.rect }, uRef: { value: C(palette.ground) },
       uAsphalt: { value: C(SURF.asphalt) }, uAsphaltRes: { value: C(SURF.asphaltRes) }, uLot: { value: C(SURF.lot) },
       uConcrete: { value: C(SURF.concrete) }, uBrick: { value: C(SURF.brick) }, uMortar: { value: C(SURF.mortar) }, uCurb: { value: C(SURF.curb) },
+      // the turf mask (grass.js sets it, and uTurfOn = 1; without it the ground is drawn as before)
+      uTurf: { value: BLANK }, uTurfOn: { value: 0 }, uLeaf: { value: leafColors() },
     },
     vertexShader: /* glsl */`
       varying vec3 vWorld, vN;
       void main() { vWorld = position; vN = normal; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0); }`,
-    fragmentShader: /* glsl */`${LIGHT}${FOG}
-      uniform sampler2D uMap, uField; uniform vec4 uRect, uFRect; uniform vec3 uEdge, uRef;
+    fragmentShader: /* glsl */`${LIGHT}${FOG}${TURF}
+      uniform sampler2D uMap, uField, uTurf; uniform vec4 uRect, uFRect; uniform vec3 uEdge, uRef; uniform float uTurfOn;
       uniform vec3 uAsphalt, uAsphaltRes, uLot, uConcrete, uBrick, uMortar, uCurb;
       varying vec3 vWorld, vN;
       float h21(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
@@ -80,6 +149,12 @@ export function buildTerrainMaterial(groundTex, field) {
           float n1 = vn(p * 3.1), n2 = vn(p * 0.55 + 7.1), n3 = vn(p * 11.0 + 2.3), n4 = vn(p * 0.09 + 1.7);
           // lawns: break the paint up near the eye (tufts, then clumps) so it never reads as a smeared texel
           albedo = soft * (1.0 + (n2 - 0.5) * 0.1 + ((n1 - 0.5) * 0.2 + (n3 - 0.5) * 0.16) * fine);
+          vec4 T = vec4(0.0);
+          if (uTurfOn > 0.5) {
+            T = texture2D(uTurf, uv);
+            T.a = texelFetch(uTurf, ivec2(uv * vec2(textureSize(uTurf, 0))), 0).a; // the stripe angle: never blended
+            albedo *= mix(vec3(1.0), turfMod(p, T, 1.0 - smoothstep(0.05, 0.4, px)), T.r);
+          }
           vec4 F = texture2D(uField, (p - uFRect.xy) / uFRect.zw);
           float dR = F.r * 16.0 - 6.0, dW = F.g * 16.0 - 6.0, dP = F.b * 16.0 - 6.0, cls = F.a * 3.0;
           float fR = fwidth(dR), fW = fwidth(dW), fP = fwidth(dP);
@@ -101,6 +176,10 @@ export function buildTerrainMaterial(groundTex, field) {
             vec3 asph = mix(uAsphaltRes, uAsphalt, down) * (0.9 + 0.12 * n2 + 0.1 * (n4 - 0.5) + (n3 - 0.5) * 0.12 * fine + (h21(floor(p * 18.0)) - 0.5) * 0.08 * fine);
             asph *= 1.0 - 0.16 * curbed * smoothstep(-0.7, 0.0, dR);                     // gutter grime
             albedo = mix(albedo, asph * tint, cov(dR, fR));
+          }
+          if (T.g > 0.03 && px < 0.05) { // fallen leaves, crisp near the eye (the canvas carries their colour beyond)
+            vec4 lf = leafFleck(p, T.g * (1.0 - 0.75 * cov(dR, fR)), px);
+            albedo = mix(albedo, lf.rgb, lf.a * (1.0 - smoothstep(0.025, 0.05, px)));
           }
         }
         vec3 n = normalize(vN);
@@ -142,6 +221,7 @@ export function buildTerrain(field, groundTex) {
   geo.setIndex(idx);
   geo.computeVertexNormals();
   const mat = buildTerrainMaterial(groundTex, field);
+  groundTex.userData.terrainMaterial = mat; // grass.js hands it the turf mask
   const mesh = new THREE.Mesh(geo, mat);
   const group = new THREE.Group();
   group.add(mesh);

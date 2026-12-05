@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
-<meta name="theme-color" content="#d9a77a">
+<meta name="theme-color" content="#2c3a6e">
 <title>WeHa Simulator</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🍁</text></svg>">
 <!-- three.js r170, vendored in vendor/three (MIT), through an import map: plain ES modules, no build step. -->
@@ -13,56 +13,35 @@
   "three/addons/": "./vendor/three/examples/jsm/"
 } }
 </script>
+<link rel="stylesheet" href="src/hud.css">
 <style>
-  /* Deliberately plain. Pick your own font, colours and panel style (README: "Make it yours"). */
-  html, body { margin: 0; height: 100%; overflow: hidden; background: #dfe8f0; font: 13px/1.4 system-ui, sans-serif; color: #222; }
+  /* Page basics, the touch HUD and the maps. The HUD and the title screen are in src/hud.css. */
+  html, body { margin: 0; height: 100%; overflow: hidden; font-size: 13px; line-height: 1.4; }
   html, body { overscroll-behavior: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
   @supports (height: 100dvh) { html, body { height: 100dvh; } }
   canvas { display: block; width: 100%; height: 100%; outline: none; touch-action: none; }
   :root { --sl: env(safe-area-inset-left, 0px); --sr: env(safe-area-inset-right, 0px); --st: env(safe-area-inset-top, 0px); --sb: env(safe-area-inset-bottom, 0px); }
-  /* The loading screen is plain HTML so it paints before any JavaScript runs. */
-  #loading { position: fixed; inset: 0; z-index: 30; display: grid; place-content: center; gap: 12px; background: #dfe8f0; transition: opacity .6s; }
-  #loading.done { opacity: 0; pointer-events: none; }
-  #loading .track { width: 240px; height: 3px; background: rgb(0 0 0 / .12); overflow: hidden; }
-  #bar { height: 100%; background: #333; transform-origin: 0 50%; transform: scaleX(0); transition: transform .3s; }
-  #status { min-height: 1.4em; text-align: center; opacity: .7; max-width: 320px; }
-  #loading.error #status { opacity: 1; }
-  .hud { position: fixed; padding: 6px 10px; background: rgb(255 255 255 / .6); border-radius: 4px; pointer-events: none; }
-  #place { top: calc(12px + var(--st)); left: 50%; transform: translateX(-50%); font-size: 15px; }
-  #place:empty { display: none; }
-  #place { box-sizing: border-box; text-align: center; max-width: calc(100vw - 2 * (var(--mm, 0px) + var(--mm-pad, 0px) + 8px) - var(--sl) - var(--sr)); } /* clear of the minimap; long names wrap */
-  #hint { left: calc(12px + var(--sl)); bottom: calc(12px + var(--sb)); opacity: .8; }
-  #credit { right: 0; bottom: 0; padding-bottom: calc(6px + var(--sb)); padding-right: calc(10px + var(--sr)); border-radius: 4px 0 0 0; font-size: 11px; }
-  /* touch mode (touch.js): no keyboard hint, the credit shrinks to a corner out of the thumbs' way */
-  html.touch #hint { display: none; }
-  html.touch #credit { left: calc(4px + var(--sl)); right: auto; top: auto; bottom: calc(2px + var(--sb)); padding: 2px 6px; font-size: 9px; opacity: .6; max-width: 70vw; border-radius: 4px; }
-  @media (max-width: 560px) { #place { top: calc(28px + var(--st)); } }
   /* touch HUD: a floating stick (left half), buttons in thumb reach (bottom right) */
   .touch-hud { position: fixed; inset: 0; z-index: 4; pointer-events: none; touch-action: none; }
   .touch-hud.off { display: none; }
   .touch-stick { position: absolute; left: 0; top: 0; width: 108px; height: 108px; border-radius: 50%; opacity: 0; transition: opacity .18s; will-change: transform, opacity;
-    background: rgb(255 248 236 / .22); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); border: 1px solid rgb(255 255 255 / .45); }
+    background: var(--glass); backdrop-filter: var(--blur); -webkit-backdrop-filter: var(--blur); border: 1px solid var(--line); }
   .touch-stick.on { opacity: 1; }
-  .touch-stick i { position: absolute; left: 30px; top: 30px; width: 48px; height: 48px; border-radius: 50%; background: #fff8ec; opacity: .55; will-change: transform; }
-  .touch-stick.run i { opacity: .9; }
+  .touch-stick i { position: absolute; left: 30px; top: 30px; width: 48px; height: 48px; border-radius: 50%; background: var(--ink); opacity: .32; will-change: transform; }
+  .touch-stick.run i { opacity: .62; }
   .touch-btns { position: absolute; right: calc(22px + var(--sr)); bottom: calc(30px + var(--sb)); width: 0; height: 0; }
   .touch-btn { position: absolute; display: grid; place-items: center; padding: 0; margin: 0; border-radius: 50%; pointer-events: auto; touch-action: none; appearance: none; -webkit-appearance: none;
-    color: #fff8ec; background: rgb(40 28 20 / .28); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); border: 1px solid rgb(255 255 255 / .45); outline: none; transition: transform .12s, opacity .12s; }
+    color: var(--ink); background: var(--glass); backdrop-filter: var(--blur); -webkit-backdrop-filter: var(--blur); border: 1px solid var(--line); outline: none; transition: transform .12s, opacity .12s; }
   .touch-btn svg { width: 46%; height: 46%; pointer-events: none; }
   .touch-btn.on { transform: scale(.92); opacity: .62; }
   .touch-btn[data-k=jump] { right: 0; bottom: 0; width: 76px; height: 76px; }
   .touch-btn[data-k=bike] { right: 9px; bottom: 90px; width: 58px; height: 58px; }
-  .touch-btn.lit { color: #3a2415; background: rgb(255 214 150 / .82); }
-  #arrive { position: fixed; left: 50%; top: 28%; transform: translateX(-50%); text-align: center; pointer-events: none; color: #fff8ec;
-    text-shadow: 0 2px 12px rgb(60 30 10 / .55); transition: opacity 1.2s; white-space: nowrap; }
-  #arrive.gone { opacity: 0; }
-  #arrive b { display: block; font-size: clamp(22px, 5vw, 40px); font-weight: 600; letter-spacing: .02em; }
-  #arrive i { display: block; margin-top: 6px; font-style: normal; font-size: clamp(12px, 2.6vw, 16px); letter-spacing: .3em; text-transform: uppercase; opacity: .85; }
-  .gl-lost { position: fixed; inset: 0; z-index: 20; display: grid; place-items: center; border: 0; font: inherit; color: #fff; background: rgb(0 0 0 / .6); }
+  .touch-btn.lit { color: #3a2415; background: rgb(255 226 180 / .86); border-color: rgb(255 246 234 / .7); }
+  .gl-lost { position: fixed; inset: 0; z-index: 20; display: grid; place-items: center; border: 0; font: inherit; color: var(--ink); background: rgb(24 16 12 / .6); backdrop-filter: var(--blur); -webkit-backdrop-filter: var(--blur); }
   .gl-lost b, .gl-lost i { display: block; font-style: normal; text-align: center; }
   /* minimap.js: the round map (top-left) and the full map (M or a tap on the minimap) */
   #minimap { position: fixed; z-index: 5; left: calc(var(--mm-pad) + var(--sl)); top: calc(var(--mm-pad) + var(--st)); width: var(--mm); height: var(--mm); border-radius: 50%;
-    cursor: pointer; touch-action: none; border: 2px solid rgb(255 248 236 / .85); box-shadow: 0 3px 14px rgb(60 30 10 / .3); }
+    cursor: pointer; touch-action: none; border: 1px solid rgb(255 246 234 / .6); box-shadow: 0 0 0 1px rgb(20 10 4 / .12), 0 4px 18px rgb(20 10 4 / .3); }
   #minimap.hidden { visibility: hidden; }
   #bigmap { position: fixed; inset: 0; z-index: 12; touch-action: none; background: #e8dcc0; animation: bm-in .16s ease-out; }
   #bigmap.hidden { display: none; }
@@ -91,11 +70,24 @@
 </head>
 <body>
 <canvas id="view" tabindex="0"></canvas>
-<div id="place" class="hud"></div>
+<div id="here" class="hud" aria-live="polite"><span id="place"></span><span id="place-area"></span></div>
+<div id="clock" class="hud"><b>5:10 PM</b><span>Clear · 52°F</span></div>
 <div id="arrive"></div>
-<div id="hint" class="hud">Click to look around · WASD to walk · Shift to run · Space to jump · B to bike · M for map</div>
+<div id="hint" class="hud"><span class="k"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> Walk</span><span class="k"><kbd>⇧</kbd> Run</span><span class="k"><kbd>Space</kbd> Jump</span><span class="k"><kbd>B</kbd> Bike</span><span class="k"><kbd>M</kbd> Map</span><span class="t">Left: walk · Right: look</span></div>
 <div id="credit" class="hud">© OpenStreetMap contributors</div>
-<div id="loading"><div class="track"><div id="bar"></div></div><div id="status">Loading</div></div>
+<div id="credit-mini" class="hud">© OSM · USGS · Google · more in ⚙</div>
+<div id="loading">
+  <div class="title-mid">
+    <h1><span>WeHa</span><span>Simulator</span></h1>
+    <p class="title-sub" id="title-sub">West Hartford, Connecticut</p>
+    <div class="title-slot">
+      <div class="track"><div id="bar"></div></div>
+      <div id="status" role="status">Loading</div>
+      <button id="play" class="btn solid" type="button">Play</button>
+    </div>
+  </div>
+  <div class="title-keys">Enter to play</div>
+</div>
 <script type="module" src="src/main.js"></script>
 </body>
 </html>

@@ -31,17 +31,17 @@ export const palette = {
   body: '#f2e6d4', accent: '#3f5f8a',
   // sky and light
   // The sky and the haze are HDR: near the sun they go past 1.0, and post.js blooms them and casts shafts from them.
-  skyTop: '#6789bf', skyMid: '#b2b8d0',   // clear zenith, then a soft blue-lavender band
-  horizon: '#d7bcb6', horizonSun: '#ffc074', // dusty rose haze away from the sun, gold haze under it
-  sun: '#ffdca0',                         // the sun disc, its halo and the light the haze scatters toward you
+  skyTop: '#5b7aae', skyMid: '#97a3c6',   // clear zenith, then a blue-lavender band (deeper than milk: stage 1 grade)
+  horizon: '#c09fa2', horizonSun: '#f0a058', // dusty rose haze away from the sun, amber haze under it
+  sun: '#ffd090',                         // the sun disc, its halo and the light the haze scatters toward you
   sunElevation: 12, sunAzimuth: 248,     // degrees; azimuth from north, clockwise
   sunTint: [1.22, 0.93, 0.64],            // lit = albedo * sunTint: warm amber
   shadeMul: [0.44, 0.45, 0.68],           // shade = albedo * shadeMul: cool violet
   bounce: [0.10, 0.06, 0.03],             // warm light bounced off the ground onto walls
   // distance fog (1/m, squared), height density, height falloff (1/m), max fog. Mostly height fog with a tall falloff: a ray
   // along the street crosses kilometres of thick low air (hazy horizon), a ray from an aerial camera mostly thin air.
-  fog: [1 / 3500, 0.00042, 1 / 150, 0.96],
-  fogDesat: 0.12,
+  fog: [1 / 3500, 0.00028, 1 / 150, 0.92], // (stage 1: height density 0.00042 -> 0.00028, cap 0.96 -> 0.92: less milk)
+  fogDesat: 0.18,
   // building styles (buildings.js picks one per building by hash; repeat an entry to make it more common)
   // houses: painted clapboard colonials and capes, white most common, then cream, pale yellow, grey, sage, slate
   // blue-grey, the odd barn red; asphalt shingle roofs; dark shutters

@@ -6,7 +6,8 @@
 //     -> sun shafts: radial blur of the thresholded bright picture toward the sun's screen position (only when the
 //        sun is roughly in view); dark silhouettes in front of the glow cut it into rays
 //     -> composite: FXAA on the scene, + bloom + shafts, exposure, tone map (Khronos neutral: leaves the painted
-//        palette alone below ~0.76 and rolls the sun off to white), warm split-tone grade, gentle vignette, dither
+//        palette alone below ~0.76 and rolls the sun off to white), S-curve, a highlight hold (pale paving and the sky by
+//        the sun stay coloured, not milky), warm split-tone grade, gentle vignette, dither
 //
 // AA is FXAA in the composite: 4x MSAA on the half-float target measured ~+1.7 ms at 1280x800, over budget.
 // ?msaa=4 turns MSAA on instead (and FXAA off).
@@ -67,9 +68,11 @@ export function createPost({ renderer, scene, camera, mobile, before = null }) {
 
   // Tunables. Live: window.bbPost.settings.bloom = 0.5 and the next frame shows it.
   const S = {
-    exposure: 1.0, threshold: hdr ? 1.1 : 0.85, // (8-bit fallback: the scene clips at 1, so a lower threshold)
-    knee: 0.5, bloom: 0.4, shafts: 0.8, shaftLen: 0.95, shaftFalloff: 1.5, // e^-falloff: ray weight at the sun end
-    contrast: 0.22, saturation: 1.08, vignette: 0.24,
+    // stage 1 grade (toward Stanford's deeper, slightly desaturated look): exposure 1 -> 0.92, contrast .22 -> .3,
+    // highlights 0 -> .12, saturation 1.08 -> .95, bloom .4 -> .3 above 1.3 (was 1.1), vignette .24 -> .3
+    exposure: 0.92, threshold: hdr ? 1.3 : 0.85, // (8-bit fallback: the scene clips at 1, so a lower threshold)
+    knee: 0.5, bloom: 0.3, shafts: 0.8, shaftLen: 0.95, shaftFalloff: 1.5, // e^-falloff: ray weight at the sun end
+    contrast: 0.3, highlights: 0.12, saturation: 0.95, vignette: 0.3,
     shadowTint: [0.985, 0.97, 1.05], highTint: [1.04, 1.0, 0.93], // split tone: violet shade, amber light
   };
 
@@ -142,7 +145,7 @@ export function createPost({ renderer, scene, camera, mobile, before = null }) {
 
   // ---- composite -----------------------------------------------------------------------------------------------
   const compMat = mat(/* glsl */`
-    uniform sampler2D tScene, tBloom, tShaft; uniform float uBloom, uShaft, uExposure, uContrast, uSat, uVig, uAspect;
+    uniform sampler2D tScene, tBloom, tShaft; uniform float uBloom, uShaft, uExposure, uContrast, uSat, uVig, uAspect, uHi;
     uniform vec3 uShadowTint, uHighTint, uShaftTint;
     vec3 neutral(vec3 color) { // Khronos PBR Neutral: identity below ~0.76, a soft shoulder to white above
       const float start = 0.8 - 0.04, desat = 0.15;
@@ -189,6 +192,7 @@ export function createPost({ renderer, scene, camera, mobile, before = null }) {
       // grade, in display space: a gentle S curve, a touch more colour, violet shade and amber light
       s = mix(s, s * s * (3.0 - 2.0 * s), uContrast);
       float l = lum(s);
+      s *= 1.0 - uHi * smoothstep(0.5, 1.0, l); // hold the highlights down: pale paving and the sky by the sun keep their colour
       s = mix(vec3(l), s, uSat);
       s *= mix(uShadowTint, uHighTint, smoothstep(0.15, 0.75, l));
       // vignette: darker and a little warmer toward the corners
@@ -199,7 +203,7 @@ export function createPost({ renderer, scene, camera, mobile, before = null }) {
       gl_FragColor = vec4(s, 1.0);
     }`, {
     tScene: { value: sceneRT.texture }, tBloom: { value: null }, tShaft: { value: shaftRT.texture },
-    uBloom: { value: 0 }, uShaft: { value: 0 }, uExposure: { value: 1 }, uContrast: { value: 0 }, uSat: { value: 1 }, uVig: { value: 0 },
+    uBloom: { value: 0 }, uShaft: { value: 0 }, uExposure: { value: 1 }, uHi: { value: 0 }, uContrast: { value: 0 }, uSat: { value: 1 }, uVig: { value: 0 },
     uAspect: { value: 1 }, uShadowTint: { value: new THREE.Vector3() }, uHighTint: { value: new THREE.Vector3() },
     uShaftTint: { value: new THREE.Color() }, uPx: { value: new THREE.Vector2() },
   }, msaa ? { SHAFTS: 1 } : { SHAFTS: 1, FXAA: 1 });
@@ -286,7 +290,7 @@ export function createPost({ renderer, scene, camera, mobile, before = null }) {
     const u = compMat.uniforms;
     u.tBloom.value = low.texture;
     u.uBloom.value = S.bloom / tier.levels; u.uShaft.value = strength; u.tShaft.value = shaftOut.texture; u.uExposure.value = S.exposure;
-    u.uContrast.value = S.contrast; u.uSat.value = S.saturation; u.uVig.value = S.vignette;
+    u.uContrast.value = S.contrast; u.uHi.value = S.highlights; u.uSat.value = S.saturation; u.uVig.value = S.vignette;
     u.uShadowTint.value.set(...S.shadowTint); u.uHighTint.value.set(...S.highTint);
     u.uShaftTint.value.copy(U.uSunColor.value);
     draw(compMat, null);

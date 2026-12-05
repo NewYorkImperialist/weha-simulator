@@ -11,7 +11,7 @@
 // close button shuts it. While it is open the game gets no keys (held keys are released on open).
 //
 // Size follows the screen: 150 CSS px on a desktop, 100 on a phone; --mm and --mm-pad on <html> let index.html keep
-// the place label clear of it.
+// the place label under it.
 import { palette } from './look.js';
 
 // ---- colours: the 3D palette pulled a little toward paper, so the map reads as the same town in the same light
@@ -28,7 +28,7 @@ const PAL = {
   bEdge: 'rgb(92 64 44 / .45)', bShadow: 'rgb(70 48 40 / .22)',
   ink: '#3d2f26', halo: 'rgb(252 246 232 / .92)', pin: palette.maples[1], accent: palette.accent,
 };
-const FONT = 'system-ui, -apple-system, "Segoe UI", sans-serif';
+const FONT = '"Inter", "SF Pro Text", -apple-system, BlinkMacSystemFont, system-ui, "Segoe UI", Roboto, sans-serif'; // hud.css's stack
 
 const MAJOR = ['Farmington Avenue', 'South Main Street', 'North Main Street', 'LaSalle Road', 'Isham Road', 'Memorial Road', 'Raymond Road',
   'Trout Brook Drive', 'Park Road', 'Boulevard', 'Fern Street', 'Whitman Avenue', 'Quaker Lane South', 'Quaker Lane North', 'Trout Brook Trail'];
@@ -181,7 +181,7 @@ export function createMinimap({ data, player, camera, mobile }) {
     const w = Math.min(innerWidth, innerHeight) < 520 ? 100 : 150, d = Math.min(devicePixelRatio || 1, 2);
     if (w === W && d === dpr) return;
     W = w; dpr = d; RANGE = W < 150 ? 125 : 160; D = Math.round(W * dpr); el.width = el.height = D; k = D / 2 / RANGE; dirty = true;
-    const rs = document.documentElement.style; rs.setProperty('--mm', W + 'px'); rs.setProperty('--mm-pad', (W < 150 ? 10 : 14) + 'px');
+    const rs = document.documentElement.style; rs.setProperty('--mm', W + 'px'); rs.setProperty('--mm-pad', (W < 150 ? 10 : 14) + 'px'); document.documentElement.classList.add('has-mm'); // hud.css: the place label sits under it
   };
   let dirty = true, px = NaN, pz = NaN, ph = NaN, cost = 0, n = 0;
   size(); addEventListener('resize', size);

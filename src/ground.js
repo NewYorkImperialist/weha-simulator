@@ -100,6 +100,7 @@ export function paintGround(data, field, renderer) {
 
   // Shade pools and leaf litter under the trees. items: [{ x, z, r: crown radius (m), c: THREE.Color (linear), conifer }]
   const litter = items => {
+    out.litterItems = items; // grass.js lays real leaves (and the turf mask's litter channel) from the same trees
     const lr = rng(7), sun = THREE.MathUtils.degToRad(palette.sunAzimuth);
     const dx = -Math.sin(sun), dz = Math.cos(sun), ang = Math.atan2(dz, dx); // away from the sun, in canvas axes (+z down)
     const leaves = (palette.litter || ['#c9782e']).map(h => new THREE.Color(h));
@@ -138,5 +139,6 @@ export function paintGround(data, field, renderer) {
     }
     tex.needsUpdate = true;
   };
-  return { texture: tex, blocked, maskAt, litter };
+  const out = { texture: tex, blocked, maskAt, litter, litterItems: null };
+  return out;
 }

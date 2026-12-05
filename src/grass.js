@@ -1,0 +1,330 @@
+// grass.js: real grass blades and fallen leaves round the player, and the turf mask the ground shader shares.
+//
+// Ported in spirit from Stanford Simulator's nature.js grass (Matthew Yu, used with permission): painted dabs, not
+// hairs. Each blade is one opaque, leaf-shaped ribbon (5 vertices, no texture, no discard) turned to the eye, and its
+// colour is the ground's own (the painted canvas plus terrain.js TURF), so the ground between blades is the same
+// paint and only silhouettes, shaded roots and lit tips read as strokes. Past the blades the ground carries on in the
+// same colour, so the ring fades out by shrinking, with no visible edge.
+//
+// Where: the turf mask (1 px per metre over the map) says where grass may grow: everywhere open, minus buildings,
+// water, paved areas and anything low a landmark builds over the ground (statue plinths, porches, steps: scanned from
+// the landmark meshes). Roads, curbs, sidewalks and footways come from the same distance field the terrain shader
+// draws them with (roads.js surfaceField), so blades stop exactly at the painted edges. Kept lawns (OSM grass, parks,
+// pitches) are mown short in stripes; yards are a little longer; the unmown strip along a wall, a curb or a walk is
+// shaggier. The mask's other channels: g = leaf litter (from the trees, ground.litter), b = mown, a = stripe angle.
+//
+// Streaming: blades are placed on the CPU in 8 m chunks (jittered grid, exact heightAt, so roots sit on the drawn
+// surface) in a window that follows the player and leans ahead of the view. Chunks are cached; a few are built per
+// frame; the live ones are packed into one InstancedBufferGeometry (one draw call). The vertex shader drops whole
+// blades by rank toward the rim and shrinks the rest to nothing, so the ring has no edge.
+//
+// Leaves: under the trees some instances are fallen leaves instead (flat, lying in the grass, in the litter colours).
+// The ground shader adds a crisp carpet of leaf flecks under the same litter (terrain.js leafFleck).
+//
+// Tiers: desktop 6 x 6 chunks, a blade per ~0.165 m, fade to 22 m; phones 4 x 4 chunks, a blade per ~0.2 m (wider),
+// fade to 14 m, shorter blades. ?grass=0 turns it off, ?grass=low|high forces a tier.
+import * as THREE from 'three';
+import { U, LIGHT, FOG, palette } from './look.js';
+import { TURF, leafColors } from './terrain.js';
+import { rng, toPts } from './geom.js';
+
+const TIERS = {
+  high: { chunks: 6, spacing: 0.165, fade: 22, ahead: 9, perFrame: 3, height: 1, width: 1 },
+  low: { chunks: 4, spacing: 0.2, fade: 14, ahead: 6, perFrame: 2, height: 0.85, width: 1.35 },
+};
+const CH = 8; // chunk size, m
+const FLOATS = 8; // per instance: root x, y, z, h (m; < 0 = a fallen leaf, -size) | 4 randoms (the last is the rank)
+
+// ---- the turf mask ---------------------------------------------------------------------------------------------------
+function turfMask({ data, field, ground, landmarks, heightAt }) {
+  const t0 = performance.now();
+  const W = Math.ceil(field.W), D = Math.ceil(field.D), x0 = field.x0, z0 = field.z0, N = W * D;
+  const cv = document.createElement('canvas'); cv.width = W; cv.height = D;
+  const c = cv.getContext('2d', { willReadFrequently: true });
+  c.setTransform(1, 0, 0, 1, -x0, -z0); // world metres
+  const path = rings => { c.beginPath(); for (const r of rings) { const p = toPts(r); c.moveTo(p[0][0], p[0][1]); for (const q of p) c.lineTo(q[0], q[1]); c.closePath(); } };
+  const read = ch => { const px = c.getImageData(0, 0, W, D).data, a = new Uint8Array(N); for (let k = 0; k < N; k++) a[k] = px[k * 4 + ch]; return a; };
+  const clear = col => { c.save(); c.setTransform(1, 0, 0, 1, 0, 0); c.fillStyle = col; c.fillRect(0, 0, W, D); c.restore(); };
+
+  // r: grass may grow
+  clear('#fff');
+  c.fillStyle = c.strokeStyle = '#000'; c.lineWidth = 0.7; c.lineJoin = 'round';
+  for (const b of data.buildings || []) { path(b.rings); c.fill('evenodd'); c.stroke(); }
+  for (const a of data.areas || []) if (a.k === 'water' || a.k === 'paving') { path(a.rings); c.fill('evenodd'); }
+  // low landmark surfaces: anything facing up within ~1.3 m of the ground (plinths, porches, steps, plaza decks)
+  let stamped = 0;
+  if (landmarks) {
+    landmarks.updateMatrixWorld(true);
+    const a = new THREE.Vector3(), b = new THREE.Vector3(), d = new THREE.Vector3(), e1 = new THREE.Vector3(), e2 = new THREE.Vector3();
+    c.lineWidth = 0.35; c.beginPath();
+    landmarks.traverse(o => {
+      if (!o.isMesh || o.isInstancedMesh || !o.geometry?.attributes?.position) return;
+      const pos = o.geometry.attributes.position, idx = o.geometry.index, n = idx ? idx.count : pos.count, M = o.matrixWorld;
+      for (let k = 0; k + 2 < n; k += 3) {
+        const i0 = idx ? idx.getX(k) : k, i1 = idx ? idx.getX(k + 1) : k + 1, i2 = idx ? idx.getX(k + 2) : k + 2;
+        a.fromBufferAttribute(pos, i0).applyMatrix4(M); b.fromBufferAttribute(pos, i1).applyMatrix4(M); d.fromBufferAttribute(pos, i2).applyMatrix4(M);
+        e1.subVectors(b, a); e2.subVectors(d, a); e1.cross(e2);
+        const L = e1.length(); if (L < 1e-6 || Math.abs(e1.y) / L < 0.6) continue; // flat-ish faces only
+        const cx = (a.x + b.x + d.x) / 3, cz = (a.z + b.z + d.z) / 3, y = (a.y + b.y + d.y) / 3 - heightAt(cx, cz);
+        if (y < -0.25 || y > 1.3) continue; // buried, or clear of the blades
+        c.moveTo(a.x, a.z); c.lineTo(b.x, b.z); c.lineTo(d.x, d.z); c.closePath(); stamped++;
+      }
+    });
+    c.fill(); c.stroke();
+  }
+  const R = read(0);
+
+  // g: leaf litter under the trees (broadleaf thick, conifers a few needles), drifting a little downwind
+  clear('#000');
+  c.globalCompositeOperation = 'lighter';
+  const lr = rng(11);
+  for (const t of ground.litterItems || []) {
+    const r = t.r * (t.conifer ? 0.9 : 1.35), k = t.conifer ? 0.25 : 0.55 + 0.3 * lr(), x = t.x + 0.6 * lr(), z = t.z + 0.3 * lr();
+    const g = c.createRadialGradient(x, z, 0, x, z, r);
+    g.addColorStop(0, `rgba(255,255,255,${k})`); g.addColorStop(0.55, `rgba(255,255,255,${k * 0.6})`); g.addColorStop(1, 'rgba(255,255,255,0)');
+    c.fillStyle = g; c.fillRect(x - r, z - r, 2 * r, 2 * r);
+  }
+  for (const a of data.areas || []) if (a.k === 'wood') { c.fillStyle = 'rgba(255,255,255,0.45)'; path(a.rings); c.fill('evenodd'); }
+  c.globalCompositeOperation = 'source-over';
+  const G = read(1);
+
+  // b: mown, a: stripe angle (each kept lawn striped along its longest side)
+  clear('#000');
+  const A = new Uint8Array(N);
+  const B = new Uint8Array(N);
+  const keep = (data.areas || []).filter(a => a.k === 'grass' || a.k === 'park' || a.k === 'pitch');
+  keep.forEach((a, i) => {
+    const p = toPts(a.rings[0]); let best = 0, ang = 0;
+    for (let k = 0; k + 1 < p.length; k++) { const dx = p[k + 1][0] - p[k][0], dz = p[k + 1][1] - p[k][1], L = dx * dx + dz * dz; if (L > best) { best = L; ang = Math.atan2(dz, dx); } }
+    // stripes run along the side, so they repeat across it: the stripe normal is the side's perpendicular
+    let an = (ang + Math.PI / 2) % Math.PI; if (an < 0) an += Math.PI;
+    const v = 1 + Math.round(an / Math.PI * 254);
+    c.fillStyle = `rgb(${i % 256},${v},255)`; path(a.rings); c.fill('evenodd');
+  });
+  { const px = c.getImageData(0, 0, W, D).data; for (let k = 0; k < N; k++) { B[k] = px[k * 4 + 2]; A[k] = px[k * 4 + 1]; } }
+
+  const u8 = new Uint8Array(N * 4);
+  for (let k = 0; k < N; k++) { u8[k * 4] = R[k]; u8[k * 4 + 1] = G[k]; u8[k * 4 + 2] = B[k]; u8[k * 4 + 3] = A[k]; }
+  const tex = new THREE.DataTexture(u8, W, D, THREE.RGBAFormat, THREE.UnsignedByteType);
+  tex.magFilter = THREE.LinearFilter; tex.minFilter = THREE.LinearFilter; tex.needsUpdate = true;
+  const at = (arr, x, z) => { const i = Math.floor(x - x0), j = Math.floor(z - z0); return i < 0 || j < 0 || i >= W || j >= D ? 0 : arr[j * W + i]; };
+  const bil = (arr, x, z) => {
+    const gx = x - x0 - 0.5, gz = z - z0 - 0.5, i = Math.floor(gx), j = Math.floor(gz), u = gx - i, v = gz - j;
+    if (i < 0 || j < 0 || i >= W - 1 || j >= D - 1) return 0;
+    const k = j * W + i;
+    return ((arr[k] * (1 - u) + arr[k + 1] * u) * (1 - v) + (arr[k + W] * (1 - u) + arr[k + W + 1] * u) * v) / 255;
+  };
+  return { tex, rect: new THREE.Vector4(x0, z0, W, D), grow: (x, z) => bil(R, x, z), litter: (x, z) => bil(G, x, z), mown: (x, z) => at(B, x, z) / 255, stamped, ms: Math.round(performance.now() - t0) };
+}
+
+// CPU reading of roads.js's surface field (the same bytes the terrain shader samples): how far a point is from the
+// nearest hard surface the shader paints (negative = on it), for the blades to stop where the paint does.
+function hardEdge(sf) {
+  const img = sf.tex.image, d8 = img.data, nx = img.width, nz = img.height, { x: fx, y: fz, z: fw, w: fd } = sf.rect;
+  const sx = nx / fw, sz = nz / fd;
+  return (x, z) => {
+    const gx = (x - fx) * sx - 0.5, gz = (z - fz) * sz - 0.5, i = Math.floor(gx), j = Math.floor(gz), u = gx - i, v = gz - j;
+    if (i < 0 || j < 0 || i >= nx - 1 || j >= nz - 1) return 9;
+    const k = (j * nx + i) * 4, K = k + nx * 4;
+    const ch = c => ((d8[k + c] * (1 - u) + d8[k + 4 + c] * u) * (1 - v) + (d8[K + c] * (1 - u) + d8[K + 4 + c] * u) * v) / 255 * 16 - 6;
+    const dR = ch(0), dW = ch(1), dP = ch(2), cls = Math.round(d8[k + 3] / 85);
+    let e = Math.min(dR - (cls >= 1 ? 0.42 : 0), dW, dP); // the road (and the back of its curb), footways, paved lots
+    if (cls >= 2) e = Math.min(e, dR - (cls >= 3 ? 4.4 : 2.6)); // downtown sidewalk
+    else if (cls === 1 && dW > 3.75) e = Math.min(e, Math.abs(dR - 2.75) - 0.7); // residential walk behind the tree lawn
+    return e;
+  };
+}
+
+// ---- the blades ------------------------------------------------------------------------------------------------------
+function bladeMaterial(groundTex, mask, tier) {
+  const leaves = leafColors();
+  return new THREE.ShaderMaterial({
+    side: THREE.DoubleSide,
+    uniforms: {
+      ...U, uMap: { value: groundTex }, uRect: { value: mask.rect }, uTurf: { value: mask.tex }, uLeaf: { value: leaves },
+      uTime: { value: 0 }, uFocus: { value: new THREE.Vector3() }, uFade: { value: tier.fade }, uHeight: { value: tier.height }, uWidth: { value: tier.width },
+      uBack: { value: 0.7 },
+    },
+    vertexShader: /* glsl */`
+      uniform sampler2D uMap, uTurf; uniform vec4 uRect; uniform vec3 uFocus, uSunDir; uniform float uTime, uFade, uHeight, uWidth;
+      attribute vec4 aRoot, aRand;
+      varying vec3 vWorld, vCol; varying float vTip, vLeaf;
+      ${TURF}
+      void main() {
+        gl_Position = vec4(2.0, 2.0, 2.0, 1.0); // a dropped blade: all its vertices off-screen
+        vec3 root = aRoot.xyz;
+        float dF = distance(root.xz, uFocus.xz), dC = distance(root, cameraPosition);
+        // whole blades drop out by rank toward the rim; the rest shrink to nothing at the fade radius
+        float keep = 1.0 - 0.65 * smoothstep(uFade * 0.22, uFade * 0.95, dF);
+        if (aRand.w > keep) return;
+        float grow = 1.0 - smoothstep(uFade * 0.72, uFade, dF);
+        if (grow <= 0.0) return;
+        vec4 cp = projectionMatrix * viewMatrix * vec4(root, 1.0);
+        if (cp.w < -0.6 || abs(cp.x) > cp.w + 0.8 || cp.y > cp.w + 0.8 || cp.y < -cp.w - 0.8) return;
+        vec2 uv = (root.xz - uRect.xy) / uRect.zw;
+        vec4 T = texture2D(uTurf, uv); T.a = texelFetch(uTurf, ivec2(uv * uRect.zw), 0).a;
+        vec3 ground = texture2D(uMap, vec2(uv.x, 1.0 - uv.y)).rgb * turfMod(root.xz, T, 1.0);
+        float y = position.y, x = position.x;
+        vec3 wp;
+        if (aRoot.w < 0.0) {
+          // a fallen leaf lying in the grass: flat, turned at random, slightly cupped
+          float s = -aRoot.w * grow * smoothstep(0.6, 1.8, dC), an = aRand.x * 6.2832; // (none in the lens)
+          vec2 a = vec2(cos(an), sin(an)), b = vec2(-a.y, a.x);
+          float lx = y < 0.01 ? 0.0 : x * 1.4;          // the dab's flat base pinched to a point: a kite, a leaf
+          vec2 o = a * (y - 0.45) * s + b * lx * s;
+          wp = root + vec3(o.x, 0.015 + aRand.z * 0.05 + abs(lx) * s * 0.3, o.y); // cupped, resting on the blades
+          int ci = int(aRand.y * 4.99); vec3 lc = uLeaf[0];
+          for (int j = 1; j < 5; j++) if (j == ci) lc = uLeaf[j];
+          vCol = lc * (0.85 + 0.3 * aRand.z) * (0.9 + 0.2 * y); vTip = 0.0; vLeaf = 1.0;
+        } else {
+          float h = aRoot.w * uHeight * grow * smoothstep(0.4, 1.6, dC); // no giant blades in the lens
+          // lean: mostly downwind, each clump its own way, swaying in slow gusts
+          float g = tNoise(vec2(dot(root.xz, TURF_WIND) * 0.12 - uTime * 0.45, dot(root.xz, vec2(-TURF_WIND.y, TURF_WIND.x)) * 0.05));
+          float ca = tNoise(root.xz * 1.7) * 6.2832;
+          vec2 ld = normalize(TURF_WIND * 1.2 + vec2(cos(ca), sin(ca)) * 0.8 + (aRand.xz - 0.5) * 0.7);
+          if (T.b > 0.3) { // mown stripes: the mower lays each pass the other way
+            float an = T.a * 3.14159265; vec2 sd = vec2(cos(an), sin(an)), al = vec2(-sd.y, sd.x);
+            ld = normalize(mix(ld, al * sign(sin(dot(root.xz, sd) * 1.745)) + (aRand.xz - 0.5) * 0.5, T.b * 0.75));
+          }
+          float th = 0.35 + 0.5 * aRand.y + 0.55 * smoothstep(0.45, 0.8, g) + 0.08 * sin(uTime * 2.1 + aRand.x * 6.28 + root.x * 0.3);
+          vec3 L3 = vec3(ld.x, 0.0, ld.y), up = vec3(0.0, 1.0, 0.0);
+          float a1 = th * (0.35 + 0.65 * y), a2 = th * (0.35 + 1.3 * y);
+          wp = root + (L3 * sin(a1) + up * cos(a1)) * (h * y);
+          // a ribbon turned to the eye round its own spine, then twisted a little so neighbours differ
+          vec3 Tg = normalize(L3 * sin(a2) + up * cos(a2)), V = normalize(cameraPosition - wp), side = cross(Tg, V);
+          float sl = length(side); side = sl > 0.08 ? side / sl : vec3(ld.y, 0.0, -ld.x);
+          float tw = (aRand.x - 0.5) * 1.2; side = side * cos(tw) + cross(side, Tg) * sin(tw);
+          float w = (0.034 + 0.03 * aRand.z) * uWidth * (1.0 + 0.06 * max(dC - 4.0, 0.0)) * mix(1.0, 1.3, step(0.2, h)); // far blades are fewer, wider touches
+          wp += side * (x * w);
+          // colour: the ground's own at the root, a darker shaded root, tips that catch the light step lighter and gold
+          float catchL = smoothstep(0.45, 0.9, aRand.y * 0.6 + g * 0.5 + tNoise(root.xz * 0.3 + 60.0) * 0.4);
+          vec3 root_ = ground * vec3(0.66, 0.7, 0.74), tip = ground * mix(vec3(1.04, 1.03, 0.94), vec3(1.2, 1.12, 0.82), catchL);
+          vCol = y < 0.4 ? mix(root_, ground, y / 0.4) : mix(ground, tip, (y - 0.4) / 0.6);
+          vTip = y * catchL; vLeaf = 0.0;
+        }
+        vWorld = wp;
+        gl_Position = projectionMatrix * viewMatrix * vec4(wp, 1.0);
+      }`,
+    fragmentShader: /* glsl */`${LIGHT}${FOG}
+      uniform float uBack;
+      varying vec3 vWorld, vCol; varying float vTip, vLeaf;
+      void main() {
+        vec3 n = vec3(0.0, 1.0, 0.0);
+        float lit = sunShadow(vWorld, n);
+        vec3 col = twoTone(vCol, n, lit);
+        // looking toward the low sun, the upper blade glows (translucency), and blooms a little
+        vec3 v = normalize(vWorld - cameraPosition);
+        float fwd = max(dot(v, uSunDir), 0.0);
+        col *= 1.0 + uBack * vTip * lit * fwd * fwd * vec3(1.25, 1.05, 0.55);
+        gl_FragColor = vec4(fog(col, vWorld), 1.0);
+        #include <colorspace_fragment>
+      }`,
+  });
+}
+
+function bladeGeometry() {
+  // [height, half-width]: a leaf-shaped dab (wide body, pointed tip); 5 vertices, 3 triangles
+  const pos = [-0.5, 0, 0, 0.5, 0, 0, -0.38, 0.45, 0, 0.38, 0.45, 0, 0, 1, 0];
+  const g = new THREE.InstancedBufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setIndex([0, 1, 2, 1, 3, 2, 2, 3, 4]);
+  return g;
+}
+
+// buildGrass({ data, field, ground, landmarks, mobile }) -> { mesh, update(dt, focus, camera), info }
+export function buildGrass({ data, field, ground, landmarks, mobile }) {
+  const q = new URLSearchParams(location.search).get('grass');
+  const info = { on: q !== '0', tier: q === 'low' || q === 'high' ? q : mobile ? 'low' : 'high', blades: 0, leaves: 0, chunks: 0, built: 0 };
+  const group = new THREE.Group();
+  if (!info.on) return { mesh: group, update() {}, info };
+  const tier = TIERS[info.tier], { heightAt } = field;
+  const mask = turfMask({ data, field, ground, landmarks, heightAt });
+  info.maskMs = mask.ms; info.stamped = mask.stamped;
+  const tm = ground.texture.userData.terrainMaterial;
+  if (tm) { tm.uniforms.uTurf.value = mask.tex; tm.uniforms.uTurfOn.value = 1; }
+  const edge = hardEdge(ground.texture.userData.surface);
+
+  // one chunk: a jittered grid of candidates, kept where grass grows; returns packed instance floats
+  const cand = Math.round(CH / tier.spacing), cell = CH / cand;
+  const buildChunk = (ci, cj) => {
+    const r = rng((ci * 73856093) ^ (cj * 19349663) ^ 0x5bd1e995), out = [];
+    const X0 = ci * CH, Z0 = cj * CH;
+    for (let j = 0; j < cand; j++) for (let i = 0; i < cand; i++) {
+      const x = X0 + (i + 0.1 + r() * 0.8) * cell, z = Z0 + (j + 0.1 + r() * 0.8) * cell;
+      const r0 = r(), r1 = r(), r2 = r(), r3 = r(), r4 = r();
+      const g = mask.grow(x, z); if (g < 0.5 + (r4 - 0.5) * 0.3) continue;
+      const e = edge(x, z); if (e < 0.06 + r4 * 0.1) continue;
+      const lit = mask.litter(x, z), mown = mask.mown(x, z);
+      if (lit > 0.08 && r0 < lit * 0.16) { // a fallen leaf instead of a blade
+        out.push(x, heightAt(x, z), z, -(0.07 + 0.06 * r1), r2, r3, r1, r4); continue;
+      }
+      // height: kept lawn short, yards longer; a shaggy unmown strip along walls, curbs and walks; clumps and the odd weed
+      const wall = 1 - Math.min(1, (g - 0.5) * 2.2), fringe = Math.max(1 - (e - 0.06) / 0.35, wall);
+      let h = (0.15 + 0.08 * r1) * (1 - 0.25 * mown);
+      h *= 0.7 + 0.6 * clump(x, z);
+      h = Math.max(h, h * (1 - fringe) + (0.22 + 0.14 * r1) * fringe);
+      if (r2 < 0.012 * (1 - mown)) h = 0.3 + 0.2 * r1;
+      h *= 1 - 0.35 * Math.min(1, lit * 1.5);
+      out.push(x, heightAt(x, z), z, h, r2, r1, r3, r4);
+    }
+    return new Float32Array(out);
+  };
+  const clump = (x, z) => { // cheap value noise, ~0.7 m clumps
+    const X = x / 0.7, Z = z / 0.7, i = Math.floor(X), j = Math.floor(Z), u = X - i, v = Z - j;
+    const H = (a, b) => { const s = Math.sin(a * 127.1 + b * 311.7) * 43758.5453; return s - Math.floor(s); };
+    const su = u * u * (3 - 2 * u), sv = v * v * (3 - 2 * v);
+    return (H(i, j) * (1 - su) + H(i + 1, j) * su) * (1 - sv) + (H(i, j + 1) * (1 - su) + H(i + 1, j + 1) * su) * sv;
+  };
+
+  const geo = bladeGeometry(), mat = bladeMaterial(ground.texture, mask, tier);
+  // one buffer for the most the window can hold (three.js reads an instanced buffer's size once, at its first draw)
+  const cap = tier.chunks * tier.chunks * cand * cand, buf = new Float32Array(cap * FLOATS);
+  const ib = new THREE.InstancedInterleavedBuffer(buf, FLOATS, 1); ib.setUsage(THREE.DynamicDrawUsage);
+  const aRoot = new THREE.InterleavedBufferAttribute(ib, 4, 0), aRand = new THREE.InterleavedBufferAttribute(ib, 4, 4);
+  geo.setAttribute('aRoot', aRoot); geo.setAttribute('aRand', aRand);
+  geo.instanceCount = 0;
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.frustumCulled = false; mesh.renderOrder = -1; // drawn early: the ground and walls behind it fail the depth test
+  group.add(mesh);
+
+  const cache = new Map(), MAXCACHE = tier.chunks * tier.chunks * 3;
+  let want = '', live = [], pending = [];
+  const look = new THREE.Vector3();
+  const pack = () => {
+    let n = 0, o = 0, leaves = 0;
+    for (const k of live) { const a = cache.get(k); buf.set(a, o); n += a.length / FLOATS; for (let i = 3; i < a.length; i += FLOATS) if (a[i] < 0) leaves++; o += a.length; }
+    geo.instanceCount = n; aRoot.data.needsUpdate = true;
+    aRoot.data.updateRanges.length = 0; aRoot.data.addUpdateRange(0, o);
+    info.blades = n - leaves; info.leaves = leaves; info.chunks = live.length;
+  };
+  const update = (dt, focus, camera) => {
+    mat.uniforms.uTime.value += dt;
+    mat.uniforms.uFocus.value.copy(focus);
+    camera.getWorldDirection(look); look.y = 0; look.normalize();
+    const cx = focus.x + look.x * tier.ahead, cz = focus.z + look.z * tier.ahead, half = tier.chunks / 2;
+    const i0 = Math.round(cx / CH - half), j0 = Math.round(cz / CH - half), key = `${i0},${j0}`;
+    if (key !== want) {
+      want = key; pending = [];
+      for (let j = j0; j < j0 + tier.chunks; j++) for (let i = i0; i < i0 + tier.chunks; i++) pending.push([i, j]);
+      // nearest the player first
+      pending.sort((a, b) => Math.hypot((a[0] + 0.5) * CH - focus.x, (a[1] + 0.5) * CH - focus.z) - Math.hypot((b[0] + 0.5) * CH - focus.x, (b[1] + 0.5) * CH - focus.z));
+    }
+    if (!pending.length) return;
+    let made = 0;
+    const first = live.length === 0; // the first fill builds everything at once (load time)
+    while (pending.length && (first || made < tier.perFrame)) {
+      const [i, j] = pending[0], k = `${i},${j}`;
+      if (!cache.has(k)) { cache.set(k, buildChunk(i, j)); made++; info.built++; }
+      pending.shift();
+    }
+    if (pending.length && !first) return; // swap in the new set only once it is complete (no holes)
+    const [I0, J0] = want.split(',').map(Number);
+    live = [];
+    for (let j = J0; j < J0 + tier.chunks; j++) for (let i = I0; i < I0 + tier.chunks; i++) live.push(`${i},${j}`);
+    if (cache.size > MAXCACHE) for (const k of cache.keys()) { if (cache.size <= MAXCACHE) break; if (!live.includes(k)) cache.delete(k); }
+    pack();
+  };
+  const api = { mesh: group, update, info, mask, edge, material: mat };
+  window.__grass = api; // debug: mask.grow/litter/mown(x, z), edge(x, z), info
+  return api;
+}

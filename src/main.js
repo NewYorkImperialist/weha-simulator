@@ -21,6 +21,8 @@ import { LANDMARKS, buildLandmarks } from './landmarks/index.js';
 import { toPts, inside, area } from './geom.js';
 import { createMinimap } from './minimap.js';
 import { runTownWorld } from './town-world.js';
+import { buildGrass } from './grass.js';
+import { setPlace } from './hud.js'; // title screen and HUD (runs on import)
 
 const $ = id => document.getElementById(id);
 const bar = (p, text) => { $('bar').style.transform = `scaleX(${p})`; if (text) $('status').textContent = text; };
@@ -71,6 +73,8 @@ async function main() {
   const trees = buildTrees(data, heightAt, buildings, ground);
   const sky = buildSky();
   scene.add(trees.group, sky.mesh);
+  const grass = buildGrass({ data, field, ground, landmarks: landmarks.group, mobile }); // blades and leaves near the player
+  scene.add(grass.mesh);
   const streets = await buildStreets({ data, name, heightAt, buildings, mobile });
   scene.add(streets.group);
   const player = createPlayer({ camera, dom: canvas, heightAt, buildings });
@@ -113,7 +117,9 @@ async function main() {
   const place = t => {
     if (t - placeAt < 250) return; placeAt = t;
     const p = player.pos, b = buildings.grid.at(p.x, p.z).find(b => b.name && inside(b.rings, p.x, p.z));
-    $('place').textContent = b?.name || streetAt(p.x, p.z) || named.find(a => inside(a.rings, p.x, p.z))?.name || '';
+    const here = b?.name || streetAt(p.x, p.z), area = named.find(a => inside(a.rings, p.x, p.z))?.name;
+    const town = Math.hypot(p.x - sp.x, p.z - sp.z) < 450 ? 'West Hartford Center' : 'West Hartford'; // the spawn is the Center
+    setPlace(here || area || town, here ? area || town : area ? town : '');
   };
 
   const resize = () => {
@@ -126,14 +132,14 @@ async function main() {
     player.update(dt);
     const fc = window.toolkit?.freeCam; // debug: a free camera { pos: [x, y, z], at: [x, y, z] }
     if (fc) { camera.position.set(...fc.pos); camera.lookAt(...fc.at); }
-    sky.update(camera.position); trees.update(camera.position);
+    sky.update(camera.position); trees.update(camera.position); grass.update(dt, player.pos, camera);
     place(performance.now());
     streets.update?.(camera.position);
     minimap.update();
     post.render(dt);
   };
   const minimap = createMinimap({ data, player, camera, mobile }); // round map top-left; M or a tap opens the full map
-  const info = { name, mobile, buildings: buildings.stats, landmarks: landmarks.stats, trees: trees.stats, shadows: shadows.info };
+  const info = { name, mobile, buildings: buildings.stats, landmarks: landmarks.stats, trees: trees.stats, grass: grass.info, shadows: shadows.info };
   installDebug({ renderer, frame, player, heightAt, info });
   window.toolkit.map = minimap;
   window.toolkit.shadows = shadows; // shadows.info.force = true redraws the sun map every frame (bench the worst case)
