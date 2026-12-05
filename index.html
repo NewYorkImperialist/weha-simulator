@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#d9a77a">
+<title>WeHa Simulator</title>
+<!-- three.js from a pinned CDN through an import map: plain ES modules, no build step. Vendor it locally to ship. -->
+<script type="importmap">
+{ "imports": {
+  "three": "https://unpkg.com/three@0.170.0/build/three.module.js",
+  "three/addons/": "https://unpkg.com/three@0.170.0/examples/jsm/"
+} }
+</script>
+<style>
+  /* Deliberately plain. Pick your own font, colours and panel style (README: "Make it yours"). */
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #dfe8f0; font: 13px/1.4 system-ui, sans-serif; color: #222; }
+  html, body { overscroll-behavior: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
+  @supports (height: 100dvh) { html, body { height: 100dvh; } }
+  canvas { display: block; width: 100%; height: 100%; outline: none; touch-action: none; }
+  :root { --sl: env(safe-area-inset-left, 0px); --sr: env(safe-area-inset-right, 0px); --st: env(safe-area-inset-top, 0px); --sb: env(safe-area-inset-bottom, 0px); }
+  /* The loading screen is plain HTML so it paints before any JavaScript runs. */
+  #loading { position: fixed; inset: 0; display: grid; place-content: center; gap: 12px; background: #dfe8f0; transition: opacity .6s; }
+  #loading.done { opacity: 0; pointer-events: none; }
+  #loading .track { width: 240px; height: 3px; background: rgb(0 0 0 / .12); overflow: hidden; }
+  #bar { height: 100%; background: #333; transform-origin: 0 50%; transform: scaleX(0); transition: transform .3s; }
+  #status { min-height: 1.4em; text-align: center; opacity: .7; max-width: 320px; }
+  #loading.error #status { opacity: 1; }
+  .hud { position: fixed; padding: 6px 10px; background: rgb(255 255 255 / .6); border-radius: 4px; pointer-events: none; }
+  #place { top: calc(12px + var(--st)); left: 50%; transform: translateX(-50%); font-size: 15px; }
+  #place:empty { display: none; }
+  #hint { left: calc(12px + var(--sl)); bottom: calc(12px + var(--sb)); opacity: .8; }
+  #credit { right: 0; bottom: 0; padding-bottom: calc(6px + var(--sb)); padding-right: calc(10px + var(--sr)); border-radius: 4px 0 0 0; font-size: 11px; }
+  /* touch mode (touch.js): no keyboard hint, the credit shrinks to a corner out of the thumbs' way */
+  html.touch #hint { display: none; }
+  html.touch #credit { left: calc(4px + var(--sl)); right: auto; top: auto; bottom: calc(2px + var(--sb)); padding: 2px 6px; font-size: 9px; opacity: .6; max-width: 70vw; border-radius: 4px; }
+  @media (max-width: 560px) { #place { top: calc(28px + var(--st)); } }
+  /* touch HUD: a floating stick (left half), buttons in thumb reach (bottom right) */
+  .touch-hud { position: fixed; inset: 0; z-index: 4; pointer-events: none; touch-action: none; }
+  .touch-hud.off { display: none; }
+  .touch-stick { position: absolute; left: 0; top: 0; width: 108px; height: 108px; border-radius: 50%; opacity: 0; transition: opacity .18s; will-change: transform, opacity;
+    background: rgb(255 248 236 / .22); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); border: 1px solid rgb(255 255 255 / .45); }
+  .touch-stick.on { opacity: 1; }
+  .touch-stick i { position: absolute; left: 30px; top: 30px; width: 48px; height: 48px; border-radius: 50%; background: #fff8ec; opacity: .55; will-change: transform; }
+  .touch-stick.run i { opacity: .9; }
+  .touch-btns { position: absolute; right: calc(22px + var(--sr)); bottom: calc(30px + var(--sb)); width: 0; height: 0; }
+  .touch-btn { position: absolute; display: grid; place-items: center; padding: 0; margin: 0; border-radius: 50%; pointer-events: auto; touch-action: none; appearance: none; -webkit-appearance: none;
+    color: #fff8ec; background: rgb(40 28 20 / .28); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); border: 1px solid rgb(255 255 255 / .45); outline: none; transition: transform .12s, opacity .12s; }
+  .touch-btn svg { width: 46%; height: 46%; pointer-events: none; }
+  .touch-btn.on { transform: scale(.92); opacity: .62; }
+  .touch-btn[data-k=jump] { right: 0; bottom: 0; width: 76px; height: 76px; }
+  .gl-lost { position: fixed; inset: 0; z-index: 20; display: grid; place-items: center; border: 0; font: inherit; color: #fff; background: rgb(0 0 0 / .6); }
+  .gl-lost b, .gl-lost i { display: block; font-style: normal; text-align: center; }
+</style>
+</head>
+<body>
+<canvas id="view" tabindex="0"></canvas>
+<div id="place" class="hud"></div>
+<div id="hint" class="hud">Click to look around · WASD to walk · Shift to run · Space to jump</div>
+<div id="credit" class="hud">© OpenStreetMap contributors</div>
+<div id="loading"><div class="track"><div id="bar"></div></div><div id="status">Loading</div></div>
+<script type="module" src="src/main.js"></script>
+</body>
+</html>
