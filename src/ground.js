@@ -1,69 +1,137 @@
 // ground.js: paint land cover into one canvas texture that the terrain shader samples in world space.
 //
-// Order matters (later paints over earlier): base ground, lawns and parks, woods, pitches, paving, water, then roads,
-// paths and steps as round-capped strokes of their real width. Variation at two scales (big soft patches, small dabs)
-// keeps large lawns from reading as flat fills. A second, coarse mask (1 px per metre) records where trees must not
-// grow (paths, roads, water, pitches, paving); trees.js asks it through blocked(x, z).
+// Order matters (later paints over earlier): base ground, lawns, parks and woods, then big soft lawn patches (dried
+// gold, greener, tan: the late-October lawn is never one colour), then pitches, paving and water, then roads, paths and
+// steps as round-capped strokes of their real width, then small dabs. After the trees are placed, trees.js calls
+// litter(): each tree darkens the ground under its crown (a soft shade pool reaching away from the low sun) and drops a
+// ring of its own leaf colour around the trunk, with a few loose leaves skittering out across lawns and kerbs.
+//
+// A second, coarse mask (1 px per metre) records where trees must not grow, by kind: red = roads, green = paths, steps
+// and paving, blue = pitches and water. blocked(x, z) is "anything"; maskAt(x, z) gives the bits (1 road, 2 path or
+// paving, 4 pitch or water, 8 off the map) so downtown street trees may stand in paved sidewalks but never in a road.
 import * as THREE from 'three';
 import { palette } from './look.js';
 import { toPts, rng } from './geom.js';
 
-const AREA_ORDER = ['grass', 'park', 'wood', 'pitch', 'paving', 'water'];
-const NO_TREES = new Set(['pitch', 'paving', 'water']);
+const SOFT_AREAS = ['grass', 'park', 'wood'], HARD_AREAS = ['pitch', 'paving', 'water'];
+const MASK = { pitch: '#0000ff', water: '#0000ff', paving: '#00ff00', road: '#ff0000', path: '#00ff00', steps: '#00ff00' };
 
-function paint(ctx, data, field, s, mask) {
+function painter(ctx, data, field, s) {
   const { x0, z0 } = field, X = x => (x - x0) * s, Z = z => (z - z0) * s;
   const ring = r => { ctx.moveTo(X(r[0][0]), Z(r[0][1])); for (const p of r) ctx.lineTo(X(p[0]), Z(p[1])); ctx.closePath(); };
-  for (const k of AREA_ORDER) {
-    if (mask && !NO_TREES.has(k)) continue;
-    ctx.fillStyle = mask ? '#fff' : palette[k];
-    for (const a of data.areas) if (a.k === k) { ctx.beginPath(); a.rings.map(toPts).forEach(ring); ctx.fill('evenodd'); }
-  }
-  ctx.lineCap = ctx.lineJoin = 'round';
-  for (const k of ['road', 'path', 'steps']) {
-    ctx.strokeStyle = mask ? '#fff' : palette[k];
-    for (const p of data.paths) if (p.k === k) {
-      const pts = toPts(p.p);
-      ctx.lineWidth = (p.w + (mask ? 2 : 0)) * s;
-      ctx.beginPath(); ctx.moveTo(X(pts[0][0]), Z(pts[0][1]));
-      for (const q of pts) ctx.lineTo(X(q[0]), Z(q[1]));
-      ctx.stroke();
+  const areas = (kinds, mask) => {
+    for (const k of kinds) {
+      ctx.fillStyle = mask ? MASK[k] : palette[k];
+      for (const a of data.areas) if (a.k === k) { ctx.beginPath(); a.rings.map(toPts).forEach(ring); ctx.fill('evenodd'); }
     }
-  }
+  };
+  const strokes = mask => {
+    ctx.lineCap = ctx.lineJoin = 'round';
+    for (const k of ['road', 'path', 'steps']) {
+      ctx.strokeStyle = mask ? MASK[k] : palette[k];
+      for (const p of data.paths) if (p.k === k) {
+        const pts = toPts(p.p);
+        ctx.lineWidth = (p.w + (mask ? 2 : 0)) * s;
+        ctx.beginPath(); ctx.moveTo(X(pts[0][0]), Z(pts[0][1]));
+        for (const q of pts) ctx.lineTo(X(q[0]), Z(q[1]));
+        ctx.stroke();
+      }
+    }
+  };
+  return { areas, strokes };
 }
 
 export function paintGround(data, field, renderer) {
   const s = Math.min(2, 4096 / Math.max(field.W, field.D)); // pixels per metre
   const canvas = document.createElement('canvas');
   canvas.width = Math.ceil(field.W * s); canvas.height = Math.ceil(field.D * s);
-  const ctx = canvas.getContext('2d');
-  ctx.fillStyle = palette.ground; ctx.fillRect(0, 0, canvas.width, canvas.height);
-  paint(ctx, data, field, s, false);
-  // variation: big soft patches, then small dabs, both faint so the palette still reads
-  const r = rng(1);
-  for (let i = 0; i < canvas.width * canvas.height / 9000; i++) {
-    const x = r() * canvas.width, y = r() * canvas.height, rad = (8 + r() * 30) * s;
+  const ctx = canvas.getContext('2d'), Wpx = canvas.width, Hpx = canvas.height;
+  ctx.fillStyle = palette.ground; ctx.fillRect(0, 0, Wpx, Hpx);
+  const p = painter(ctx, data, field, s);
+  p.areas(SOFT_AREAS, false);
+
+  // big soft lawn patches, 40-170 m across: dried gold, greener, tan
+  const r = rng(1), lawn = palette.lawnPatches || [palette.grass];
+  for (let i = 0; i < field.W * field.D / 4500; i++) {
+    const x = r() * Wpx, y = r() * Hpx, rad = (40 + r() * 130) * s, c = new THREE.Color(lawn[Math.floor(r() * lawn.length)]);
+    const rgb = `${Math.round(c.r * 255)},${Math.round(c.g * 255)},${Math.round(c.b * 255)}`, a = 0.16 + r() * 0.2;
     const g = ctx.createRadialGradient(x, y, 0, x, y, rad);
-    g.addColorStop(0, r() < 0.5 ? 'rgba(0,0,0,0.06)' : 'rgba(255,255,240,0.06)'); g.addColorStop(1, 'rgba(0,0,0,0)');
+    g.addColorStop(0, `rgba(${rgb},${a})`); g.addColorStop(0.6, `rgba(${rgb},${a * 0.6})`); g.addColorStop(1, `rgba(${rgb},0)`);
     ctx.fillStyle = g; ctx.fillRect(x - rad, y - rad, rad * 2, rad * 2);
   }
-  for (let i = 0; i < canvas.width * canvas.height / 120; i++) {
+  p.areas(HARD_AREAS, false);
+  p.strokes(false);
+
+  // variation: medium soft patches, then small dabs, both faint so the palette still reads
+  for (let i = 0; i < Wpx * Hpx / 9000; i++) {
+    const x = r() * Wpx, y = r() * Hpx, rad = (8 + r() * 30) * s;
+    const g = ctx.createRadialGradient(x, y, 0, x, y, rad);
+    g.addColorStop(0, r() < 0.5 ? 'rgba(40,40,10,0.09)' : 'rgba(255,250,220,0.08)'); g.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = g; ctx.fillRect(x - rad, y - rad, rad * 2, rad * 2);
+  }
+  for (let i = 0; i < Wpx * Hpx / 120; i++) {
     ctx.fillStyle = r() < 0.5 ? 'rgba(0,0,0,0.035)' : 'rgba(255,255,255,0.035)';
-    ctx.fillRect(r() * canvas.width, r() * canvas.height, 1 + r() * 2 * s, 1 + r() * 2 * s);
+    ctx.fillRect(r() * Wpx, r() * Hpx, 1 + r() * 2 * s, 1 + r() * 2 * s);
   }
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = renderer.capabilities.getMaxAnisotropy();
 
-  // tree mask, 1 px per metre
+  // tree mask, 1 px per metre, one channel per kind (additive, so overlaps keep every kind)
   const m = document.createElement('canvas');
   m.width = Math.ceil(field.W); m.height = Math.ceil(field.D);
   const mc = m.getContext('2d', { willReadFrequently: true });
-  paint(mc, data, field, 1, true);
+  mc.globalCompositeOperation = 'lighter';
+  const mp = painter(mc, data, field, 1);
+  mp.areas(HARD_AREAS, true); mp.strokes(true);
   const px = mc.getImageData(0, 0, m.width, m.height).data;
-  const blocked = (x, z) => {
+  const maskAt = (x, z) => {
     const i = Math.floor(x - field.x0), j = Math.floor(z - field.z0);
-    return i < 0 || j < 0 || i >= m.width || j >= m.height || px[(j * m.width + i) * 4] > 127;
+    if (i < 0 || j < 0 || i >= m.width || j >= m.height) return 8;
+    const k = (j * m.width + i) * 4;
+    return (px[k] > 127 ? 1 : 0) | (px[k + 1] > 127 ? 2 : 0) | (px[k + 2] > 127 ? 4 : 0);
   };
-  return { texture: tex, blocked };
+  const blocked = (x, z) => maskAt(x, z) !== 0;
+
+  // Shade pools and leaf litter under the trees. items: [{ x, z, r: crown radius (m), c: THREE.Color (linear), conifer }]
+  const litter = items => {
+    const lr = rng(7), sun = THREE.MathUtils.degToRad(palette.sunAzimuth);
+    const dx = -Math.sin(sun), dz = Math.cos(sun), ang = Math.atan2(dz, dx); // away from the sun, in canvas axes (+z down)
+    const leaves = (palette.litter || ['#c9782e']).map(h => new THREE.Color(h));
+    const X = x => (x - field.x0) * s, Z = z => (z - field.z0) * s;
+    const rgba = (c, a) => `rgba(${Math.round(c.r * 255)},${Math.round(c.g * 255)},${Math.round(c.b * 255)},${a})`;
+    const sh = new THREE.Color(palette.canopyShade || '#5a5448'), tmp = new THREE.Color();
+    const shadeIn = rgba(sh, 0.3), shadeMid = rgba(sh, 0.14), clear = rgba(sh, 0);
+    // pass 1: shade pools, an ellipse stretched away from the low sun
+    for (const t of items) {
+      const R = t.r * s;
+      ctx.setTransform(Math.cos(ang) * 1.9, Math.sin(ang) * 1.9, -Math.sin(ang), Math.cos(ang), X(t.x) + dx * t.r * 0.9 * s, Z(t.z) + dz * t.r * 0.9 * s);
+      const g = ctx.createRadialGradient(0, 0, 0, 0, 0, R * 1.1);
+      g.addColorStop(0, shadeIn); g.addColorStop(0.55, shadeMid); g.addColorStop(1, clear);
+      ctx.fillStyle = g; ctx.fillRect(-R * 1.1, -R * 1.1, R * 2.2, R * 2.2);
+    }
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    // pass 2: a wash of the tree's own leaf colour round the trunk, then loose leaves
+    for (const t of items) {
+      const x = X(t.x), y = Z(t.z), R = t.r * 1.25 * s;
+      tmp.copy(t.c).convertLinearToSRGB();
+      if (!t.conifer) {
+        const g = ctx.createRadialGradient(x, y, 0, x, y, R);
+        g.addColorStop(0, rgba(tmp, 0.34)); g.addColorStop(0.7, rgba(tmp, 0.16)); g.addColorStop(1, rgba(tmp, 0));
+        ctx.fillStyle = g; ctx.fillRect(x - R, y - R, R * 2, R * 2);
+      }
+      const n = t.conifer ? 6 : 14 + t.r * 6;
+      for (let i = 0; i < n; i++) {
+        const a = lr() * Math.PI * 2, d = t.r * 1.5 * Math.sqrt(lr()) * (lr() < 0.15 ? 1.8 : 1);
+        const wx = t.x + Math.cos(a) * d + dx * lr() * 1.5, wz = t.z + Math.sin(a) * d + dz * lr() * 1.5;
+        if ((maskAt(wx, wz) & 1) && lr() < 0.85) continue; // the road keeps only a few
+        const c = t.conifer ? leaves[leaves.length - 1] : lr() < 0.6 ? tmp : leaves[Math.floor(lr() * leaves.length)];
+        ctx.fillStyle = rgba(c, 0.45 + lr() * 0.45);
+        const w = (0.35 + lr() * 0.5) * s;
+        ctx.fillRect(X(wx) - w / 2, Z(wz) - w / 2, w, w * (0.6 + lr() * 0.6));
+      }
+    }
+    tex.needsUpdate = true;
+  };
+  return { texture: tex, blocked, maskAt, litter };
 }

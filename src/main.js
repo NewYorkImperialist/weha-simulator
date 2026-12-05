@@ -47,7 +47,7 @@ async function main() {
   const slow = setTimeout(() => bar(0.6, 'Still building: big campuses take a while'), 12000);
 
   const mobile = isMobile();
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' }); // post.js does the AA (FXAA)
   renderer.setPixelRatio(Math.min(devicePixelRatio, mobile ? 1.75 : 2)); // phones: 3x screens cost too much fill rate
   guardContext(canvas);
   const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(55, 1, 0.3, 9000);

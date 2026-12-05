@@ -6,9 +6,19 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { palette, paint, solidMaterial } from '../look.js';
 import exampleTower from './example.js';
+import blueBackBarnes from './blue-back-barnes.js';
+import blueBackCheesecake from './blue-back-cheesecake.js';
+import blueBackOffice from './blue-back-office.js';
+import blueBackResidences from './blue-back-residences.js';
+import townHall from './town-hall.js';
 
 export const LANDMARKS = {
   s4: exampleTower, // "Tower" in data/sample.json. Add yours: w123456789: myLibrary,
+  w138368403: blueBackBarnes, // Blue Back Square: Barnes & Noble / cinema / Crate & Barrel block
+  w88854462: blueBackCheesecake, // Blue Back Square: Cheesecake Factory block (Isham / Memorial / Raymond)
+  w88854463: blueBackOffice, // Blue Back Square: maroon-brick office block south of Memorial Rd
+  w146536151: blueBackResidences, // Blue Back Square: residences over shops, Isham Rd south / Memorial Rd
+  w88854468: townHall, // West Hartford Town Hall + the Noah Webster statue (library plaza)
 };
 
 export function buildLandmarks(records, heightAt) {

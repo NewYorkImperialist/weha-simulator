@@ -390,6 +390,8 @@ def main():
     ap.add_argument('--dem', choices=['open-meteo', 'usgs'], default='open-meteo', help='elevation source (usgs: US bare-earth LiDAR)')
     ap.add_argument('--flat', action='store_true', help='skip elevation, flat ground')
     ap.add_argument('--demo', action='store_true', help='write the synthetic data/sample.json (no network)')
+    ap.add_argument('--lidar', metavar='CACHE', help='after the bake, run tools/lidar_heights.py (LiDAR building heights; '
+                    'needs laspy/numpy/pyproj in $LIDAR_PYTHON or this python) with LAZ tiles cached in CACHE')
     a = ap.parse_args()
     os.makedirs(OUT, exist_ok=True)
     if a.demo:
@@ -413,6 +415,10 @@ def main():
     with open(path, 'w') as f: json.dump(data, f, separators=(',', ':'), ensure_ascii=False)
     print(f'wrote {os.path.relpath(path)}: {len(data["buildings"])} buildings, {len(data["paths"])} paths, '
           f'{len(data["areas"])} areas, {len(data["trees"]) // 2} trees, {os.path.getsize(path) // 1024} KB')
+    if a.lidar and not a.demo:
+        import subprocess
+        tool = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'lidar_heights.py')
+        subprocess.run([os.environ.get('LIDAR_PYTHON', sys.executable), '-I', tool, '--name', name, '--cache', a.lidar], check=True)
 
 if __name__ == '__main__':
     main()

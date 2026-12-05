@@ -29,13 +29,41 @@ export const palette = {
   // the player
   body: '#f2e6d4', accent: '#3f5f8a',
   // sky and light
-  skyTop: '#7f9cc8', skyMid: '#d9b9a6', horizon: '#ecc9a4', horizonSun: '#ffc978', sun: '#fff0c8',
+  // The sky and the haze are HDR: near the sun they go past 1.0, and post.js blooms them and casts shafts from them.
+  skyTop: '#6789bf', skyMid: '#b2b8d0',   // clear zenith, then a soft blue-lavender band
+  horizon: '#d7bcb6', horizonSun: '#ffc074', // dusty rose haze away from the sun, gold haze under it
+  sun: '#ffdca0',                         // the sun disc, its halo and the light the haze scatters toward you
   sunElevation: 12, sunAzimuth: 248,     // degrees; azimuth from north, clockwise
-  sunTint: [1.18, 0.92, 0.66],            // lit = albedo * sunTint: warm amber
-  shadeMul: [0.48, 0.47, 0.66],           // shade = albedo * shadeMul: cool violet
+  sunTint: [1.22, 0.93, 0.64],            // lit = albedo * sunTint: warm amber
+  shadeMul: [0.44, 0.45, 0.68],           // shade = albedo * shadeMul: cool violet
   bounce: [0.10, 0.06, 0.03],             // warm light bounced off the ground onto walls
-  fog: [0.00030, 0.00010, 1 / 35, 0.85],  // distance density, height density, height falloff (1/m), max fog
-  fogDesat: 0.10,
+  // distance fog (1/m, squared), height density, height falloff (1/m), max fog. Mostly height fog with a tall falloff: a ray
+  // along the street crosses kilometres of thick low air (hazy horizon), a ray from an aerial camera mostly thin air.
+  fog: [1 / 3500, 0.00042, 1 / 150, 0.96],
+  fogDesat: 0.12,
+  // building styles (buildings.js picks one per building by hash; repeat an entry to make it more common)
+  // houses: painted clapboard colonials and capes, white most common, then cream, pale yellow, grey, sage, slate
+  // blue-grey, the odd barn red; asphalt shingle roofs; dark shutters
+  houseWalls: ['#e8e3d6', '#e8e3d6', '#e8e3d6', '#e8e3d6', '#e6dcc0', '#dccfa0', '#c2c3bd', '#a3ad8f', '#8b98a3', '#d6c7a8', '#7e4a42'],
+  houseRoofs: ['#4a494d', '#3f3d40', '#57504a', '#5d5d62', '#4b4540'],
+  shutters: ['#252c27', '#1f2631', '#2a2424', '#34463a'],
+  paintTrim: '#f4f0e6',   // white painted trim: corner boards, window casings, eaves
+  // downtown and apartments: red-brown brick with limestone trim; storefronts in dark painted frames
+  brickWalls: ['#8c4f42', '#82493d', '#965a49', '#78463b', '#9c6452'],
+  stoneWall: '#d3c3a0',   // the odd cast-stone / limestone-clad block downtown
+  civicWhite: '#ece8dd',  // white-painted civic buildings and churches
+  shopFrame: '#2f2b29',   // storefront mullions and sign band
+  concrete: '#b3afa6',    // parking structures
+  // trees by kind (trees.js): sugar and red maples (orange, scarlet, gold), oaks still green-bronze to russet, small
+  // downtown street trees (pear maroon, honeylocust gold), white pine and spruce
+  maples: ['#e0862f', '#c9452b', '#e8b33a', '#d76a2a', '#b8352b', '#eba23a', '#d9552c'],
+  oaks: ['#8f8a3e', '#9a7a3a', '#9a6a35', '#a7803a', '#6f7a3e', '#8a5a30'],
+  streetCrowns: ['#b9503a', '#d9a536', '#c47a32', '#9c4a3a'],
+  conifers: ['#4f6a46', '#47613f', '#5a7049', '#3f5a40'],
+  // ground (ground.js): big lawn patches, the shade pool under a crown, loose leaves
+  lawnPatches: ['#b3a85a', '#8a9c52', '#9f8c50', '#7c9250', '#a8a660', '#6f8a4c'],
+  canopyShade: '#4f4a52',
+  litter: ['#d9782c', '#c4482c', '#e2b040', '#a8642e', '#8e5a32', '#6e5a3c'],
 };
 
 const v3 = a => new THREE.Vector3(...a);
@@ -52,6 +80,7 @@ export const U = {
   uFog: { value: new THREE.Vector4(...palette.fog) }, uFogDesat: { value: palette.fogDesat },
   uSkyTop: { value: lin(palette.skyTop) }, uSkyMid: { value: lin(palette.skyMid) }, uSunColor: { value: lin(palette.sun) },
 };
+U.uAirMid = { value: U.uSkyMid.value }; // the same colour under a name no other shader declares (FOG uses it)
 
 // Two-tone lighting. One sun; each fragment is lit or in shade with a tight terminator. Shade multiplies the
 // surface's own colour (it keeps its hue: red stays red, grass stays green) and never gets brighter than ~60% of lit.
@@ -75,18 +104,30 @@ vec3 twoTone(vec3 albedo, vec3 n, float shadow) {
 // Fog to the horizon colour: exponential distance fog plus analytic height fog, capped so far silhouettes survive.
 // The fog colour is the sky's horizon colour in the view direction, so terrain melts into the sky dome (sky.js).
 export const FOG = /* glsl */`
-uniform vec3 uHorizon, uHorizonSun; uniform vec4 uFog; uniform float uFogDesat;
-vec3 horizonColor(vec3 dir) {
+uniform vec3 uHorizon, uHorizonSun, uSunColor, uAirMid; uniform vec4 uFog; uniform float uFogDesat;
+// the haze colour itself: dusty rose all round, gold in a wide lobe under the sun
+vec3 horizonBase(vec3 dir) {
   vec2 d = normalize(dir.xz + 1e-5), s = normalize(uSunDir.xz + 1e-5);
-  return mix(uHorizon, uHorizonSun, pow(max(dot(d, s), 0.0), 4.0));
+  float side = max(dot(d, s), 0.0);
+  return mix(uHorizon, uHorizonSun, side * side * (0.3 + 0.7 * side));
 }
+// sunlight scattered toward the eye by the haze: a glow round the sun (HDR near it, so it blooms)
+vec3 sunHaze(vec3 dir) {
+  float m = max(dot(normalize(dir), uSunDir), 0.0), m2 = m * m, m4 = m2 * m2, m8 = m4 * m4;
+  return uSunColor * (0.7 * m8 * m4 + 0.18 * m4);
+}
+vec3 horizonColor(vec3 dir) { return horizonBase(dir) + sunHaze(dir); }
 vec3 fog(vec3 col, vec3 wp) {
   vec3 v = wp - cameraPosition; float d = length(v), k = uFog.z;
-  float fd = 1.0 - exp(-uFog.x * d);
+  float fd = 1.0 - exp(-uFog.x * uFog.x * d * d); // squared: next to nothing nearby, thick by the far plane
   float hi = abs(v.y) > 0.01 ? (exp(-k * cameraPosition.y) - exp(-k * wp.y)) / (k * v.y) * d : exp(-k * cameraPosition.y) * d;
   float f = min(1.0 - (1.0 - fd) * exp(-uFog.y * max(hi, 0.0)), uFog.w);
   col = mix(col, vec3(dot(col, vec3(0.299, 0.587, 0.114))), uFogDesat * f);
-  return mix(col, horizonColor(v / max(d, 1e-3)), f);
+  // looking down through the haze you see it lit from above: cooler and bluer than the horizon line, so aerials
+  // fade to a soft lavender instead of the orange of the sun-side horizon
+  vec3 dir = v / max(d, 1e-3);
+  vec3 haze = mix(horizonBase(dir), uAirMid, 0.6 * smoothstep(0.0, -0.25, dir.y)) + sunHaze(dir);
+  return mix(col, haze, f);
 }`;
 
 // One shared material for anything coloured per vertex (trees, the player, hand-built landmarks). Instanced meshes
