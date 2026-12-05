@@ -147,7 +147,8 @@ def main():
     for i,b in enumerate(ct['buildings']):
         owner=polygon_owner(b.get('rings',[]))
         if owner:
-            enriched=dict(b); match=joins.get(b.get('id'))
+            # audit-only fields of tools/town_heights.py stay in the source JSON, not in the streamed tiles
+            enriched={k:v for k,v in b.items() if k not in ('h_prev','height_source_prev')}; match=joins.get(b.get('id'))
             if match:
                 enriched['osm_id']=match['id']
                 for k in ('name','kind','lv','roof'):
@@ -188,6 +189,7 @@ def main():
               '2023_buildings':'data/weha-town-buildings-2023.json'},
               'ownership':'Polygon features are assigned once by outer-ring vertex mean. Linear features are clipped to each tile; boundary points are shared between adjacent tile segments.',
               'tiles':rows}
+    if ct.get('heights'): manifest['building_heights']={k:v for k,v in ct['heights'].items()}
     with open(os.path.join(OUT,'manifest.json'),'w') as f: json.dump(manifest,f,separators=(',',':'),ensure_ascii=False)
     allfiles=[os.path.join(OUT,r['file']) for r in rows]+[terrain_path,os.path.join(OUT,'manifest.json')]
     sizes=[os.path.getsize(p) for p in allfiles]
