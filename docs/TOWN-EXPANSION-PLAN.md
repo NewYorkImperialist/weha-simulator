@@ -20,9 +20,9 @@ only as spatial input.
 
 ## Stages
 0. [x] Baseline: run both routes, screenshot spawn + 3 views each, bench, note in the log below.
-1. [ ] Center finish, polish (agreed order, Stanford first): grass and lawn detail, better trees (branches, clusters,
+1. [x] Center finish, polish (agreed order, Stanford first): grass and lawn detail, better trees (branches, clusters,
        a few pines), HUD/type styling and grade, ported from ~/dev/web/stanford-ref where it fits.
-2. [ ] Center finish, buildings: every remaining generic building inside the Center core (roads.js CORE) and along
+2. [x] Center finish, buildings: every remaining generic building inside the Center core (roads.js CORE) and along
        Farmington/Main/LaSalle/Isham/Raymond/Memorial/Park gets a hand-built model at LiDAR heights.
 3. [ ] Expansion architecture: extend the production pipeline (fetch_campus.py + LiDAR heights + streets + roads shader
        + buildings/trees/landmarks) to districts beyond the Center bbox, streamed in chunks near the player, in the
@@ -66,3 +66,15 @@ only as spatial input.
     line, so the Byline may fall back to a generic box on the live site. The uncommitted center-b-977.js edit throws
     "bw is not defined". Both are inside the Street View edits awaiting the user; not changed by the loop.
     QUESTION FOR USER: revert those Street View edits (fixes both), or keep them and fix the bugs?
+
+- 2026-12-05, stage 2 (Center buildings), commit 3c6b993, then landmark batching commit c3dda43.
+  - 58 more hand-built buildings (center-e west/LaSalle 23, center-f North Main/Brace/east Farmington 19, center-g
+    Raymond/Isham/police HQ/Bethany Lutheran/South Main 16); 112 landmarks total. Sources: OSM, USGS 2016 LiDAR,
+    we-ha.com, listings, KBA Architects, blcwh.org, Commons, a few Esri tiles; no Google. Many facades are a best
+    guess (listed in the agents' reports, scratchpad/s2-west, s2-north, s2-east).
+  - Landmark batching (src/landmarks/index.js batchByCell): meshes on the shared material merge per 150 m cell.
+    Quiet machine, clean worktree, no errors, glError 0 (before -> after batching):
+    spawn desktop 7.2 -> 6.4 ms (calls 129 -> 89), phone 4.9 -> 4.9 (99 -> 67); LaSalle 6.4 -> 5.5; North Main 6.5 -> 6.4;
+    police HQ 5.9 -> 5.8; `?data=weha-town` desktop 6.9, phone 4.8. Screenshots: scratchpad/town/s2/ (b-* = batched).
+  - Stages 1 and 2 ticked. Remaining generic buildings in the Center bbox are houses and garages on residential
+    stretches (Brace, Ellsworth, Park, Farmington west of Walden); they get the residential pass in stage 4.
