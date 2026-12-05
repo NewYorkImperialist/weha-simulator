@@ -147,7 +147,35 @@ export const LANDMARKS = {
   w183643573: fFarm901, // Center F: 901 Farmington Ave, 1966 three-storey office
 };
 
-export function buildLandmarks(records, heightAt) {
+// One draw call per landmark adds up (100+ in the Center). Every mesh on the shared material is baked into one merged
+// mesh per `cell` metres square, so a street of hand-built buildings costs a few draws; anything else (own material,
+// skinned, instanced, userData.noBatch) stays as built. The group's own transform is kept (town-world.js moves it).
+function batchByCell(group, material, cell) {
+  group.updateMatrixWorld(true);
+  const inv = group.matrixWorld.clone().invert(), bins = new Map(), done = [];
+  const c = new THREE.Vector3(), m = new THREE.Matrix4();
+  group.traverse(o => {
+    if (!o.isMesh || o.material !== material || o.isSkinnedMesh || o.isInstancedMesh || o.userData.noBatch) return;
+    const g = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone();
+    g.applyMatrix4(m.multiplyMatrices(inv, o.matrixWorld));
+    g.computeBoundingBox(); g.boundingBox.getCenter(c);
+    const sig = Object.keys(g.attributes).sort().map(k => `${k}${g.attributes[k].itemSize}`).join(',');
+    for (const k of Object.keys(g.morphAttributes)) delete g.morphAttributes[k];
+    const key = `${Math.floor(c.x / cell)},${Math.floor(c.z / cell)}|${sig}`;
+    if (!bins.has(key)) bins.set(key, []);
+    bins.get(key).push(g); done.push(o);
+  });
+  for (const o of done) o.parent.remove(o);
+  for (const [key, list] of bins) {
+    const g = list.length === 1 ? list[0] : mergeGeometries(list, false);
+    if (!g) { console.warn(`landmark batch ${key} failed to merge`); continue; }
+    g.computeBoundingSphere();
+    const mesh = new THREE.Mesh(g, material); mesh.name = `landmarks:${key.split('|')[0]}`;
+    group.add(mesh);
+  }
+}
+
+export function buildLandmarks(records, heightAt, { batch = true } = {}) {
   const material = solidMaterial(), group = new THREE.Group(), built = [];
   for (const rec of records) {
     const build = LANDMARKS[rec.id];
@@ -159,6 +187,7 @@ export function buildLandmarks(records, heightAt) {
       built.push(rec.id);
     } catch (e) { console.warn(`landmark ${rec.id} failed to build:`, e); } // a silent failure is easy to miss: check toolkit.info.landmarks
   }
+  if (batch) batchByCell(group, material, batch === true ? 150 : batch);
   let triangles = 0, drawCalls = 0;
   group.traverse(o => { if (o.isMesh) { drawCalls++; const g = o.geometry; triangles += (g.index ? g.index.count : g.attributes.position.count) / 3; } });
   return { group, stats: { landmarks: built, drawCalls, triangles } };
