@@ -78,3 +78,10 @@ only as spatial input.
     police HQ 5.9 -> 5.8; `?data=weha-town` desktop 6.9, phone 4.8. Screenshots: scratchpad/town/s2/ (b-* = batched).
   - Stages 1 and 2 ticked. Remaining generic buildings in the Center bbox are houses and garages on residential
     stretches (Brace, Ellsworth, Park, Farmington west of Walden); they get the residential pass in stage 4.
+
+- 2026-12-05, stage 3 (data half), commit 642be0a. tools/town_heights.py measures every town footprint from the
+  CT 2023 3D Buildings scene service (CC0) over the CT ECO 2023 bare-earth DEM: h, roof (gabled/hipped), roof_shape,
+  roof_pitch, h_eave, h_max, ground_navd88; 24,951 / 24,954 measured. Center check vs data/weha.json (2016 LiDAR):
+  median +0.10 m, p90 0.30 m. Tiles re-exported (14 -> 17 MB). Fields documented in
+  docs/town-streaming-implementation-plan.md "Building heights". Town route still loads, no errors (desktop 6.7 ms,
+  phone 4.9 at (-1500,-800)); nothing visible changes until the runtime half reads the fields.
