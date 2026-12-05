@@ -1,0 +1,45 @@
+# Town expansion plan (working file for the autonomous loop)
+
+Goal: expand WeHa Simulator from West Hartford Center to the rest of town at the quality of the current default
+route (`/?data=weha`): walkable streetscape, hand-detailed buildings, same renderer, look, interaction and performance.
+`/?data=weha-town` (src/town-world.js) is a rough GIS blockout: NOT the visual direction. Use its data
+(CT 2023 footprints, town OSM bake, tiles, boundary, coordinate transform in docs/town-streaming-implementation-plan.md)
+only as spatial input.
+
+## Rules (from the user, 2026-12-05)
+- No Google Street View: no scraping, no screenshots, no use of data/google-streetview/, no licensing/capture work.
+  Reference sources allowed: OSM, CT ECO / CT Geodata (CC0 footprints, LiDAR, 2023 orthoimagery), USGS, Wikimedia
+  Commons, Flickr/Openverse CC images, town and news articles viewed by a person-like single fetch.
+- Default experience stays intact. Never replace `/?data=weha` with a prototype. New work is opt-in until it matches.
+- Do not publish, push or deploy. Work on local branch `town-expansion`; commit each verified stage locally
+  (stage only the files that stage changed; no Co-Authored-By lines). Never `git push`.
+- Preserve existing uncommitted work. Do not commit, revert or build on the Street View-derived sign edits
+  (src/landmarks/center-b-977.js, center-b-lasalle.js, center-b-north.js, sign-text.js); they await the user.
+- Never use Codex. Verify every stage in the browser: desktop + iPhone 14 screenshots, bench, no console errors.
+  Budget: desktop ≤ ~6 ms, phone ≤ ~6 ms p90 at the spawn and in each new area.
+
+## Stages
+0. [x] Baseline: run both routes, screenshot spawn + 3 views each, bench, note in the log below.
+1. [ ] Center finish, polish (agreed order, Stanford first): grass and lawn detail, better trees (branches, clusters,
+       a few pines), HUD/type styling and grade, ported from ~/dev/web/stanford-ref where it fits.
+2. [ ] Center finish, buildings: every remaining generic building inside the Center core (roads.js CORE) and along
+       Farmington/Main/LaSalle/Isham/Raymond/Memorial/Park gets a hand-built model at LiDAR heights.
+3. [ ] Expansion architecture: extend the production pipeline (fetch_campus.py + LiDAR heights + streets + roads shader
+       + buildings/trees/landmarks) to districts beyond the Center bbox, streamed in chunks near the player, in the
+       Center's coordinate frame. Opt-in route (e.g. `?data=weha&town=1`) until it matches the default.
+4. [ ] Ring 1 outward, corridor by corridor: Farmington Ave west to Mountain Rd and east to Prospect; North Main to
+       Bishops Corner; South Main to Elmwood/New Britain Ave; Park Rd. Hand-build landmarks per corridor.
+5. [ ] Ring 2: Bishops Corner, Elmwood, Park Road, Corbins Corner, Elizabeth Park, University of Saint Joseph, etc.
+6. [ ] Make the expanded world the default only after the user approves.
+
+## Log (newest last: date, stage, what changed, commit, bench, screenshots)
+
+- 2026-12-05, stage 0 (baseline). Branch town-expansion from main 0de4c65. Served on :5400.
+  - `/?data=weha`: desktop 5.8 ms (p90 6.6, 110 calls, 981k tris), phone 4.3 ms (p90 4.6, 89 calls), glError 0, no errors.
+  - `/?data=weha-town`: desktop 5.9 ms (p90 7.1, 139 calls), phone 4.7 ms (p90 5.0, 108 calls), no errors. At the spawn it
+    looks close to the Center (it reuses Center data and landmarks); outside the Center it is the CT-footprint blockout.
+  - Screenshots: /private/tmp/claude-501/s/294307379169/scratchpad/town/base/{center,town}-{desk,phone}.png
+  - Found for the user (not changed): commit 0de4c65, already on main and live, includes Street View-derived edits
+    (blue-back-cheesecake, center-a-max-block, center-c-byline, center-c-north-main, center-d-strip, center-d-whole-foods)
+    and data/weha.json now credits "Google Street View imagery © Google" on the default route. QUESTION FOR USER: keep,
+    or revert those to the pre-Street-View versions? The loop does not build on them either way.
