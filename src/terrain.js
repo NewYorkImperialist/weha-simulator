@@ -7,6 +7,10 @@
 import * as THREE from 'three';
 import { U, LIGHT, FOG, palette } from './look.js';
 
+// hard surfaces (sRGB): fresh dark asphalt on the main streets, older paler asphalt elsewhere, warm grey lots, concrete
+// walks, West Hartford Center's red brick paver bands, granite curbs
+const SURF = { asphalt: '#58585d', asphaltRes: '#68676a', lot: '#706d68', concrete: '#bdb7aa', brick: '#73453b', mortar: '#968b7d', curb: '#b6b1a8' };
+
 export function makeHeightField(t) {
   const { x0, z0, dx, dz, nx, nz, h } = t;
   const grid = (x, z) => { // bilinear on the data grid, clamped at the edges
@@ -60,18 +64,74 @@ export function buildTerrain(field, groundTex) {
   geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   geo.setIndex(idx);
   geo.computeVertexNormals();
+  const sf = groundTex.userData.surface;
+  const C = h => new THREE.Color(h);
   const mat = new THREE.ShaderMaterial({
-    uniforms: { ...U, uMap: { value: groundTex }, uRect: { value: new THREE.Vector4(x0, z0, W, D) }, uEdge: { value: new THREE.Color(palette.ground) } },
+    uniforms: {
+      ...U, uMap: { value: groundTex }, uRect: { value: new THREE.Vector4(x0, z0, W, D) }, uEdge: { value: C(palette.ground) },
+      uField: { value: sf.tex }, uFRect: { value: sf.rect }, uRef: { value: C(palette.ground) },
+      uAsphalt: { value: C(SURF.asphalt) }, uAsphaltRes: { value: C(SURF.asphaltRes) }, uLot: { value: C(SURF.lot) },
+      uConcrete: { value: C(SURF.concrete) }, uBrick: { value: C(SURF.brick) }, uMortar: { value: C(SURF.mortar) }, uCurb: { value: C(SURF.curb) },
+    },
     vertexShader: /* glsl */`
       varying vec3 vWorld, vN;
       void main() { vWorld = position; vN = normal; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0); }`,
     fragmentShader: /* glsl */`${LIGHT}${FOG}
-      uniform sampler2D uMap; uniform vec4 uRect; uniform vec3 uEdge;
+      uniform sampler2D uMap, uField; uniform vec4 uRect, uFRect; uniform vec3 uEdge, uRef;
+      uniform vec3 uAsphalt, uAsphaltRes, uLot, uConcrete, uBrick, uMortar, uCurb;
       varying vec3 vWorld, vN;
+      float h21(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+      float vn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+        return mix(mix(h21(i), h21(i + vec2(1.0, 0.0)), f.x), mix(h21(i + vec2(0.0, 1.0)), h21(i + 1.0), f.x), f.y); }
+      // coverage of "d < 0", antialiased over about a pixel
+      // (fw = fwidth of the field, taken outside any branch: derivatives inside non-uniform control flow are undefined)
+      float cov(float d, float fw) { float w = max(fw, 1e-4) * 0.7; return 1.0 - smoothstep(-w, w, d); }
+      // brick pavers in a basket weave (orientation-free, so it suits every street angle); px = metres per pixel
+      vec3 pavers(vec2 p, float px) {
+        vec2 q = p / 0.21, c = floor(q), f = fract(q);
+        bool hz = mod(c.x + c.y, 2.0) < 1.0;
+        float u = hz ? f.y : f.x, half_ = floor(u * 2.0), v = fract(u * 2.0);
+        vec2 id = c * 2.0 + (hz ? vec2(0.0, half_) : vec2(half_, 0.0));
+        float m = min(min(min(f.x, 1.0 - f.x), min(f.y, 1.0 - f.y)), min(v, 1.0 - v) * 0.5);
+        float detail = 1.0 - smoothstep(0.012, 0.035, px);
+        vec3 b = uBrick * mix(1.0, 0.82 + 0.34 * h21(id + 3.1), detail);
+        return mix(b, uMortar, (1.0 - smoothstep(0.02, 0.02 + px * 4.8, m)) * detail * 0.8);
+      }
       void main() {
         vec2 uv = (vWorld.xz - uRect.xy) / uRect.zw;
         bool off = any(lessThan(uv, vec2(0.0))) || any(greaterThan(uv, vec2(1.0)));
-        vec3 albedo = off ? uEdge : texture2D(uMap, vec2(uv.x, 1.0 - uv.y)).rgb;
+        vec3 albedo = uEdge;
+        if (!off) {
+          vec3 soft = texture2D(uMap, vec2(uv.x, 1.0 - uv.y)).rgb;
+          vec2 p = vWorld.xz;
+          float px = length(fwidth(p));                 // metres per pixel
+          float fine = 1.0 - smoothstep(0.03, 0.16, px); // close-up detail, gone before it can shimmer
+          float n1 = vn(p * 3.1), n2 = vn(p * 0.55 + 7.1), n3 = vn(p * 11.0 + 2.3), n4 = vn(p * 0.09 + 1.7);
+          // lawns: break the paint up near the eye (tufts, then clumps) so it never reads as a smeared texel
+          albedo = soft * (1.0 + (n2 - 0.5) * 0.1 + ((n1 - 0.5) * 0.2 + (n3 - 0.5) * 0.16) * fine);
+          vec4 F = texture2D(uField, (p - uFRect.xy) / uFRect.zw);
+          float dR = F.r * 16.0 - 6.0, dW = F.g * 16.0 - 6.0, dP = F.b * 16.0 - 6.0, cls = F.a * 3.0;
+          float fR = fwidth(dR), fW = fwidth(dW), fP = fwidth(dP);
+          if (min(min(dR - 5.0, dW), dP) < 0.5) {
+            // tree shade and leaf litter painted on the canvas, carried across the hard surfaces as a tint
+            vec3 tint = mix(vec3(1.0), clamp(mix(vec3(luma(soft) / luma(uRef)), soft / uRef, 0.35), 0.45, 1.2), 0.7);
+            float grain = (n3 - 0.5) * 0.07 * fine + (n1 - 0.5) * 0.04;
+            vec3 lot = uLot * (0.93 + 0.12 * n2 + grain);
+            albedo = mix(albedo, lot * tint, cov(dP, fP));
+            vec3 conc = uConcrete * (0.95 + 0.07 * n2 + grain);
+            albedo = mix(albedo, conc * tint, cov(dW, fW));
+            float curbed = step(0.5, cls), down = step(1.5, cls), mainSt = step(2.5, cls);
+            albedo = mix(albedo, conc * tint, cov(dR - mix(2.6, 4.4, mainSt), fR) * down);       // downtown sidewalk
+            // residential streets: a 1.4 m concrete walk behind a 2 m grass tree lawn, unless OSM maps a sidewalk nearby
+            float resi = curbed * (1.0 - down) * smoothstep(3.0, 4.5, dW);
+            albedo = mix(albedo, conc * tint, cov(abs(dR - 2.75) - 0.7, fR) * resi);
+            albedo = mix(albedo, pavers(p, px) * tint, cov(dR - 1.25, fR) * mainSt);            // brick band at the curb
+            albedo = mix(albedo, uCurb * tint * (0.96 + 0.06 * n1), cov(dR - 0.2, fR) * curbed); // curb top (geometry close up)
+            vec3 asph = mix(uAsphaltRes, uAsphalt, down) * (0.9 + 0.12 * n2 + 0.1 * (n4 - 0.5) + (n3 - 0.5) * 0.12 * fine + (h21(floor(p * 18.0)) - 0.5) * 0.08 * fine);
+            asph *= 1.0 - 0.16 * curbed * smoothstep(-0.7, 0.0, dR);                     // gutter grime
+            albedo = mix(albedo, asph * tint, cov(dR, fR));
+          }
+        }
         gl_FragColor = vec4(fog(twoTone(albedo, normalize(vN), 1.0), vWorld), 1.0);
         #include <colorspace_fragment>
       }`,

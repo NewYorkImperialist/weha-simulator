@@ -1,8 +1,10 @@
 // ground.js: paint land cover into one canvas texture that the terrain shader samples in world space.
 //
 // Order matters (later paints over earlier): base ground, lawns, parks and woods, then big soft lawn patches (dried
-// gold, greener, tan: the late-October lawn is never one colour), then pitches, paving and water, then roads, paths and
-// steps as round-capped strokes of their real width, then small dabs. After the trees are placed, trees.js calls
+// gold, greener, tan: the late-October lawn is never one colour), then pitches and water, then small dabs. Roads,
+// sidewalks, footways and paved lots are NOT painted here: roads.js surfaceField() gives the terrain shader their
+// exact edges as a distance field, and the shader colours them, carrying this canvas's shade pools and litter across
+// them as a tint (so they keep the tree shade and the leaves). After the trees are placed, trees.js calls
 // litter(): each tree darkens the ground under its crown (a soft shade pool reaching away from the low sun) and drops a
 // ring of its own leaf colour around the trunk, with a few loose leaves skittering out across lawns and kerbs.
 //
@@ -12,8 +14,10 @@
 import * as THREE from 'three';
 import { palette } from './look.js';
 import { toPts, rng } from './geom.js';
+import { surfaceField } from './roads.js';
 
 const SOFT_AREAS = ['grass', 'park', 'wood'], HARD_AREAS = ['pitch', 'paving', 'water'];
+const PAINTED_HARD = ['pitch', 'water']; // roads, paths, steps and paving come from the surface field (roads.js)
 const MASK = { pitch: '#0000ff', water: '#0000ff', paving: '#00ff00', road: '#ff0000', path: '#00ff00', steps: '#00ff00' };
 
 function painter(ctx, data, field, s) {
@@ -59,8 +63,7 @@ export function paintGround(data, field, renderer) {
     g.addColorStop(0, `rgba(${rgb},${a})`); g.addColorStop(0.6, `rgba(${rgb},${a * 0.6})`); g.addColorStop(1, `rgba(${rgb},0)`);
     ctx.fillStyle = g; ctx.fillRect(x - rad, y - rad, rad * 2, rad * 2);
   }
-  p.areas(HARD_AREAS, false);
-  p.strokes(false);
+  p.areas(PAINTED_HARD, false);
 
   // variation: medium soft patches, then small dabs, both faint so the palette still reads
   for (let i = 0; i < Wpx * Hpx / 9000; i++) {
@@ -76,6 +79,8 @@ export function paintGround(data, field, renderer) {
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = renderer.capabilities.getMaxAnisotropy();
+  // crisp roads, curbs, sidewalks, footways and lots: a signed-distance texture the terrain shader reads beside the paint
+  tex.userData.surface = surfaceField(data, field, renderer);
 
   // tree mask, 1 px per metre, one channel per kind (additive, so overlaps keep every kind)
   const m = document.createElement('canvas');

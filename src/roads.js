@@ -1,0 +1,434 @@
+// roads.js: streets as crisp surfaces, real curbs and painted lines.
+//
+// 1. roadChains(): OSM road ways joined into continuous chains (same name and width, running on through a shared end),
+//    each with a class: 0 service road / parking aisle (no curb), 1 residential street (curb, grass tree lawn),
+//    2 downtown street (curb, concrete sidewalk), 3 downtown main street (curb, wide sidewalk with a brick paver band).
+// 2. surfaceField(): a 1 m signed-distance texture the terrain shader reads instead of painted road strokes:
+//    R = distance to the carriageway edge (negative on the road; chains meet through a smooth minimum, so every
+//    corner gets a curb radius), G = distance to the edge of footways and steps, B = distance to the edge of paved
+//    areas (parking lots), A = class of the nearest road. A distance field stays a straight, sharp edge under
+//    bilinear filtering at any magnification, so curbs, sidewalks and lot edges are vector-crisp without a big canvas.
+// 3. buildCurbs(): ~14 cm granite curbs as geometry along the R = 0 line of curbed roads (marching squares on the same
+//    field, so they follow the fillets the shader draws), with a sloped back so no sidewalk needs raising; gaps at
+//    crosswalk ramps. One mesh on the shared solidMaterial.
+// 4. Markings: thin strips draped on the terrain (double yellow centre lines, white parking/edge lines, stop bars,
+//    crosswalk ladders) on one shader that keeps every line at least a pixel wide and fades it, so nothing shimmers.
+//    Lines stop short of junctions.
+import * as THREE from 'three';
+import { U, LIGHT, FOG } from './look.js';
+import { inside, closest } from './geom.js';
+
+// The downtown core (same outline as buildings.js CORE): Farmington Ave from about Ardmore Rd to Main St, LaSalle Rd,
+// North and South Main round the Center, and Blue Back Square.
+export const CORE = [[-345, -15], [-120, -110], [-60, -330], [70, -330], [90, -200], [320, -200], [330, 330], [160, 360],
+  [20, 420], [-80, 330], [-200, 230], [-345, 60]];
+export const SIDEWALK = [0, 0, 2.6, 4.4]; // m of concrete from the curb, by class (residential: grass tree lawn)
+
+// ---- chains -----------------------------------------------------------------------------------------------------------
+export function roadChains(paths) {
+  const ways = [];
+  for (const p of paths) if (p.k === 'road' && p.p.length >= 4) {
+    const pts = []; for (let i = 0; i + 1 < p.p.length; i += 2) pts.push([p.p[i], p.p[i + 1]]);
+    ways.push({ w: p.w, n: p.n || '', pts, used: false });
+  }
+  const key = q => `${Math.round(q[0] * 4)},${Math.round(q[1] * 4)}`, ends = new Map();
+  ways.forEach(w => { for (const q of [w.pts[0], w.pts[w.pts.length - 1]]) { const k = key(q); if (!ends.has(k)) ends.set(k, []); ends.get(k).push(w); } });
+  const dirAt = (pts, atEnd) => { // unit direction leaving the chain at that end
+    const a = atEnd ? pts[pts.length - 2] : pts[1], b = atEnd ? pts[pts.length - 1] : pts[0], L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+    return [(b[0] - a[0]) / L, (b[1] - a[1]) / L];
+  };
+  const chains = [];
+  for (const w0 of ways) {
+    if (w0.used) continue;
+    w0.used = true;
+    let pts = w0.pts.slice();
+    for (const atEnd of [true, false]) for (;;) {
+      const q = atEnd ? pts[pts.length - 1] : pts[0], out = dirAt(pts, atEnd);
+      let best = null, bc = 0.75;
+      for (const w of ends.get(key(q)) || []) {
+        if (w.used || w.n !== w0.n || w.w !== w0.w) continue;
+        const rev = key(w.pts[0]) !== key(q), wp = rev ? w.pts.slice().reverse() : w.pts; // wp starts at q
+        const L = Math.hypot(wp[1][0] - wp[0][0], wp[1][1] - wp[0][1]) || 1, c = ((wp[1][0] - wp[0][0]) * out[0] + (wp[1][1] - wp[0][1]) * out[1]) / L;
+        if (c > bc) { bc = c; best = { w, wp }; }
+      }
+      if (!best) break;
+      best.w.used = true;
+      pts = atEnd ? pts.concat(best.wp.slice(1)) : best.wp.slice(1).reverse().concat(pts);
+    }
+    let len = 0; for (let i = 1; i < pts.length; i++) len += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]);
+    // class from the midpoint along the chain
+    let mid = pts[0], acc = 0;
+    for (let i = 1; i < pts.length; i++) { const L = Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]); if (acc + L >= len / 2) { const t = (len / 2 - acc) / (L || 1); mid = [pts[i - 1][0] + (pts[i][0] - pts[i - 1][0]) * t, pts[i - 1][1] + (pts[i][1] - pts[i - 1][1]) * t]; break; } acc += L; }
+    const core = inside([CORE], mid[0], mid[1]);
+    const cls = w0.w < 6 ? 0 : !core ? 1 : w0.w >= 10 ? 3 : 2;
+    chains.push({ i: chains.length, w: w0.w, hw: w0.w / 2, n: w0.n, cls, pts, len });
+  }
+  return chains;
+}
+
+// Segments of every chain in a uniform grid: "which roads are near (x, z)".
+export function chainIndex(chains, cell = 20) {
+  const map = new Map(), key = (i, j) => i * 65536 + j;
+  for (const c of chains) for (let k = 0; k + 1 < c.pts.length; k++) {
+    const [ax, az] = c.pts[k], [bx, bz] = c.pts[k + 1], r = c.hw + 3, s = { c, ax, az, bx, bz };
+    for (let i = Math.floor((Math.min(ax, bx) - r) / cell); i <= Math.floor((Math.max(ax, bx) + r) / cell); i++)
+      for (let j = Math.floor((Math.min(az, bz) - r) / cell); j <= Math.floor((Math.max(az, bz) + r) / cell); j++) {
+        const kk = key(i, j); if (!map.has(kk)) map.set(kk, []); map.get(kk).push(s);
+      }
+  }
+  // is (x, z) within `extra` m of the carriageway of a chain other than `self` (wider than minW)?
+  const nearOther = (x, z, self, minW = 0, extra = 0) => {
+    for (const s of map.get(key(Math.floor(x / cell), Math.floor(z / cell))) || []) {
+      if (s.c === self || s.c.w < minW) continue;
+      const d2 = closest(x, z, s.ax, s.az, s.bx, s.bz)[2], r = s.c.hw + extra;
+      if (d2 < r * r) return true;
+    }
+    return false;
+  };
+  return { nearOther };
+}
+
+// ---- the surface field ------------------------------------------------------------------------------------------------
+const ENC_LO = -6, ENC_SPAN = 16; // stored distance range, m (8 bits: ~6 cm steps, sub-step under bilinear filtering)
+let SURFACE = null;
+export const surface = () => SURFACE;
+
+export function surfaceField(data, field, renderer) {
+  const t0 = performance.now(), RES = 1;
+  const x0 = field.x0, z0 = field.z0, nx = Math.ceil(field.W / RES), nz = Math.ceil(field.D / RES), N = nx * nz;
+  const chains = roadChains(data.paths || []);
+  const road = new Float32Array(N).fill(99), cls = new Uint8Array(N), walk = new Float32Array(N).fill(99), pave = new Float32Array(N).fill(99);
+  const scratch = new Float32Array(N).fill(99), touched = [];
+  // stamp distance-to-capsule minus half width into `dst` for texels within `band` of the segment
+  const stamp = (dst, ax, az, bx, bz, hw, band, onNew) => {
+    const r = hw + band;
+    const i0 = Math.max(0, Math.floor((Math.min(ax, bx) - r - x0) / RES)), i1 = Math.min(nx - 1, Math.ceil((Math.max(ax, bx) + r - x0) / RES));
+    const j0 = Math.max(0, Math.floor((Math.min(az, bz) - r - z0) / RES)), j1 = Math.min(nz - 1, Math.ceil((Math.max(az, bz) + r - z0) / RES));
+    const dx = bx - ax, dz = bz - az, L2 = dx * dx + dz * dz || 1e-9;
+    for (let j = j0; j <= j1; j++) {
+      const pz = z0 + (j + 0.5) * RES;
+      for (let i = i0; i <= i1; i++) {
+        const px = x0 + (i + 0.5) * RES, t = Math.max(0, Math.min(1, ((px - ax) * dx + (pz - az) * dz) / L2));
+        const ex = px - ax - dx * t, ez = pz - az - dz * t, d = Math.sqrt(ex * ex + ez * ez) - hw;
+        if (d > band) continue;
+        const k = j * nx + i;
+        if (d < dst[k]) { if (onNew && dst[k] === 99) onNew(k); dst[k] = d; }
+      }
+    }
+  };
+  const mark = k => touched.push(k);
+  for (const c of chains) {
+    for (let k = 0; k + 1 < c.pts.length; k++) stamp(scratch, c.pts[k][0], c.pts[k][1], c.pts[k + 1][0], c.pts[k + 1][1], c.hw, 9, mark);
+    for (const k of touched) {
+      const d = scratch[k], g = road[k];
+      scratch[k] = 99;
+      if (g === 99) { road[k] = d; cls[k] = c.cls; continue; }
+      const K = cls[k] && c.cls ? 4.5 : 1.2, h = Math.max(K - Math.abs(d - g), 0) / K; // smooth union: the curb radius
+      if (d < g) cls[k] = c.cls;
+      road[k] = Math.min(d, g) - h * h * K / 4;
+    }
+    touched.length = 0;
+  }
+  for (const p of data.paths || []) if (p.k === 'path' || p.k === 'steps')
+    for (let i = 0; i + 3 < p.p.length; i += 2) stamp(walk, p.p[i], p.p[i + 1], p.p[i + 2], p.p[i + 3], p.w / 2, 5);
+  // paved areas: inside from a 1 px/m fill, distance from the outline segments
+  const cv = document.createElement('canvas'); cv.width = nx; cv.height = nz;
+  const cx = cv.getContext('2d', { willReadFrequently: true });
+  cx.fillStyle = '#fff'; cx.setTransform(1 / RES, 0, 0, 1 / RES, -x0 / RES, -z0 / RES);
+  for (const a of data.areas || []) if (a.k === 'paving') {
+    cx.beginPath();
+    for (const r of a.rings) { cx.moveTo(r[0], r[1]); for (let i = 2; i + 1 < r.length; i += 2) cx.lineTo(r[i], r[i + 1]); cx.closePath(); }
+    cx.fill('evenodd');
+    for (const r of a.rings) for (let i = 0; i + 1 < r.length; i += 2) {
+      const j = (i + 2) % r.length; stamp(pave, r[i], r[i + 1], r[j], r[j + 1], 0, 5);
+    }
+  }
+  const inPave = cx.getImageData(0, 0, nx, nz).data;
+  // downtown frontage: between a downtown street's sidewalk and the shopfronts behind it is all paving (the Center has
+  // no lawn strips there). A texel past the sidewalk band is paved when a building stands within ~12 m straight out
+  // from the curb, behind it.
+  cx.setTransform(1, 0, 0, 1, 0, 0); cx.clearRect(0, 0, nx, nz); cx.setTransform(1 / RES, 0, 0, 1 / RES, -x0 / RES, -z0 / RES);
+  for (const b of data.buildings || []) {
+    const r = b.rings[0]; if (!r || r.length < 6) continue;
+    cx.beginPath(); cx.moveTo(r[0], r[1]); for (let i = 2; i + 1 < r.length; i += 2) cx.lineTo(r[i], r[i + 1]); cx.closePath(); cx.fill();
+  }
+  const bld = cx.getImageData(0, 0, nx, nz).data, inB = (i, j) => i >= 0 && j >= 0 && i < nx && j < nz && bld[(j * nx + i) * 4 + 3] > 127;
+  const front = new Uint8Array(N);
+  for (let j = 1; j < nz - 1; j++) for (let i = 1; i < nx - 1; i++) {
+    const k = j * nx + i, d = road[k];
+    if (cls[k] < 2 || d < SIDEWALK[cls[k]] - 1 || d > 22 || walk[k] < 0 || inB(i, j)) continue;
+    let gx = road[k + 1] - road[k - 1], gz = road[k + nx] - road[k - nx]; const L = Math.hypot(gx, gz); if (L < 0.5) continue;
+    gx /= L; gz /= L;
+    ray: for (const a of [0, 0.45, -0.45]) { // straight out, and fanned a little so corners and setbacks are caught
+      const rx = gx * Math.cos(a) - gz * Math.sin(a), rz = gx * Math.sin(a) + gz * Math.cos(a);
+      for (let s = 1; s <= Math.min(16, 24 - d); s++) if (inB(Math.round(i + rx * s), Math.round(j + rz * s))) { front[k] = 1; break ray; }
+    }
+  }
+  for (let j = 1; j < nz - 1; j++) for (let i = 1; i < nx - 1; i++) {
+    const k = j * nx + i;
+    if (front[k]) walk[k] = Math.min(walk[k], -0.7);
+    else if (front[k - 1] || front[k + 1] || front[k - nx] || front[k + nx]) walk[k] = Math.min(walk[k], 0.7);
+  }
+  const u8 = new Uint8Array(N * 4), enc = d => Math.max(0, Math.min(255, Math.round((d - ENC_LO) / ENC_SPAN * 255)));
+  for (let k = 0; k < N; k++) {
+    const ins = inPave[k * 4 + 3] > 127;
+    if (ins) pave[k] = -Math.min(pave[k], 5);
+    u8[k * 4] = enc(road[k]); u8[k * 4 + 1] = enc(walk[k]); u8[k * 4 + 2] = enc(pave[k]); u8[k * 4 + 3] = cls[k] * 85;
+  }
+  const tex = new THREE.DataTexture(u8, nx, nz, THREE.RGBAFormat, THREE.UnsignedByteType);
+  tex.minFilter = THREE.LinearMipmapLinearFilter; tex.magFilter = THREE.LinearFilter; tex.generateMipmaps = true;
+  tex.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+  tex.needsUpdate = true;
+  const rect = new THREE.Vector4(x0, z0, nx * RES, nz * RES);
+  // CPU lookups (bilinear, like the GPU)
+  const sample = (arr, x, z) => {
+    const gx = (x - x0) / RES - 0.5, gz = (z - z0) / RES - 0.5, i = Math.max(0, Math.min(nx - 2, Math.floor(gx))), j = Math.max(0, Math.min(nz - 2, Math.floor(gz)));
+    const u = Math.max(0, Math.min(1, gx - i)), v = Math.max(0, Math.min(1, gz - j)), k = j * nx + i;
+    return (arr[k] * (1 - u) + arr[k + 1] * u) * (1 - v) + (arr[k + nx] * (1 - u) + arr[k + nx + 1] * u) * v;
+  };
+  const roadSd = (x, z) => sample(road, x, z);
+  const clsAt = (x, z) => { const i = Math.floor((x - x0) / RES), j = Math.floor((z - z0) / RES); return i < 0 || j < 0 || i >= nx || j >= nz ? 0 : cls[j * nx + i]; };
+  SURFACE = { tex, rect, chains, road, cls, nx, nz, x0, z0, RES, roadSd, clsAt, ms: Math.round(performance.now() - t0) };
+  return SURFACE;
+}
+
+// ---- curbs ------------------------------------------------------------------------------------------------------------
+const CURB_CELL = 1e5; // one mesh: ~100k triangles cost less than the draw calls a finer split would add
+// cross-section from the road outward: [offset m, height m]: gutter foot, face top (slight batter), back of the top, then
+// a sloped back that runs into the sidewalk or tree lawn
+const SEC = [[0.0, -0.04], [0.025, 0.145], [0.17, 0.15], [0.42, -0.03]];
+const CURB_COL = [new THREE.Color('#b9b4ab'), new THREE.Color('#aaa59c')]; // granite downtown, concrete elsewhere
+
+export function buildCurbs({ heightAt, material, ramp = () => false }) {
+  const S = SURFACE; if (!S) return { group: new THREE.Group(), stats: {} };
+  const { road, cls, nx, nz, x0, z0, RES } = S;
+  const v = (i, j) => road[j * nx + i];
+  const P = new Map(), adj = new Map();
+  const cxp = i => x0 + (i + 0.5) * RES, czp = j => z0 + (j + 0.5) * RES;
+  const edgePt = (key, i, j, h) => {
+    if (!P.has(key)) {
+      const a = v(i, j), b = h ? v(i + 1, j) : v(i, j + 1), t = Math.max(0, Math.min(1, a / (a - b || 1e-6)));
+      P.set(key, h ? [cxp(i) + t * RES, czp(j)] : [cxp(i), czp(j) + t * RES]);
+    }
+    return key;
+  };
+  const seg = (a, b) => { (adj.get(a) ?? adj.set(a, []).get(a)).push(b); (adj.get(b) ?? adj.set(b, []).get(b)).push(a); };
+  for (let j = 0; j < nz - 1; j++) for (let i = 0; i < nx - 1; i++) {
+    const k = j * nx + i, a = road[k], b = road[k + 1], d = road[k + nx + 1], e = road[k + nx];
+    const code = (a < 0) | (b < 0) << 1 | (d < 0) << 2 | (e < 0) << 3;
+    if (code === 0 || code === 15) continue;
+    if (!cls[k] && !cls[k + 1] && !cls[k + nx] && !cls[k + nx + 1]) continue; // no curbed road here
+    const top = () => edgePt(2 * k, i, j, true), bot = () => edgePt(2 * (k + nx), i, j + 1, true);
+    const lef = () => edgePt(2 * k + 1, i, j, false), rig = () => edgePt(2 * (k + 1) + 1, i + 1, j, false);
+    const mid = (a + b + d + e) / 4 < 0;
+    switch (code) {
+      case 1: case 14: seg(lef(), top()); break;
+      case 2: case 13: seg(top(), rig()); break;
+      case 3: case 12: seg(lef(), rig()); break;
+      case 4: case 11: seg(rig(), bot()); break;
+      case 6: case 9: seg(top(), bot()); break;
+      case 7: case 8: seg(lef(), bot()); break;
+      case 5: if (mid) { seg(top(), rig()); seg(bot(), lef()); } else { seg(lef(), top()); seg(rig(), bot()); } break;
+      case 10: if (mid) { seg(lef(), top()); seg(rig(), bot()); } else { seg(top(), rig()); seg(bot(), lef()); } break;
+    }
+  }
+  const seen = new Set(), loops = [];
+  const walk = s => {
+    const out = [s]; seen.add(s); let prev = -1, cur = s;
+    for (;;) { const n = (adj.get(cur) ?? []).find(q => q !== prev && !seen.has(q)); if (n === undefined) break; out.push(n); seen.add(n); prev = cur; cur = n; }
+    if (out.length > 2 && (adj.get(cur) ?? []).includes(s)) out.push(s);
+    return out;
+  };
+  for (const [k, n] of adj) if (n.length === 1 && !seen.has(k)) loops.push(walk(k));
+  for (const k of adj.keys()) if (!seen.has(k)) loops.push(walk(k));
+
+  const simplify = (p, tol) => { // Douglas-Peucker
+    if (p.length < 3) return p;
+    const keep = new Uint8Array(p.length); keep[0] = keep[p.length - 1] = 1;
+    const st = [[0, p.length - 1]];
+    while (st.length) {
+      const [a, b] = st.pop(), [ax, az] = p[a], dx = p[b][0] - ax, dz = p[b][1] - az, L = Math.hypot(dx, dz) || 1e-9;
+      let m = -1, md = tol;
+      for (let i = a + 1; i < b; i++) { const d = Math.abs((p[i][0] - ax) * dz - (p[i][1] - az) * dx) / L; if (d > md) { md = d; m = i; } }
+      if (m > 0) { keep[m] = 1; st.push([a, m], [m, b]); }
+    }
+    return p.filter((_, i) => keep[i]);
+  };
+  const resample = (p, step) => {
+    const o = [p[0]];
+    for (let i = 1; i < p.length; i++) {
+      const [ax, az] = p[i - 1], [bx, bz] = p[i], L = Math.hypot(bx - ax, bz - az), n = Math.ceil(L / step);
+      for (let k = 1; k <= n; k++) o.push([ax + (bx - ax) * k / n, az + (bz - az) * k / n]);
+    }
+    return o;
+  };
+  const curbedAt = (x, z) => { // the nearest road (sampled just inside the carriageway) is a curbed one
+    const i = Math.floor((x - x0) / RES), j = Math.floor((z - z0) / RES);
+    let c = 0; for (const [a, b] of [[0, 0], [1, 0], [0, 1], [1, 1]]) { const k = (j + b) * nx + i + a; if (k >= 0 && k < cls.length) c = Math.max(c, cls[k]); }
+    return c;
+  };
+  const cells = new Map(); let tris = 0;
+  const out = (x, z) => { const k = `${Math.floor(x / CURB_CELL + 0.5)},${Math.floor(z / CURB_CELL + 0.5)}`; if (!cells.has(k)) cells.set(k, { P: [], N: [], C: [] }); return cells.get(k); };
+  for (const lp of loops) {
+    const p = lp.map(k => P.get(k)); if (p.length < 3) continue;
+    // runs of curbed boundary, broken at crosswalk ramps
+    const runs = []; let run = [];
+    for (const q of p) {
+      const c = curbedAt(q[0], q[1]);
+      if (!c || ramp(q[0], q[1])) { if (run.length > 1) runs.push(run); run = []; } else run.push(q);
+    }
+    if (run.length > 1) runs.push(run);
+    for (const r0 of runs) {
+      let r = simplify(r0, 0.04); if (r.length < 2) continue;
+      r = resample(r, 5);
+      const c = curbedAt(r[0][0], r[0][1]) >= 2 ? CURB_COL[0] : CURB_COL[1];
+      const ring = r.map((q, i) => {
+        const a = r[Math.max(0, i - 1)], b = r[Math.min(r.length - 1, i + 1)], dx = b[0] - a[0], dz = b[1] - a[1], l = Math.hypot(dx, dz) || 1;
+        let ox = dz / l, oz = -dx / l;
+        if (S.roadSd(q[0] + ox * 0.4, q[1] + oz * 0.4) < S.roadSd(q[0] - ox * 0.4, q[1] - oz * 0.4)) { ox = -ox; oz = -oz; } // outward: away from the road
+        const g = heightAt(q[0], q[1]);
+        return SEC.map(([d, y]) => [q[0] + ox * d, g + y, q[1] + oz * d, ox, oz]);
+      });
+      const o = out(r[0][0], r[0][1]);
+      for (let i = 0; i + 1 < ring.length; i++) for (let s = 0; s < SEC.length - 1; s++) {
+        const A0 = ring[i][s], A1 = ring[i][s + 1], B0 = ring[i + 1][s], B1 = ring[i + 1][s + 1];
+        // flat normal of this facet: across the section (outward, up), lifted
+        const dd = SEC[s + 1][0] - SEC[s][0], dy = SEC[s + 1][1] - SEC[s][1], L = Math.hypot(dd, dy) || 1;
+        const nh = -dy / L, nv = dd / L; // perpendicular in the (outward, up) plane
+        const nx3 = A0[3] * nh, nz3 = A0[4] * nh;
+        // wind the quad so its front faces along the facet normal (the material culls back faces)
+        const ux = B0[0] - A0[0], uy = B0[1] - A0[1], uz = B0[2] - A0[2], wx = B1[0] - A0[0], wy = B1[1] - A0[1], wz = B1[2] - A0[2];
+        const cx3 = uy * wz - uz * wy, cy3 = uz * wx - ux * wz, cz3 = ux * wy - uy * wx;
+        const order = cx3 * nx3 + cy3 * nv + cz3 * nz3 >= 0 ? [A0, B0, B1, A0, B1, A1] : [A0, B1, B0, A0, A1, B1];
+        for (const q of order) {
+          o.P.push(q[0], q[1], q[2]); o.N.push(q[3] * nh, nv, q[4] * nh); o.C.push(c.r, c.g, c.b);
+        }
+        tris += 2;
+      }
+    }
+  }
+  const group = new THREE.Group(); group.name = 'curbs';
+  for (const c of cells.values()) {
+    // keep the winding seen from outside consistent for single-sided culling: material is double-sided safe either way
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(c.P, 3));
+    g.setAttribute('normal', new THREE.Float32BufferAttribute(c.N, 3));
+    g.setAttribute('color', new THREE.Float32BufferAttribute(c.C, 3));
+    g.computeBoundingSphere();
+    const m = new THREE.Mesh(g, material); m.matrixAutoUpdate = false; m.userData.curb = true;
+    group.add(m);
+  }
+  return { group, stats: { curbMeshes: group.children.length, curbTriangles: tris } };
+}
+
+// ---- markings ---------------------------------------------------------------------------------------------------------
+export const PAINT = { white: 0, yellow: 1 };
+export class Markings {
+  constructor(heightAt, cell = 1e5) { this.h = heightAt; this.CELL = cell; this.cells = new Map(); this.count = 0; }
+  cell(x, z) {
+    const k = `${Math.floor(x / this.CELL + 0.5)},${Math.floor(z / this.CELL + 0.5)}`;
+    let c = this.cells.get(k); if (!c) this.cells.set(k, c = { P: [], N: [], K: [], I: [] });
+    return c;
+  }
+  // one straight strip from a to b, hw half wide, draped every `step` m
+  strip(ax, az, bx, bz, hw, kind, step = 3) {
+    const dx = bx - ax, dz = bz - az, L = Math.hypot(dx, dz); if (L < 1e-3) return;
+    const n = Math.max(1, Math.ceil(L / step)), nxv = -dz / L, nzv = dx / L;
+    const c = this.cell((ax + bx) / 2, (az + bz) / 2), i0 = c.P.length / 3;
+    for (let k = 0; k <= n; k++) {
+      const x = ax + dx * k / n, z = az + dz * k / n, y = this.h(x, z) + 0.025;
+      for (const sg of [-1, 1]) { c.P.push(x, y, z); c.N.push(nxv, nzv, hw, sg); c.K.push(kind); }
+    }
+    for (let k = 0; k < n; k++) { const a = i0 + k * 2; c.I.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
+    this.count++;
+  }
+  // a polyline; dash = [on, off] m; keep(x, z) = false drops that piece (junctions)
+  line(p, hw, kind, dash = null, keep = null, piece = 3) {
+    let s = 0;
+    for (let k = 0; k + 1 < p.length; k++) {
+      const [ax, az] = p[k], [bx, bz] = p[k + 1], L = Math.hypot(bx - ax, bz - az); if (L < 1e-3) continue;
+      for (let t = 0; t < L;) {
+        let e = Math.min(L, t + piece), on = true;
+        if (dash) { const ph = (s + t) % (dash[0] + dash[1]); on = ph < dash[0]; e = Math.min(e, t + (on ? dash[0] - ph : dash[0] + dash[1] - ph) + 1e-4); }
+        const x = ax + (bx - ax) * (t + e) / 2 / L, z = az + (bz - az) * (t + e) / 2 / L;
+        if (on && (!keep || keep(x, z))) this.strip(ax + (bx - ax) * t / L, az + (bz - az) * t / L, ax + (bx - ax) * e / L, az + (bz - az) * e / L, hw, kind, piece);
+        t = e;
+      }
+      s += L;
+    }
+  }
+  build(fadeFar = 520) {
+    const group = new THREE.Group(); group.name = 'markings';
+    const mat = markingMaterial(fadeFar);
+    let tris = 0;
+    for (const c of this.cells.values()) {
+      if (!c.I.length) continue;
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.Float32BufferAttribute(c.P, 3));
+      g.setAttribute('aAcross', new THREE.Float32BufferAttribute(c.N, 4));
+      g.setAttribute('aKind', new THREE.Float32BufferAttribute(c.K, 1));
+      g.setIndex(c.I); g.computeBoundingSphere(); g.boundingSphere.radius += 2;
+      const m = new THREE.Mesh(g, mat); m.renderOrder = 1; m.matrixAutoUpdate = false;
+      tris += c.I.length / 3;
+      group.add(m);
+    }
+    const update = pos => { for (const m of group.children) { const b = m.geometry.boundingSphere; m.visible = Math.hypot(b.center.x - pos.x, b.center.z - pos.z) < b.radius + fadeFar + 20; } };
+    return { group, update, stats: { markingMeshes: group.children.length, markingTriangles: tris } };
+  }
+}
+
+let MARK_MAT = null;
+export function markingMaterial(fadeFar = 520) {
+  if (MARK_MAT) return MARK_MAT;
+  MARK_MAT = new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4,
+    uniforms: { ...U, uFar: { value: fadeFar } },
+    vertexShader: /* glsl */`
+      attribute vec4 aAcross; attribute float aKind;
+      uniform float uFar;
+      varying vec3 vWorld; varying float vSide, vAlpha, vKind;
+      void main() {
+        vec3 wp = position; float d = distance(wp, cameraPosition), hw = max(aAcross.z, d * 0.0008); // never under ~a pixel
+        wp.xz += aAcross.xy * aAcross.w * hw; wp.y += d * 0.0003;
+        vWorld = wp; vSide = aAcross.w; vKind = aKind;
+        vAlpha = aAcross.z / hw * (1.0 - smoothstep(uFar * 0.72, uFar, d));
+        gl_Position = projectionMatrix * viewMatrix * vec4(wp, 1.0);
+      }`,
+    fragmentShader: /* glsl */`${LIGHT}${FOG}
+      varying vec3 vWorld; varying float vSide, vAlpha, vKind;
+      float h21(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+      float vn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+        return mix(mix(h21(i), h21(i + vec2(1.0, 0.0)), f.x), mix(h21(i + vec2(0.0, 1.0)), h21(i + 1.0), f.x), f.y); }
+      void main() {
+        float a = vAlpha * (1.0 - smoothstep(1.0 - 1.5 * fwidth(vSide), 1.0, abs(vSide)));
+        float wear = vn(vWorld.xz * 0.9) * 0.6 + vn(vWorld.xz * 3.7 + 4.0) * 0.4; // paint scuffed thin in soft patches
+        a *= mix(0.62, 0.95, smoothstep(0.3, 0.62, wear));
+        vec3 col = vKind > 0.5 ? vec3(0.80, 0.52, 0.07) : vec3(0.80, 0.79, 0.74);
+        gl_FragColor = vec4(fog(twoTone(col, vec3(0.0, 1.0, 0.0), 1.0), vWorld), a);
+        #include <colorspace_fragment>
+      }`,
+  });
+  return MARK_MAT;
+}
+
+// offset a polyline sideways (+ = right of travel when +z is south: (-dz, dx))
+export const offsetLine = (p, d) => p.map((q, i) => {
+  const a = p[Math.max(0, i - 1)], b = p[Math.min(p.length - 1, i + 1)], dx = b[0] - a[0], dz = b[1] - a[1], l = Math.hypot(dx, dz) || 1;
+  return [q[0] - dz / l * d, q[1] + dx / l * d];
+});
+
+// Lane lines from the chains: double yellow centre lines on two-way streets 8 m and wider, white parking lines downtown
+// (2.2 m in from each curb) and white edge lines on the wider roads elsewhere. oneway(chain) says if a chain is one-way.
+export function laneMarkings(mk, chains, oneway = () => false, clear = () => false) {
+  const idx = chainIndex(chains);
+  for (const c of chains) {
+    if (c.w < 8 || c.len < 12) continue;
+    const ow = oneway(c);
+    const keepC = (x, z) => !clear(x, z) && !idx.nearOther(x, z, c, 6.5, 2.5);
+    const keepE = (x, z) => !clear(x, z) && !idx.nearOther(x, z, c, 0, 1.2);
+    if (!ow) { mk.line(offsetLine(c.pts, -0.11), 0.055, PAINT.yellow, null, keepC); mk.line(offsetLine(c.pts, 0.11), 0.055, PAINT.yellow, null, keepC); }
+    else if (c.w >= 10) mk.line(c.pts, 0.06, PAINT.white, [3, 9], keepC);
+    const e = c.cls >= 2 ? c.hw - 2.3 : c.hw - 0.45;
+    for (const s of [-1, 1]) mk.line(offsetLine(c.pts, s * e), 0.06, PAINT.white, null, keepE);
+  }
+}
