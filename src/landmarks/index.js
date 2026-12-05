@@ -11,6 +11,31 @@ import blueBackCheesecake from './blue-back-cheesecake.js';
 import blueBackOffice from './blue-back-office.js';
 import blueBackResidences from './blue-back-residences.js';
 import townHall from './town-hall.js';
+import centerBCentral from './center-b-central.js';
+import centerB977 from './center-b-977.js';
+import { centerBTudor981, centerBTudorCorner, centerBTudorLaSalle } from './center-b-tudor.js';
+import { centerBNorth976, centerBTreva, centerBNorth982, centerBNorth984, centerBNorth984b, centerBElbowRoom, centerBNorth990, centerB994 } from './center-b-north.js';
+import { centerB989, centerB991, centerB995, centerBStarbucks, centerB25LaSalle, centerB30LaSalle, centerB971 } from './center-b-lasalle.js';
+import centerDLibrary from './center-d-library.js';
+import centerDStrip from './center-d-strip.js';
+import centerDTownCenter from './center-d-town-center.js';
+import centerDGarage from './center-d-garage.js';
+import centerDWholeFoods from './center-d-whole-foods.js';
+import centerDDelamar from './center-d-delamar.js';
+import centerDMemorialGarage from './center-d-memorial-garage.js';
+import centerAOneSouthMain from './center-a-one-south-main.js';
+import centerCFirstChurch from './center-c-first-church.js';
+import centerCByline from './center-c-byline.js';
+import centerCFireStation from './center-c-fire-station.js';
+import { farm945 as centerC945, farm941 as centerC941, farm955 as centerC955, farmIsham as centerCIsham, farm928 as centerC928 } from './center-c-farmington.js';
+import { northMain10 as centerCNorthMain10, northMain15 as centerCNorthMain15, northMain18 as centerCNorthMain18 } from './center-c-north-main.js';
+import centerASevenSouthMain from './center-a-seven-south-main.js';
+import centerALandmark from './center-a-landmark.js';
+import centerAMaxBlock from './center-a-max-block.js';
+import centerABank from './center-a-bank.js';
+import centerAOldLibrary from './center-a-old-library.js';
+import centerAFirehouse from './center-a-firehouse.js';
+import { centerA953, centerA959, centerA965, centerA967, centerA968 } from './center-a-farmington-row.js';
 
 export const LANDMARKS = {
   s4: exampleTower, // "Tower" in data/sample.json. Add yours: w123456789: myLibrary,
@@ -19,6 +44,56 @@ export const LANDMARKS = {
   w88854463: blueBackOffice, // Blue Back Square: maroon-brick office block south of Memorial Rd
   w146536151: blueBackResidences, // Blue Back Square: residences over shops, Isham Rd south / Memorial Rd
   w88854468: townHall, // West Hartford Town Hall + the Noah Webster statue (library plaza)
+  w88236361: centerBCentral, // Center B: The Central (old Central Theater), 970-972 Farmington Ave
+  w59608439: centerB977, // Center B: 977 Farmington Ave (Westfield Bank glass corner, Sparrow, mural wall)
+  w59608431: centerBTudor981, // Center B: Tudor row, 981-983 Farmington Ave
+  w59608432: centerBTudorCorner, // Center B: Tudor row corner, 985-987 Farmington Ave at LaSalle Rd
+  w59608433: centerBTudorLaSalle, // Center B: Tudor row, 10-16 LaSalle Rd
+  w59652303: centerBNorth976, // Center B: 976-978 Farmington Ave, cream shopfronts
+  w138369078: centerBTreva, // Center B: Treva, 980 Farmington Ave (the old West Hartford Diner inside)
+  w59652297: centerBNorth982, // Center B: 982 Farmington Ave, the white-column arcade
+  w59652293: centerBNorth984, // Center B: 982-984 Farmington Ave, the arcade
+  w59652331: centerBElbowRoom, // Center B: The Elbow Room, 986 Farmington Ave (arcade + rooftop deck)
+  w59652328: centerBNorth990, // Center B: 990 Farmington Ave (arcade end, balustraded black canopy)
+  w59652334: centerBNorth984b, // Center B: 984 Farmington Ave (Cafe Sofia, Toast Wines), the arcade
+  w155525358: centerB994, // Center B: 994 Farmington Ave, two-storey brick
+  w59665205: centerB989, // Center B: 989 Farmington Ave, SW corner of LaSalle Rd
+  w59665213: centerB991, // Center B: 991 Farmington Ave
+  w59665211: centerB995, // Center B: 995 Farmington Ave
+  w59608444: centerBStarbucks, // Center B: 21 LaSalle Rd (Starbucks)
+  w59608443: centerB25LaSalle, // Center B: 25-27 LaSalle Rd
+  w1576304513: centerB30LaSalle, // Center B: 30-36 LaSalle Rd (JoS. A. Bank, Savoy, Shish Kebab House)
+  w59608430: centerB971, // Center B: 971-975 Farmington Ave (old garage: Barcelona, bartaco; Le Mazet, Mecha)
+  w146536144: centerDLibrary, // Center D: Noah Webster Memorial Library, 20 South Main St
+  w59608436: centerDStrip, // Center D: 13-17 South Main St shop row (Next Chapter, Citizens, Kaoud Rugs)
+  w31032592: centerDTownCenter, // Center D: Town Center offices, 29 South Main St
+  w31032566: centerDGarage, // Center D: Town Center Parking Garage (+ the cell tower on its east side)
+  w56819447: centerDWholeFoods, // Center D: Whole Foods Market, 50 Raymond Rd (Blue Back)
+  w556534659: centerDDelamar, // Center D: Delamar West Hartford hotel, 1 Memorial Rd (Blue Back)
+  w56819458: centerDMemorialGarage, // Center D: Memorial Parking Garage, 75 Memorial Rd (Blue Back)
+  w88236367: centerAOneSouthMain, // Center A: 1-5 1/2 South Main St, SW corner of Farmington & Main (Bruegger's)
+  w155541452: centerCFirstChurch, // Center C: First Church of Christ Congregational, 12 South Main St
+  w1381991551: centerCByline, // Center C: The Byline, 920 Farmington Ave (2023 apartments over shops)
+  w156026096: centerCFireStation, // Center C: Fire Station No. 2, 20 Brace Rd
+  w155546768: centerC945, // Center C: 945 Farmington Ave (Sanditz Travel), stucco
+  w155546778: centerC941, // Center C: 939-941 Farmington Ave (Jefferson Radiology), stucco
+  w1577436955: centerC955, // Center C: one-storey commercial, south side of Farmington by Isham Rd garage
+  w155557897: centerCIsham, // Center C: two-storey building behind Farmington, by the Isham Rd garage
+  w156131756: centerC928, // Center C: 928 Farmington Ave (dentists), white two-storey box
+  w1575775862: centerCNorthMain10, // Center C: 8-12 North Main St (Sally & Bob's), brick over shops
+  w155557734: centerCNorthMain15, // Center C: 15 North Main St, office
+  w155557438: centerCNorthMain18, // Center C: 18 North Main St, 1973 office
+  w88236369: centerASevenSouthMain, // Center A: 7 South Main St, two-storey shops with a false mansard (The Brownstone, Blue Elephant Trail)
+  w1224654329: centerALandmark, // Center A: The Landmark, 11 South Main St (apartments over Charles Schwab)
+  w59651244: centerAMaxBlock, // Center A: 962-966 Farmington Ave, NW corner (M&T Bank, Max's Oyster Bar, Chipotle)
+  w89970155: centerABank, // Center A: Bank of America (1926 West Hartford Trust Co.), 4 North Main St, NE corner
+  w155542125: centerAOldLibrary, // Center A: the 1917 Noah Webster Memorial Library, 7 North Main St
+  w67688741: centerAFirehouse, // Center A: Firehouse Square, 21 Brace Rd (1925 fire station)
+  w88236356: centerA953, // Center A: 953 Farmington Ave (Arugula)
+  w88236374: centerA959, // Center A: 959 Farmington Ave, front-gabled shop
+  w62371720: centerA965, // Center A: 965 Farmington Ave
+  w62371721: centerA967, // Center A: 967 Farmington Ave (Milkcraft, Robeks, The Toy Shop)
+  w59652347: centerA968, // Center A: 968 Farmington Ave
 };
 
 export function buildLandmarks(records, heightAt) {
