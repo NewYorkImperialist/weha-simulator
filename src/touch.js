@@ -1,7 +1,9 @@
 // touch.js: phone and tablet controls. Adapted from Stanford Simulator's touch.js (Matthew Yu, used with permission).
 //
 // Left half of the screen: a floating stick, born where the thumb lands (deflection is speed; pushing past the rim
-// sprints). Right half: drag to look. Two fingers: pinch to zoom. Bottom right: Jump.
+// sprints; on the bike: push to pedal, sideways to steer, pull back to brake). Right half: drag to look. Two fingers:
+// pinch to zoom. Bottom right: Jump (a hop on the bike) and above it Bike (on / off; it sends 'weha:bike', player.js
+// answers with 'weha:riding' so the button can show the state).
 // Nothing here runs per frame: pointer events write transforms and call the player API.
 
 const coarse = () => !!(window.matchMedia?.('(pointer: coarse)').matches && navigator.maxTouchPoints > 0);
@@ -9,8 +11,9 @@ const coarse = () => !!(window.matchMedia?.('(pointer: coarse)').matches && navi
 export const isMobile = () => coarse() || /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent) ||
   (navigator.maxTouchPoints > 1 && /Macintosh/.test(navigator.userAgent));
 
-const ICON = { jump: '<path d="M12 20V5M5.5 11.5L12 5l6.5 6.5"/>' };
-const NAME = { jump: 'Jump' };
+const ICON = { jump: '<path d="M12 20V5M5.5 11.5L12 5l6.5 6.5"/>',
+  bike: '<circle cx="5.5" cy="16" r="3.6"/><circle cx="18.5" cy="16" r="3.6"/><path d="M5.5 16l3.6-6.5h6.8L18.5 16M9.1 9.5L12 16h-6.5M15.9 9.5l-1-3h-2.4M7.5 7h3"/>' };
+const NAME = { jump: 'Jump', bike: 'Bike' };
 
 // api: { canvas, look(dx, dy) in mouse counts, setMove(x, y) x right / y forward 0..1, setSprint(on), jump(), zoomBy(k) }
 export function createTouch(api) {
@@ -81,7 +84,9 @@ export function createTouch(api) {
     try { b.setPointerCapture(e.pointerId); } catch {}
     b.classList.add('on');
     if (b.dataset.k === 'jump') api.jump();
+    if (b.dataset.k === 'bike') dispatchEvent(new Event('weha:bike'));
   });
+  addEventListener('weha:riding', e => hud.querySelector('[data-k=bike]')?.classList.toggle('lit', !!e.detail));
   const btnUp = e => e.target.closest?.('.touch-btn')?.classList.remove('on');
   hud.addEventListener('pointerup', btnUp); hud.addEventListener('pointercancel', btnUp); hud.addEventListener('lostpointercapture', btnUp);
 

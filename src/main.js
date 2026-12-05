@@ -17,6 +17,7 @@ import { buildStreets } from './streets.js';
 import { createPost } from './post.js';
 import { LANDMARKS, buildLandmarks } from './landmarks/index.js';
 import { toPts, inside, area } from './geom.js';
+import { createMinimap } from './minimap.js';
 
 const $ = id => document.getElementById(id);
 const bar = (p, text) => { $('bar').style.transform = `scaleX(${p})`; if (text) $('status').textContent = text; };
@@ -119,10 +120,13 @@ async function main() {
     sky.update(camera.position); trees.update(camera.position);
     place(performance.now());
     streets.update?.(camera.position);
+    minimap.update();
     post.render(dt);
   };
+  const minimap = createMinimap({ data, player, camera, mobile }); // round map top-left; M or a tap opens the full map
   const info = { name, mobile, buildings: buildings.stats, landmarks: landmarks.stats, trees: trees.stats };
   installDebug({ renderer, frame, player, heightAt, info });
+  window.toolkit.map = minimap;
   console.info('toolkit: built', info);
 
   let last = performance.now();
