@@ -25,7 +25,7 @@ export const CORE = [[-345, -15], [-120, -110], [-60, -330], [70, -330], [90, -2
 export const SIDEWALK = [0, 0, 2.6, 4.4]; // m of concrete from the curb, by class (residential: grass tree lawn)
 
 // ---- chains -----------------------------------------------------------------------------------------------------------
-export function roadChains(paths) {
+export function roadChains(paths, styleTransform = null) {
   const ways = [];
   for (const p of paths) if (p.k === 'road' && p.p.length >= 4) {
     const pts = []; for (let i = 0; i + 1 < p.p.length; i += 2) pts.push([p.p[i], p.p[i + 1]]);
@@ -59,7 +59,8 @@ export function roadChains(paths) {
     // class from the midpoint along the chain
     let mid = pts[0], acc = 0;
     for (let i = 1; i < pts.length; i++) { const L = Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]); if (acc + L >= len / 2) { const t = (len / 2 - acc) / (L || 1); mid = [pts[i - 1][0] + (pts[i][0] - pts[i - 1][0]) * t, pts[i - 1][1] + (pts[i][1] - pts[i - 1][1]) * t]; break; } acc += L; }
-    const core = inside([CORE], mid[0], mid[1]);
+    const stylePoint = styleTransform ? styleTransform(mid[0], mid[1]) : mid;
+    const core = inside([CORE], stylePoint[0], stylePoint[1]);
     const cls = w0.w < 6 ? 0 : !core ? 1 : w0.w >= 10 ? 3 : 2;
     chains.push({ i: chains.length, w: w0.w, hw: w0.w / 2, n: w0.n, cls, pts, len });
   }
@@ -93,10 +94,10 @@ const ENC_LO = -6, ENC_SPAN = 16; // stored distance range, m (8 bits: ~6 cm ste
 let SURFACE = null;
 export const surface = () => SURFACE;
 
-export function surfaceField(data, field, renderer) {
+export function surfaceField(data, field, renderer, styleTransform = null) {
   const t0 = performance.now(), RES = 1;
   const x0 = field.x0, z0 = field.z0, nx = Math.ceil(field.W / RES), nz = Math.ceil(field.D / RES), N = nx * nz;
-  const chains = roadChains(data.paths || []);
+  const chains = roadChains(data.paths || [], styleTransform);
   const road = new Float32Array(N).fill(99), cls = new Uint8Array(N), walk = new Float32Array(N).fill(99), pave = new Float32Array(N).fill(99);
   const scratch = new Float32Array(N).fill(99), touched = [];
   // stamp distance-to-capsule minus half width into `dst` for texels within `band` of the segment

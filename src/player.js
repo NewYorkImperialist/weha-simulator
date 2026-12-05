@@ -24,8 +24,9 @@ const BIKE = { R: 0.45, front: 0.55, rFront: 0.3, cruise: 7, fast: 11, acc: 3.2,
 const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
 const damp = (a, b, k, dt) => a + (b - a) * (1 - Math.exp(-k * dt));
 
-export function createPlayer({ camera, dom, heightAt, buildings }) {
+export function createPlayer({ camera, dom, heightAt, buildings, canMove = () => true }) {
   const pos = new THREE.Vector3(0, heightAt(0, 0), 0);
+  const lastSafe = new THREE.Vector2(0, 0);
   const st = { yaw: 0, camYaw: 0, camPitch: -0.18, vy: 0, ground: true, phase: 0, camDist: DIST, sprint: false, zoom: 1,
     riding: false, offT: 9, v: 0, steer: 0, lean: 0, pitch: 0, wheel: 0, crank: Math.PI / 2, stand: 0, pedal: false, lookT: 9 };
   const stick = { x: 0, y: 0, sprint: false }; // touch.js: analog move (x right, y forward, 0..1) and sprint
@@ -95,7 +96,9 @@ export function createPlayer({ camera, dom, heightAt, buildings }) {
       const nx = (x - best[0]) / (d || 1), nz = (z - best[1]) / (d || 1), s = into ? -1 : 1; // inside: out past the nearest edge
       x = best[0] + nx * s * r; z = best[1] + nz * s * r;
     }
-    pos.x = x - ox; pos.z = z - oz;
+    const nx = x - ox, nz = z - oz;
+    if (!canMove(nx, nz)) { pos.x = lastSafe.x; pos.z = lastSafe.y; pos.y = heightAt(pos.x, pos.z); return; }
+    pos.x = nx; pos.z = nz; lastSafe.set(nx, nz);
   }
   const solid = (x, y, z) => y < heightAt(x, z) + 0.25 || [...buildings.grid.at(x, z)].some(b => y < b.top + 0.7 && y > b.base - 3 && inside(b.rings, x, z));
 
@@ -230,7 +233,7 @@ export function createPlayer({ camera, dom, heightAt, buildings }) {
     get speed() { return st.riding ? Math.abs(st.v) : 0; },
     get bike() { return bike.out ? bike : null; }, // the parked bike { x, z, yaw }, null while riding or never used
     toggleBike,
-    go(x, z) { pos.set(x, heightAt(x, z), z); st.vy = 0; st.v = 0; pivot.set(x, pos.y + EYE, z); },
+    go(x, z) { pos.set(x, heightAt(x, z), z); lastSafe.set(x, z); st.vy = 0; st.v = 0; pivot.set(x, pos.y + EYE, z); },
     look(yaw, pitch = st.camPitch) { st.camYaw = yaw; st.camPitch = pitch; if (!st.riding || !st.v) st.yaw = yaw; }, // a standing bike (or you, on foot) turns with it
     // the input API touch.js drives
     turn, jump,

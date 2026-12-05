@@ -3,3 +3,7 @@ __pycache__/
 .DS_Store
 node_modules/
 .dev.vars
+stanford-ref/
+gta-ref/
+bluebacksimulator
+data/google-streetview/

@@ -119,7 +119,7 @@ function pitchedRoof(B, box, shape, eave, rise, wallCol, roofCol, base, code) {
   const yE = rise - ridge;
   const face = (a, b, c, d) => { // planar quad (or triangle when c == d), normal from its corners
     const e1 = new THREE.Vector3(...b).sub(new THREE.Vector3(...a)), e2 = new THREE.Vector3(...c).sub(new THREE.Vector3(...a));
-    let n = e1.cross(e2).normalize(); if (n.y < 0) n.negate();
+    const n = e1.cross(e2).normalize(); if (n.y < 0) n.negate();
     B.tri([[a], [b], [c]], n.toArray(), roofCol);
     if (c !== d) B.tri([[a], [c], [d]], n.toArray(), roofCol);
   };
@@ -170,7 +170,7 @@ function classify(b, A, core, front, j) {
   return A < 330 ? 'house' : A < 900 && j < 0.6 ? 'house' : 'brick';
 }
 
-export function buildBuildings(data, heightAt, skip = new Set()) {
+export function buildBuildings(data, heightAt, skip = new Set(), styleTransform = null) {
   const chunks = new Map(), grid = new Grid(16), records = [];
   let extruded = 0;
   const count = {};
@@ -197,7 +197,9 @@ export function buildBuildings(data, heightAt, skip = new Set()) {
     const key = `${Math.floor((x0 + x1) / 2 / CHUNK)},${Math.floor((z0 + z1) / 2 / CHUNK)}`;
     if (!chunks.has(key)) chunks.set(key, new Batch());
     const B = chunks.get(key), j = hash(b.id), j2 = hash(b.id + 'c'), j3 = hash(b.id + 'r');
-    const A = Math.abs(area(outer)), core = inside([CORE], (x0 + x1) / 2, (z0 + z1) / 2);
+    const A = Math.abs(area(outer));
+    const stylePoint = styleTransform ? styleTransform((x0 + x1) / 2, (z0 + z1) / 2) : [(x0 + x1) / 2, (z0 + z1) / 2];
+    const core = inside([CORE], stylePoint[0], stylePoint[1]);
     const front = core && nearRoad(outer, segs) < 14;
     const cls = classify(b, A, core, front, j);
     count[cls] = (count[cls] ?? 0) + 1;

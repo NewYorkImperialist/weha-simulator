@@ -20,6 +20,7 @@ import { U } from './look.js';
 import { LANDMARKS, buildLandmarks } from './landmarks/index.js';
 import { toPts, inside, area } from './geom.js';
 import { createMinimap } from './minimap.js';
+import { runTownWorld } from './town-world.js';
 
 const $ = id => document.getElementById(id);
 const bar = (p, text) => { $('bar').style.transform = `scaleX(${p})`; if (text) $('status').textContent = text; };
@@ -43,6 +44,7 @@ async function main() {
   const canvas = $('view');
   if (!canvas.getContext('webgl2')) fail('This needs WebGL 2. Try a recent Chrome, Firefox or Safari.');
   const name = new URLSearchParams(location.search).get('data') || 'weha';
+  if (name === 'weha-town') { await runTownWorld({ canvas, bar }); return; }
   bar(0.02, `Loading ${name}`);
   const data = await load(name);
   const credits = data.credits || [];

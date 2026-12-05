@@ -171,12 +171,12 @@ function farDepthMaterial(uNear) {
 }
 
 // ---------------------------------------------------------------- placement
-export function buildTrees(data, heightAt, buildings, ground) {
-  const phone = mobile(), r = rng(42), trees = [];
+export function buildTrees(data, heightAt, buildings, ground, spawn = { x: 0, z: 0 }, seed = 42) {
+  const phone = mobile(), r = rng(seed), trees = [];
   const maskAt = ground.maskAt || ((x, z) => ground.blocked(x, z) ? 1 : 0);
   const inBuilding = (x, z) => buildings.grid.at(x, z).some(b => inside(b.rings, x, z));
   const clear = (x, z, c) => !inBuilding(x, z) && ![[1, 0], [-1, 0], [0, 1], [0, -1], [0.7, 0.7], [-0.7, 0.7], [0.7, -0.7], [-0.7, -0.7]].some(([a, b]) => inBuilding(x + a * c, z + b * c));
-  const spawnZone = (x, z) => x * x + z * z < 25 || (Math.abs(x) < 4 && z > -3 && z < 14); // the player and the camera behind them
+  const spawnZone = (x, z) => (x - spawn.x) ** 2 + (z - spawn.z) ** 2 < 25 || (Math.abs(x - spawn.x) < 4 && z - spawn.z > -3 && z - spawn.z < 14); // the player and the camera behind them
 
   // spacing: a hash of 6 m cells
   const hash = new Map(), HC = 6, hk = (i, k) => i * 100003 + k;

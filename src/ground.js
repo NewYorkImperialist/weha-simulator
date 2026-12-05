@@ -46,7 +46,7 @@ function painter(ctx, data, field, s) {
 }
 
 export function paintGround(data, field, renderer) {
-  const s = Math.min(2, 4096 / Math.max(field.W, field.D)); // pixels per metre
+  const s = Math.min(field.paintScale ?? 2, 2, 4096 / Math.max(field.W, field.D)); // pixels per metre
   const canvas = document.createElement('canvas');
   canvas.width = Math.ceil(field.W * s); canvas.height = Math.ceil(field.D * s);
   const ctx = canvas.getContext('2d'), Wpx = canvas.width, Hpx = canvas.height;
@@ -80,7 +80,7 @@ export function paintGround(data, field, renderer) {
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = renderer.capabilities.getMaxAnisotropy();
   // crisp roads, curbs, sidewalks, footways and lots: a signed-distance texture the terrain shader reads beside the paint
-  tex.userData.surface = surfaceField(data, field, renderer);
+  tex.userData.surface = surfaceField(data, field, renderer, field.styleTransform);
 
   // tree mask, 1 px per metre, one channel per kind (additive, so overlaps keep every kind)
   const m = document.createElement('canvas');

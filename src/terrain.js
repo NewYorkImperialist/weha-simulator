@@ -33,40 +33,11 @@ export function makeHeightField(t) {
 
 // The terrain mesh, textured with the painted ground canvas (ground.js) in world space, plus an apron out to the
 // horizon so the edge of the data never shows as a cliff against the sky.
-export function buildTerrain(field, groundTex) {
-  const { grid, x0, z0, W, D, sx, sz, cx, cz } = field;
-  const pos = [], idx = [];
-  for (let j = 0; j <= sz; j++) for (let i = 0; i <= sx; i++) {
-    const x = x0 + i * cx, z = z0 + j * cz;
-    pos.push(x, grid(x, z), z);
-  }
-  const row = sx + 1;
-  for (let j = 0; j < sz; j++) for (let i = 0; i < sx; i++) {
-    const a = j * row + i, b = a + 1, c = a + row, d = c + 1;
-    idx.push(a, c, b, c, d, b); // diagonal c-b: heightAt() splits the same way
-  }
-  // apron: every border vertex is pushed 8 km straight out at its own height, so the ground runs on to the horizon
-  // with no seam or gap (outside the data it takes the plain ground colour)
-  const ring = [];
-  for (let i = 0; i <= sx; i++) ring.push(i);
-  for (let j = 1; j <= sz; j++) ring.push(j * row + sx);
-  for (let i = sx - 1; i >= 0; i--) ring.push(sz * row + i);
-  for (let j = sz - 1; j >= 1; j--) ring.push(j * row);
-  const base = pos.length / 3, mx = x0 + W / 2, mz = z0 + D / 2;
-  ring.forEach(v => {
-    const x = pos[v * 3], z = pos[v * 3 + 2];
-    const ox = Math.abs(x - mx) > W / 2 - 0.01 ? Math.sign(x - mx) : 0, oz = Math.abs(z - mz) > D / 2 - 0.01 ? Math.sign(z - mz) : 0;
-    pos.push(x + ox * 8000, pos[v * 3 + 1], z + oz * 8000);
-  });
-  ring.forEach((v, k) => { const w = ring[(k + 1) % ring.length], s0 = base + k, s1 = base + (k + 1) % ring.length; idx.push(v, w, s0, w, s1, s0); });
-
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  geo.setIndex(idx);
-  geo.computeVertexNormals();
+export function buildTerrainMaterial(groundTex, field) {
+  const { x0, z0, W, D } = field;
   const sf = groundTex.userData.surface;
   const C = h => new THREE.Color(h);
-  const mat = new THREE.ShaderMaterial({
+  return new THREE.ShaderMaterial({
     uniforms: {
       ...U, uMap: { value: groundTex }, uRect: { value: new THREE.Vector4(x0, z0, W, D) }, uEdge: { value: C(palette.ground) },
       uField: { value: sf.tex }, uFRect: { value: sf.rect }, uRef: { value: C(palette.ground) },
@@ -137,6 +108,40 @@ export function buildTerrain(field, groundTex) {
         #include <colorspace_fragment>
       }`,
   });
+}
+
+export function buildTerrain(field, groundTex) {
+  const { grid, x0, z0, W, D, sx, sz, cx, cz } = field;
+  const pos = [], idx = [];
+  for (let j = 0; j <= sz; j++) for (let i = 0; i <= sx; i++) {
+    const x = x0 + i * cx, z = z0 + j * cz;
+    pos.push(x, grid(x, z), z);
+  }
+  const row = sx + 1;
+  for (let j = 0; j < sz; j++) for (let i = 0; i < sx; i++) {
+    const a = j * row + i, b = a + 1, c = a + row, d = c + 1;
+    idx.push(a, c, b, c, d, b); // diagonal c-b: heightAt() splits the same way
+  }
+  // apron: every border vertex is pushed 8 km straight out at its own height, so the ground runs on to the horizon
+  // with no seam or gap (outside the data it takes the plain ground colour)
+  const ring = [];
+  for (let i = 0; i <= sx; i++) ring.push(i);
+  for (let j = 1; j <= sz; j++) ring.push(j * row + sx);
+  for (let i = sx - 1; i >= 0; i--) ring.push(sz * row + i);
+  for (let j = sz - 1; j >= 1; j--) ring.push(j * row);
+  const base = pos.length / 3, mx = x0 + W / 2, mz = z0 + D / 2;
+  ring.forEach(v => {
+    const x = pos[v * 3], z = pos[v * 3 + 2];
+    const ox = Math.abs(x - mx) > W / 2 - 0.01 ? Math.sign(x - mx) : 0, oz = Math.abs(z - mz) > D / 2 - 0.01 ? Math.sign(z - mz) : 0;
+    pos.push(x + ox * 8000, pos[v * 3 + 1], z + oz * 8000);
+  });
+  ring.forEach((v, k) => { const w = ring[(k + 1) % ring.length], s0 = base + k, s1 = base + (k + 1) % ring.length; idx.push(v, w, s0, w, s1, s0); });
+
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geo.setIndex(idx);
+  geo.computeVertexNormals();
+  const mat = buildTerrainMaterial(groundTex, field);
   const mesh = new THREE.Mesh(geo, mat);
   const group = new THREE.Group();
   group.add(mesh);

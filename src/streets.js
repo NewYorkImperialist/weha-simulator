@@ -72,17 +72,19 @@ function roadIndex(paths) {
 }
 const dir = s => { const dx = s.bx - s.ax, dz = s.bz - s.az, L = Math.hypot(dx, dz) || 1; return [dx / L, dz / L]; };
 
-export async function buildStreets({ data, name, heightAt, buildings, mobile }) {
+export async function buildStreets({ data, name, heightAt, buildings, mobile, streetData = null }) {
   const group = new THREE.Group();
   group.name = 'streets';
-  let S;
-  try {
-    const res = await fetch(`data/${encodeURIComponent(name)}-streets.json`);
-    if (!res.ok) throw new Error(res.status);
-    S = await res.json();
-  } catch {
-    console.info(`streets: no data/${name}-streets.json (run tools/fetch_streets.py); no street furniture`);
-    return { group };
+  let S = streetData;
+  if (!S) {
+    try {
+      const res = await fetch(`data/${encodeURIComponent(name)}-streets.json`);
+      if (!res.ok) throw new Error(res.status);
+      S = await res.json();
+    } catch {
+      console.info(`streets: no data/${name}-streets.json (run tools/fetch_streets.py); no street furniture`);
+      return { group };
+    }
   }
 
   const roads = roadIndex(data.paths || []);
