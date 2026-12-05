@@ -73,19 +73,37 @@ async function main() {
   const player = createPlayer({ camera, dom: canvas, heightAt, buildings });
   scene.add(player.rig);
   createTouch({ canvas, look: player.turn, setMove: player.setMove, setSprint: player.setSprint, jump: player.jump, zoomBy: player.zoomBy });
-  // spawn at the origin, or the nearest point outside every building (spiral search)
+  // spawn at data.spawn (a recognisable spot) or the origin, or the nearest point outside every building
+  const sp = data.spawn || { x: 0, z: 0 };
   for (let k = 0, a = 0; k < 400; k++, a += 0.7) {
-    const r = k * 0.8, x = Math.cos(a) * r, z = Math.sin(a) * r;
+    const r = k * 0.8, x = sp.x + Math.cos(a) * r, z = sp.z + Math.sin(a) * r;
     if (!buildings.grid.at(x, z).some(b => inside(b.rings, x, z))) { player.go(x, z); break; }
+  }
+  if (sp.yaw !== undefined) player.look(sp.yaw, sp.pitch ?? -0.1);
+  if (sp.title) { // a title card on arrival, so you know where you are
+    $('arrive').innerHTML = `<b></b><i></i>`; $('arrive').firstChild.textContent = sp.title; $('arrive').lastChild.textContent = sp.sub || '';
+    setTimeout(() => $('arrive').classList.add('gone'), 4500);
   }
 
   // place names: the smallest named area under the player, at most 4 times a second
+  // named streets as segments, for "which street am I on"
+  const streetSegs = [];
+  for (const p of data.paths) if (p.n && p.k === 'road') for (let i = 0; i + 3 < p.p.length; i += 2) streetSegs.push([p.p[i], p.p[i + 1], p.p[i + 2], p.p[i + 3], p.w / 2 + 5, p.n]);
+  const streetAt = (x, z) => {
+    let best = null, bd = Infinity;
+    for (const [ax, az, bx, bz, r, n] of streetSegs) {
+      const dx = bx - ax, dz = bz - az, L = dx * dx + dz * dz || 1, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / L));
+      const d = Math.hypot(x - ax - t * dx, z - az - t * dz);
+      if (d < r && d < bd) { bd = d; best = n; }
+    }
+    return best;
+  };
   const named = data.areas.filter(a => a.name).map(a => ({ name: a.name, rings: a.rings.map(toPts) })).map(a => ({ ...a, size: Math.abs(area(a.rings[0])) })).sort((a, b) => a.size - b.size);
   let placeAt = 0;
   const place = t => {
     if (t - placeAt < 250) return; placeAt = t;
     const p = player.pos, b = buildings.grid.at(p.x, p.z).find(b => b.name && inside(b.rings, p.x, p.z));
-    $('place').textContent = b?.name || named.find(a => inside(a.rings, p.x, p.z))?.name || '';
+    $('place').textContent = b?.name || streetAt(p.x, p.z) || named.find(a => inside(a.rings, p.x, p.z))?.name || '';
   };
 
   const resize = () => {

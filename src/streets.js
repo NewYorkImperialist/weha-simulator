@@ -1,6 +1,321 @@
-// streets.js: street furniture (crosswalks, traffic signals, street lamps, signs). Owned by the streets agent.
-// buildStreets returns { group, update?(cameraPos) }. Stub until built.
+// streets.js: street furniture (crosswalks, traffic signals, street lamps, signs, benches, hydrants ...).
+//
+// Data: data/<name>-streets.json from tools/fetch_streets.py (OSM nodes and ways, same projection as data/<name>.json).
+// Missing file: nothing is built (one console note).
+//
+// - Crosswalks: ladder stripes painted just above the terrain, across the road. footway=crossing ways give the walking
+//   direction; crossing nodes without a way use the normal of the nearest road segment (data.paths).
+// - Signals: traffic_signals nodes are clustered into intersections; each road leg gets a black mast-arm pole on its
+//   far-right corner with yellow (Connecticut) heads hanging over the approach lanes, facing the drivers.
+// - Lamps: mapped street_lamp nodes, plus black acorn lamps every ~25 m along both sidewalks of the downtown streets
+//   within ~350 m of the Center.
+// - Benches, bins, hydrants, bike racks, post boxes, bus stop and stop signs at mapped nodes.
+// Everything is merged per cell (300 m near, 450 m far) into two meshes (small "near" props + paint, tall "far" lamps + signals), all on
+// ONE shared solidMaterial: a handful of draw calls in view. update(cameraPos) hides near cells past ~250 m and far
+// cells past ~900 m. Props are snapped to heightAt, pushed off the carriageway and dropped if inside a building.
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { solidMaterial } from './look.js';
+import { inside, closest, hash } from './geom.js';
+import { prototypes, signal, COL } from './streets/props.js';
+
+const CELL = 300, FAR_CELL = 450; // near props per 300 m cell, lamps + signals per 450 m
+const LAMP_ROADS = new Set(['Farmington Avenue', 'LaSalle Road', 'South Main Street', 'North Main Street', 'Isham Road', 'Raymond Road', 'Memorial Road']);
+const DOWNTOWN = 350;
+
+// ---- road index: segments of data.paths roads in a uniform grid --------------------------------------------------
+function roadIndex(paths) {
+  const cell = 24, map = new Map(), segs = [];
+  const key = (i, j) => i * 65536 + j;
+  paths.forEach((p, pi) => {
+    if (p.k !== 'road') return;
+    for (let i = 0; i + 3 < p.p.length; i += 2) {
+      const s = { ax: p.p[i], az: p.p[i + 1], bx: p.p[i + 2], bz: p.p[i + 3], w: p.w, pi, i: i / 2 };
+      segs.push(s);
+      const r = p.w / 2;
+      for (let x = Math.floor((Math.min(s.ax, s.bx) - r) / cell); x <= Math.floor((Math.max(s.ax, s.bx) + r) / cell); x++)
+        for (let z = Math.floor((Math.min(s.az, s.bz) - r) / cell); z <= Math.floor((Math.max(s.az, s.bz) + r) / cell); z++) {
+          const k = key(x, z); if (!map.has(k)) map.set(k, []); map.get(k).push(s);
+        }
+    }
+  });
+  const near = (x, z, R) => { // segments whose bbox cells touch the R-disc (deduped)
+    const out = new Set();
+    for (let i = Math.floor((x - R) / cell); i <= Math.floor((x + R) / cell); i++)
+      for (let j = Math.floor((z - R) / cell); j <= Math.floor((z + R) / cell); j++) for (const s of map.get(key(i, j)) || []) out.add(s);
+    return out;
+  };
+  // nearest segment centreline within R: { s, x, z, d }
+  const nearest = (x, z, R = 12, minW = 0) => {
+    let best = null;
+    for (const s of near(x, z, R)) {
+      if (s.w < minW) continue;
+      const [cx, cz, d2] = closest(x, z, s.ax, s.az, s.bx, s.bz);
+      if (d2 < R * R && (!best || d2 < best.d * best.d)) best = { s, x: cx, z: cz, d: Math.sqrt(d2) };
+    }
+    return best;
+  };
+  // how far (x, z) is inside the carriageway of any road (> 0 means on the road), and that road
+  const onRoad = (x, z, margin = 0.3) => {
+    let worst = null, depth = -Infinity;
+    for (const s of near(x, z, 10)) {
+      const [cx, cz, d2] = closest(x, z, s.ax, s.az, s.bx, s.bz), dd = s.w / 2 + margin - Math.sqrt(d2);
+      if (dd > depth) { depth = dd; worst = { s, x: cx, z: cz }; }
+    }
+    return depth > 0 ? worst : null;
+  };
+  return { nearest, onRoad, near, segs };
+}
+const dir = s => { const dx = s.bx - s.ax, dz = s.bz - s.az, L = Math.hypot(dx, dz) || 1; return [dx / L, dz / L]; };
+
 export async function buildStreets({ data, name, heightAt, buildings, mobile }) {
-  return { group: new THREE.Group() };
+  const group = new THREE.Group();
+  group.name = 'streets';
+  let S;
+  try {
+    const res = await fetch(`data/${encodeURIComponent(name)}-streets.json`);
+    if (!res.ok) throw new Error(res.status);
+    S = await res.json();
+  } catch {
+    console.info(`streets: no data/${name}-streets.json (run tools/fetch_streets.py); no street furniture`);
+    return { group };
+  }
+
+  const roads = roadIndex(data.paths || []);
+  const inBuilding = (x, z, pad = 0) => {
+    for (const [a, b] of pad ? [[0, 0], [pad, 0], [-pad, 0], [0, pad], [0, -pad]] : [[0, 0]])
+      if (buildings.grid.at(x + a, z + b).some(r => inside(r.rings, x + a, z + b))) return true;
+    return false;
+  };
+  // Push a point off the carriageway to the kerb side, then make sure it is not inside a building. null = drop it.
+  const settle = (x, z, pad = 0.3, kerb = 0.7) => {
+    const r = roads.onRoad(x, z, 0.2);
+    if (r) {
+      let nx = x - r.x, nz = z - r.z, L = Math.hypot(nx, nz);
+      if (L < 0.05) { const [dx, dz] = dir(r.s); nx = -dz; nz = dx; L = 1; }
+      x = r.x + nx / L * (r.s.w / 2 + kerb); z = r.z + nz / L * (r.s.w / 2 + kerb);
+      if (roads.onRoad(x, z, 0.1)) return null; // squeezed between two roads
+    }
+    if (!inBuilding(x, z, pad)) return [x, z];
+    const n = roads.nearest(x, z, 15); // step toward the street
+    if (n) for (let k = 1; k <= 10; k++) {
+      const t = k * 0.5 / Math.max(n.d, 0.5), px = x + (n.x - x) * t, pz = z + (n.z - z) * t;
+      if (t < 1 && !inBuilding(px, pz, pad) && !roads.onRoad(px, pz, 0.1)) return [px, pz];
+    }
+    return null;
+  };
+
+  // ---- buckets: per cell, near (small props + paint) and far (lamps, signals) ------------------------------------
+  const cells = new Map();
+  const bucket = (x, z, far) => {
+    const c = far ? FAR_CELL : CELL, k = `${Math.floor(x / c)},${Math.floor(z / c)},${far ? 1 : 0}`;
+    if (!cells.has(k)) cells.set(k, { far, geos: [] });
+    return cells.get(k).geos;
+  };
+  const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), Y = new THREE.Vector3(0, 1, 0), one = new THREE.Vector3(1, 1, 1), v3 = new THREE.Vector3();
+  // place a prototype with its front (+z) facing (fx, fz)
+  const put = (geo, x, z, fx, fz, far, sink = 0.05) => {
+    q.setFromAxisAngle(Y, Math.atan2(fx, fz));
+    m4.compose(v3.set(x, heightAt(x, z) - sink, z), q, one);
+    bucket(x, z, far).push(geo.clone().applyMatrix4(m4));
+  };
+  const P = prototypes(), counts = {}, count = k => { counts[k] = (counts[k] || 0) + 1; };
+  const taken = []; // [x, z, r] of placed tall things, so lamps do not stand in signal poles
+  const free = (x, z, r) => !taken.some(([a, b, rr]) => (a - x) ** 2 + (b - z) ** 2 < (r + rr) ** 2);
+  const pts = flat => { const o = []; for (let i = 0; i + 1 < (flat?.length || 0); i += 2) o.push([flat[i], flat[i + 1]]); return o; };
+  const N = S.nodes || {}, placed = []; // placed: debug list of tall things
+
+  // ---- crosswalks -------------------------------------------------------------------------------------------------
+  const paint = new THREE.Color(COL.paint).toArray(), xw = [];
+  const crosswalk = (cx, cz, ux, uz, span) => { // u = walking direction; stripes run along the road (perpendicular to u)
+    if (xw.some(([a, b]) => (a - cx) ** 2 + (b - cz) ** 2 < 25)) return;
+    xw.push([cx, cz]); placed.push(['xw', +cx.toFixed(1), +cz.toFixed(1), +ux.toFixed(2), +uz.toFixed(2), span]);
+    const vx = -uz, vz = ux, half = 1.6, P3 = [], quad = (a0, a1, b0, b1) => { // a along u, b along v
+      const c = [[a0, b0], [a1, b0], [a1, b1], [a0, b1]].map(([a, b]) => { const x = cx + ux * a + vx * b, z = cz + uz * a + vz * b; return [x, heightAt(x, z) + 0.06, z]; });
+      // wind counter-clockwise seen from above (+y)
+      const cr = (c[1][0] - c[0][0]) * (c[2][2] - c[0][2]) - (c[1][2] - c[0][2]) * (c[2][0] - c[0][0]);
+      const o = cr < 0 ? [0, 1, 2, 0, 2, 3] : [0, 2, 1, 0, 3, 2];
+      for (const i of o) P3.push(...c[i]);
+    };
+    const n = Math.max(2, Math.round(span / 1.2)), step = span / n;
+    for (let i = 0; i < n; i++) { const a = -span / 2 + (i + 0.5) * step; quad(a - 0.28, a + 0.28, -half, half); }
+    quad(-span / 2, span / 2, half, half + 0.22); quad(-span / 2, span / 2, -half - 0.22, -half); // the ladder rails
+    const g = new THREE.BufferGeometry(), nv = P3.length / 3;
+    g.setAttribute('position', new THREE.Float32BufferAttribute(P3, 3));
+    g.setAttribute('normal', new THREE.Float32BufferAttribute(new Array(nv).fill([0, 1, 0]).flat(), 3));
+    g.setAttribute('color', new THREE.Float32BufferAttribute(new Array(nv).fill(paint).flat(), 3));
+    bucket(cx, cz, false).push(g); count('crosswalks');
+  };
+  // crossing ways often run along the sidewalk too: paint at every place a way segment crosses a road centreline,
+  // across the road in that segment's direction
+  for (const w of S.crossings || []) {
+    const p = pts(w);
+    for (let i = 0; i + 1 < p.length; i++) {
+      const [x0, z0] = p[i], [x1, z1] = p[i + 1], L = Math.hypot(x1 - x0, z1 - z0);
+      if (L < 0.5) continue;
+      const ux = (x1 - x0) / L, uz = (z1 - z0) / L;
+      for (const s of roads.near((x0 + x1) / 2, (z0 + z1) / 2, L / 2 + 1)) {
+        if (s.w < 4.5) continue;
+        const ex = s.bx - s.ax, ez = s.bz - s.az, den = (x1 - x0) * ez - (z1 - z0) * ex;
+        if (Math.abs(den) < 1e-6) continue;
+        const t = ((s.ax - x0) * ez - (s.az - z0) * ex) / den, k = ((s.ax - x0) * (z1 - z0) - (s.az - z0) * (x1 - x0)) / den;
+        if (t < 0 || t > 1 || k < 0 || k > 1) continue;
+        const [dx, dz] = dir(s);
+        if (Math.abs(dx * ux + dz * uz) > 0.8) continue; // grazing, not across
+        crosswalk(x0 + (x1 - x0) * t, z0 + (z1 - z0) * t, ux, uz, Math.min(s.w * 1.5, s.w / Math.sqrt(1 - (dx * ux + dz * uz) ** 2)));
+      }
+    }
+  }
+  for (const [x, z] of pts(N.crossing)) {
+    const r = roads.nearest(x, z, 3, 4.5); if (!r) continue;
+    const [dx, dz] = dir(r.s);
+    crosswalk(r.x, r.z, -dz, dx, r.s.w);
+  }
+
+  // ---- traffic signals --------------------------------------------------------------------------------------------
+  const clusters = [];
+  for (const [x, z] of pts(N.signals)) {
+    const c = clusters.find(c => Math.hypot(c.x0 - x, c.z0 - z) < 35);
+    if (c) c.list.push([x, z]); else clusters.push({ x0: x, z0: z, list: [[x, z]] });
+  }
+  for (const c of clusters) {
+    const C = [c.list.reduce((s, p) => s + p[0], 0) / c.list.length, c.list.reduce((s, p) => s + p[1], 0) / c.list.length];
+    // legs: walk 15 m both ways along every road passing within 16 m
+    const legs = [];
+    (data.paths || []).forEach(p => {
+      if (p.k !== 'road' || p.w < 5.5) return;
+      let best = null;
+      for (let i = 0; i + 3 < p.p.length; i += 2) {
+        const [x, z, d2] = closest(C[0], C[1], p.p[i], p.p[i + 1], p.p[i + 2], p.p[i + 3]);
+        if (d2 < 256 && (!best || d2 < best.d2)) best = { x, z, d2, i: i / 2 };
+      }
+      if (!best) return;
+      const vs = pts(p.p);
+      for (const sgn of [1, -1]) {
+        let [x, z] = [best.x, best.z], left = 15, k = sgn > 0 ? best.i + 1 : best.i;
+        while (left > 0 && k >= 0 && k < vs.length) {
+          const L = Math.hypot(vs[k][0] - x, vs[k][1] - z);
+          if (L >= left) { x += (vs[k][0] - x) * left / L; z += (vs[k][1] - z) * left / L; left = 0; }
+          else { [x, z] = vs[k]; left -= L; k += sgn; }
+        }
+        const dx = x - C[0], dz = z - C[1], L = Math.hypot(dx, dz);
+        if (L < 7) continue;
+        const d = [dx / L, dz / L], same = legs.find(l => l.d[0] * d[0] + l.d[1] * d[1] > 0.82);
+        if (same) same.w = Math.max(same.w, p.w); else legs.push({ d, w: p.w });
+      }
+    });
+    if (!legs.length) continue;
+    const maxHalf = Math.max(...legs.map(l => l.w / 2));
+    for (const leg of legs) {
+      const [tx, tz] = [-leg.d[0], -leg.d[1]], rx = -tz, rz = tx;               // travel toward and through C; its right
+      const exit = legs.reduce((b, l) => (l.d[0] * tx + l.d[1] * tz > (b ? b.d[0] * tx + b.d[1] * tz : 0.5) ? l : b), null);
+      const hw = (exit || leg).w / 2, ahead = (exit ? maxHalf : 0) + 3.8;      // past the far crosswalk, or at the stop line
+      let x = C[0] + tx * ahead + rx * (hw + 1.3), z = C[1] + tz * ahead + rz * (hw + 1.3);
+      const at = settle(x, z, 0.35, 1.3); if (!at) continue;
+      [x, z] = at;
+      if (!free(x, z, 1.5)) continue;
+      // distance from the pole to the centreline of the approach, measured across the travel direction
+      const reach = Math.max(3, Math.abs((x - C[0]) * rx + (z - C[1]) * rz));
+      const lanes = leg.w >= 10 ? [0.3, 0.62, 0.92] : [0.35, 0.8];
+      const offsets = lanes.map(f => 1.2 + (reach - 1.2) * f), armLen = offsets[offsets.length - 1] + 0.5;
+      put(signal(armLen, offsets), x, z, leg.d[0], leg.d[1], true, 0.1);
+      taken.push([x, z, 1.5]); count('signalPoles'); placed.push(['sig', +x.toFixed(1), +z.toFixed(1), +leg.d[0].toFixed(2), +leg.d[1].toFixed(2), +armLen.toFixed(1)]);
+    }
+    count('intersections'); placed.push(['C', +C[0].toFixed(1), +C[1].toFixed(1)]);
+  }
+
+  // ---- lamps ------------------------------------------------------------------------------------------------------
+  const lampAt = (x, z, mapped) => {
+    const at = settle(x, z, 0.4, 0.9); if (!at) return false;
+    if (!free(at[0], at[1], mapped ? 1 : 3.5)) return false;
+    put(P.lamp, at[0], at[1], 0, 1, true, 0.1); taken.push([at[0], at[1], mapped ? 4 : 1]); count('lamps');
+    return at;
+  };
+  for (const [x, z] of pts(N.lamp)) lampAt(x, z, true);
+  const spacing = mobile ? 34 : 25, bins = [];
+  let nth = 0;
+  for (const r of S.roads || []) {
+    if (!LAMP_ROADS.has(r.n)) continue;
+    const vs = pts(r.p);
+    let carry = spacing / 2;
+    for (let i = 0; i + 1 < vs.length; i++) {
+      const [x0, z0] = vs[i], [x1, z1] = vs[i + 1], L = Math.hypot(x1 - x0, z1 - z0);
+      if (L < 0.01) continue;
+      const ux = (x1 - x0) / L, uz = (z1 - z0) / L;
+      for (let s = carry; s < L; s += spacing) {
+        const cx = x0 + ux * s, cz = z0 + uz * s;
+        if (Math.hypot(cx, cz) > DOWNTOWN) continue;
+        const w = roads.nearest(cx, cz, 10)?.s.w ?? 9;
+        for (const side of [1, -1]) {
+          const off = w / 2 + 0.9, x = cx - uz * off * side, z = cz + ux * off * side;
+          if (roads.onRoad(x, z, 0.3)) continue; // in a side street
+          const at = lampAt(x, z, false);
+          if (at && ++nth % 4 === 0) bins.push([at[0] + ux * 1.6, at[1] + uz * 1.6, -uz * side, ux * side]);
+        }
+      }
+      carry = ((carry - L) % spacing + spacing) % spacing;
+    }
+  }
+
+  // ---- small props ------------------------------------------------------------------------------------------------
+  const facing = (x, z) => { // toward the nearest road, else a stable random direction
+    const r = roads.nearest(x, z, 20);
+    if (r && r.d > 0.3) return [(r.x - x) / r.d, (r.z - z) / r.d];
+    const a = hash(x * 131 + z) * Math.PI * 2; return [Math.sin(a), Math.cos(a)];
+  };
+  const small = (key, geo, x, z, along = false, faceAway = false) => {
+    if (mobile && hash(`${key}${x},${z}`) < 0.35 && key !== 'stop') return;
+    const at = settle(x, z, 0.3, 0.8); if (!at) return;
+    let [fx, fz] = facing(at[0], at[1]);
+    if (along) [fx, fz] = [-fz, fx];
+    if (faceAway) [fx, fz] = [-fx, -fz];
+    put(geo, at[0], at[1], fx, fz, false); count(key);
+    return at;
+  };
+  for (const [x, z] of pts(N.bench)) {
+    const at = small('benches', P.bench, x, z);
+    if (at && hash(x + z) < 0.5) { const [fx, fz] = facing(at[0], at[1]); bins.push([at[0] + fz * 1.4, at[1] - fx * 1.4, fx, fz]); }
+  }
+  for (const [x, z] of pts(N.bin)) bins.push([x, z, ...facing(x, z)]);
+  for (const [x, z] of bins) small('bins', P.bin, x, z);
+  for (const [x, z] of pts(N.hydrant)) small('hydrants', P.hydrant, x, z);
+  for (const [x, z] of pts(N.bike)) small('bikeRacks', P.bike, x, z, true);
+  for (const [x, z] of pts(N.post_box)) small('postBoxes', P.post, x, z);
+  for (const [x, z] of pts(N.bus_stop)) small('busStops', P.bus, x, z, true);
+  // stop signs: on the right of the traffic heading to the nearest end of the road, facing it
+  for (const [x, z] of pts(N.stop)) {
+    const r = roads.nearest(x, z, 8); if (!r) continue;
+    const p = data.paths[r.s.pi].p, ends = [[p[0], p[1]], [p[p.length - 2], p[p.length - 1]]];
+    const e = ends.reduce((b, e) => (Math.hypot(e[0] - x, e[1] - z) < Math.hypot(b[0] - x, b[1] - z) ? e : b));
+    let [tx, tz] = dir(r.s); if ((e[0] - r.x) * tx + (e[1] - r.z) * tz < 0) { tx = -tx; tz = -tz; }
+    const off = r.s.w / 2 + 0.9, sx = r.x - tz * off, sz = r.z + tx * off;
+    if (mobile && hash(x + z * 7) < 0.3) continue;
+    const at = settle(sx, sz, 0.3, 0.9); if (!at) continue;
+    put(P.stop, at[0], at[1], -tx, -tz, false); count('stopSigns');
+  }
+
+  // ---- merge per cell ---------------------------------------------------------------------------------------------
+  const material = solidMaterial();
+  let triangles = 0;
+  for (const { far, geos } of cells.values()) {
+    if (!geos.length) continue;
+    const g = mergeGeometries(geos); g.computeBoundingSphere();
+    for (const x of geos) x.dispose();
+    const mesh = new THREE.Mesh(g, material);
+    mesh.userData.far = far; mesh.matrixAutoUpdate = false;
+    triangles += g.attributes.position.count / 3;
+    group.add(mesh);
+  }
+  for (const g of Object.values(P)) g.dispose();
+  const nearMax = mobile ? 170 : 260, farMax = mobile ? 650 : 950;
+  const update = cam => {
+    for (const m of group.children) {
+      const s = m.geometry.boundingSphere;
+      m.visible = s.center.distanceTo(cam) - s.radius < (m.userData.far ? farMax : nearMax);
+    }
+  };
+  const stats = { ...counts, meshes: group.children.length, triangles: Math.round(triangles) };
+  console.info('streets: built', stats);
+  window.__streets = { group, stats, placed }; // debug handle (bench with/without)
+  return { group, update, stats };
 }

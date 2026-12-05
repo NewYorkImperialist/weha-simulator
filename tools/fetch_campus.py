@@ -305,7 +305,8 @@ def bake(osm, proj, bbox, name, grid, heights_fn=elevation_grid):
             p = simplify_line(pts, 0.5)
             if len(p) < 2 or not any(inside(q) for q in p): continue
             paths.append({'k': 'steps' if hw == 'steps' else 'road' if ROAD_W[hw] >= 4.5 and hw != 'pedestrian' else 'path',
-                          'w': round(num(t.get('width')) or ROAD_W[hw], 1), 'p': flat(p)})
+                          'w': round(num(t.get('width')) or ROAD_W[hw], 1), 'p': flat(p),
+                          **({'n': t['name']} if t.get('name') else {})})
         elif closed:
             add_feature(f'w{wid}', t, [pts])
 
