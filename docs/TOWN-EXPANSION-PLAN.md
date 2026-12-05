@@ -85,3 +85,18 @@ only as spatial input.
   median +0.10 m, p90 0.30 m. Tiles re-exported (14 -> 17 MB). Fields documented in
   docs/town-streaming-implementation-plan.md "Building heights". Town route still loads, no errors (desktop 6.7 ms,
   phone 4.9 at (-1500,-800)); nothing visible changes until the runtime half reads the fields.
+
+- 2026-12-05, stage 3 (runtime half), commit e2f07f2. `?data=weha-town` now builds each 1 km tile with the production
+  pipeline (build steps are generators pumped under a per-frame budget; shared lattice heightfield so seams match;
+  per-tile surface field with 40 m neighbour margin; shared tree renderer; lazy per-tile grass; per-tile minimap layers;
+  Center landmarks transformed in). Default route diff vs before: at most 0.08% of pixels differ by >8 (idle pose,
+  grass sway). Agent walk test, 4.7 km across 6+ tile edges: desktop p99 21.9 ms, max 67; phone p99 19.8, max 41.
+  My checks (no errors, glError 0): default spawn desktop 5.9 / phone 4.7; default Town Hall lawn desktop 7.8-8.7 /
+  phone 5.2 (same as HEAD before this change: 8.0 / 5.7, so not a regression, but over budget since trees+grass);
+  town spawn 6.7 / 4.2; town (-1100,1700) after tiles ready 6.7 / 3.7; dense woods (-2300,-150) desktop 11.3 (2.5M
+  tris) / phone 4.7. Screenshots: scratchpad/town/s3/, agent set scratchpad/s3-runtime/t2 (town) and after2 (default).
+  Stage 3 NOT ticked yet. Open: desktop GPU over budget in woods / tree-heavy residential and on the default Town Hall
+  lawn; one ~50 ms grass build step; litter and tree shade stop at tile edges; long town credits overlap the key-hint
+  pill on desktop; far ground beyond loaded tiles is plain colour.
+  - FOUND: index.html phone mini-credit reads "© OSM · USGS · Google" (follows the Google credit in data/weha.json);
+    resolves with the user's Street View decision.
