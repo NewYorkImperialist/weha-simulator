@@ -25,7 +25,9 @@ export const CORE = [[-345, -15], [-120, -110], [-60, -330], [70, -330], [90, -2
 export const SIDEWALK = [0, 0, 2.6, 4.4]; // m of concrete from the curb, by class (residential: grass tree lawn)
 
 // ---- chains -----------------------------------------------------------------------------------------------------------
-export function roadChains(paths, styleTransform = null) {
+// opts.splitCore (the streamed town): cut every chain where it crosses the CORE outline, so a chain's class never depends
+// on how much of it a tile happens to see (each tile joins only the ways near it).
+export function roadChains(paths, styleTransform = null, opts = {}) {
   const ways = [];
   for (const p of paths) if (p.k === 'road' && p.p.length >= 4) {
     const pts = []; for (let i = 0; i + 1 < p.p.length; i += 2) pts.push([p.p[i], p.p[i + 1]]);
@@ -55,6 +57,14 @@ export function roadChains(paths, styleTransform = null) {
       best.w.used = true;
       pts = atEnd ? pts.concat(best.wp.slice(1)) : best.wp.slice(1).reverse().concat(pts);
     }
+    for (const piece of opts.splitCore ? splitAtCore(pts, styleTransform) : [pts]) chains.push(chainOf(piece, w0, styleTransform, chains.length));
+  }
+  return chains;
+}
+
+// a chain record: length, class from the midpoint along it (inside the downtown CORE or not, and its width)
+function chainOf(pts, w0, styleTransform, i) {
+  {
     let len = 0; for (let i = 1; i < pts.length; i++) len += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]);
     // class from the midpoint along the chain
     let mid = pts[0], acc = 0;
@@ -62,9 +72,24 @@ export function roadChains(paths, styleTransform = null) {
     const stylePoint = styleTransform ? styleTransform(mid[0], mid[1]) : mid;
     const core = inside([CORE], stylePoint[0], stylePoint[1]);
     const cls = w0.w < 6 ? 0 : !core ? 1 : w0.w >= 10 ? 3 : 2;
-    chains.push({ i: chains.length, w: w0.w, hw: w0.w / 2, n: w0.n, cls, pts, len });
+    return { i, w: w0.w, hw: w0.w / 2, n: w0.n, cls, pts, len };
   }
-  return chains;
+}
+function splitAtCore(pts, styleTransform) {
+  const inC = q => { const s = styleTransform ? styleTransform(q[0], q[1]) : q; return inside([CORE], s[0], s[1]); };
+  const out = []; let cur = [pts[0]], was = inC(pts[0]);
+  for (let i = 1; i < pts.length; i++) {
+    const a = pts[i - 1], b = pts[i], now = inC(b);
+    if (now !== was) { // bisect the crossing
+      let lo = 0, hi = 1;
+      for (let k = 0; k < 24; k++) { const t = (lo + hi) / 2; if (inC([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]) === was) lo = t; else hi = t; }
+      const t = (lo + hi) / 2, c = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+      cur.push(c); out.push(cur); cur = [c]; was = now;
+    }
+    cur.push(b);
+  }
+  out.push(cur);
+  return out.filter(p => p.length >= 2);
 }
 
 // Segments of every chain in a uniform grid: "which roads are near (x, z)".
@@ -94,10 +119,15 @@ const ENC_LO = -6, ENC_SPAN = 16; // stored distance range, m (8 bits: ~6 cm ste
 let SURFACE = null;
 export const surface = () => SURFACE;
 
-export function surfaceField(data, field, renderer, styleTransform = null) {
+const drain = g => { for (;;) { const r = g.next(); if (r.done) return r.value; } };
+export const surfaceField = (...a) => drain(surfaceFieldSteps(...a));
+// A generator (yields between bounded pieces of work) so the streamed town can spread a tile over frames.
+// opts.local: do not publish it as the page's surface(); opts.splitCore: see roadChains.
+export function* surfaceFieldSteps(data, field, renderer, styleTransform = null, opts = {}) {
   const t0 = performance.now(), RES = 1;
   const x0 = field.x0, z0 = field.z0, nx = Math.ceil(field.W / RES), nz = Math.ceil(field.D / RES), N = nx * nz;
-  const chains = roadChains(data.paths || [], styleTransform);
+  const chains = roadChains(data.paths || [], styleTransform, opts);
+  let nc = 0;
   const road = new Float32Array(N).fill(99), cls = new Uint8Array(N), walk = new Float32Array(N).fill(99), pave = new Float32Array(N).fill(99);
   const scratch = new Float32Array(N).fill(99), touched = [];
   // stamp distance-to-capsule minus half width into `dst` for texels within `band` of the segment
@@ -129,7 +159,9 @@ export function surfaceField(data, field, renderer, styleTransform = null) {
       road[k] = Math.min(d, g) - h * h * K / 4;
     }
     touched.length = 0;
+    if ((++nc & 7) === 0) yield;
   }
+  yield;
   for (const p of data.paths || []) if (p.k === 'path' || p.k === 'steps')
     for (let i = 0; i + 3 < p.p.length; i += 2) stamp(walk, p.p[i], p.p[i + 1], p.p[i + 2], p.p[i + 3], p.w / 2, 5);
   // paved areas: inside from a 1 px/m fill, distance from the outline segments
@@ -144,6 +176,7 @@ export function surfaceField(data, field, renderer, styleTransform = null) {
       const j = (i + 2) % r.length; stamp(pave, r[i], r[i + 1], r[j], r[j + 1], 0, 5);
     }
   }
+  yield;
   const inPave = cx.getImageData(0, 0, nx, nz).data;
   // downtown frontage: between a downtown street's sidewalk and the shopfronts behind it is all paving (the Center has
   // no lawn strips there). A texel past the sidewalk band is paved when a building stands within ~12 m straight out
@@ -153,9 +186,11 @@ export function surfaceField(data, field, renderer, styleTransform = null) {
     const r = b.rings[0]; if (!r || r.length < 6) continue;
     cx.beginPath(); cx.moveTo(r[0], r[1]); for (let i = 2; i + 1 < r.length; i += 2) cx.lineTo(r[i], r[i + 1]); cx.closePath(); cx.fill();
   }
+  yield;
   const bld = cx.getImageData(0, 0, nx, nz).data, inB = (i, j) => i >= 0 && j >= 0 && i < nx && j < nz && bld[(j * nx + i) * 4 + 3] > 127;
   const front = new Uint8Array(N);
   for (let j = 1; j < nz - 1; j++) for (let i = 1; i < nx - 1; i++) {
+    if (i === 1 && (j & 63) === 0) yield;
     const k = j * nx + i, d = road[k];
     if (cls[k] < 2 || d < SIDEWALK[cls[k]] - 1 || d > 22 || walk[k] < 0 || inB(i, j)) continue;
     let gx = road[k + 1] - road[k - 1], gz = road[k + nx] - road[k - nx]; const L = Math.hypot(gx, gz); if (L < 0.5) continue;
@@ -170,6 +205,7 @@ export function surfaceField(data, field, renderer, styleTransform = null) {
     if (front[k]) walk[k] = Math.min(walk[k], -0.7);
     else if (front[k - 1] || front[k + 1] || front[k - nx] || front[k + nx]) walk[k] = Math.min(walk[k], 0.7);
   }
+  yield;
   const u8 = new Uint8Array(N * 4), enc = d => Math.max(0, Math.min(255, Math.round((d - ENC_LO) / ENC_SPAN * 255)));
   for (let k = 0; k < N; k++) {
     const ins = inPave[k * 4 + 3] > 127;
@@ -189,8 +225,9 @@ export function surfaceField(data, field, renderer, styleTransform = null) {
   };
   const roadSd = (x, z) => sample(road, x, z);
   const clsAt = (x, z) => { const i = Math.floor((x - x0) / RES), j = Math.floor((z - z0) / RES); return i < 0 || j < 0 || i >= nx || j >= nz ? 0 : cls[j * nx + i]; };
-  SURFACE = { tex, rect, chains, road, cls, nx, nz, x0, z0, RES, roadSd, clsAt, ms: Math.round(performance.now() - t0) };
-  return SURFACE;
+  const out = { tex, rect, chains, road, cls, nx, nz, x0, z0, RES, roadSd, clsAt, ms: Math.round(performance.now() - t0) };
+  if (!opts.local) SURFACE = out;
+  return out;
 }
 
 // ---- curbs ------------------------------------------------------------------------------------------------------------
@@ -200,9 +237,17 @@ const CURB_CELL = 1e5; // one mesh: ~100k triangles cost less than the draw call
 const SEC = [[0.0, -0.04], [0.025, 0.145], [0.17, 0.15], [0.42, -0.03]];
 const CURB_COL = [new THREE.Color('#b9b4ab'), new THREE.Color('#aaa59c')]; // granite downtown, concrete elsewhere
 
-export function buildCurbs({ heightAt, material, ramp = () => false }) {
-  const S = SURFACE; if (!S) return { group: new THREE.Group(), stats: {} };
+// surface: the field to trace (default: the page's surface()); rect [x0, z0, x1, z1]: trace only the marching-squares
+// cells whose middle lies inside it (a streamed tile owns its rect; its field runs on past it into the neighbours).
+export const buildCurbs = opts => drain(buildCurbsSteps(opts));
+export function* buildCurbsSteps({ heightAt, material, ramp = () => false, surface: S = SURFACE, rect = null }) {
+  if (!S) return { group: new THREE.Group(), stats: {} };
   const { road, cls, nx, nz, x0, z0, RES } = S;
+  let ci0 = 0, ci1 = nx - 1, cj0 = 0, cj1 = nz - 1; // cell (i, j) spans texel centres i..i+1, middle at x0 + (i + 1) * RES
+  if (rect) {
+    ci0 = Math.max(0, Math.ceil((rect[0] - x0) / RES - 1)); ci1 = Math.min(nx - 1, Math.ceil((rect[2] - x0) / RES - 1));
+    cj0 = Math.max(0, Math.ceil((rect[1] - z0) / RES - 1)); cj1 = Math.min(nz - 1, Math.ceil((rect[3] - z0) / RES - 1));
+  }
   const v = (i, j) => road[j * nx + i];
   const P = new Map(), adj = new Map();
   const cxp = i => x0 + (i + 0.5) * RES, czp = j => z0 + (j + 0.5) * RES;
@@ -214,7 +259,8 @@ export function buildCurbs({ heightAt, material, ramp = () => false }) {
     return key;
   };
   const seg = (a, b) => { (adj.get(a) ?? adj.set(a, []).get(a)).push(b); (adj.get(b) ?? adj.set(b, []).get(b)).push(a); };
-  for (let j = 0; j < nz - 1; j++) for (let i = 0; i < nx - 1; i++) {
+  for (let j = cj0; j < cj1; j++) for (let i = ci0; i < ci1; i++) {
+    if (i === ci0 && (j & 255) === 0) yield;
     const k = j * nx + i, a = road[k], b = road[k + 1], d = road[k + nx + 1], e = road[k + nx];
     const code = (a < 0) | (b < 0) << 1 | (d < 0) << 2 | (e < 0) << 3;
     if (code === 0 || code === 15) continue;
@@ -268,9 +314,11 @@ export function buildCurbs({ heightAt, material, ramp = () => false }) {
     let c = 0; for (const [a, b] of [[0, 0], [1, 0], [0, 1], [1, 1]]) { const k = (j + b) * nx + i + a; if (k >= 0 && k < cls.length) c = Math.max(c, cls[k]); }
     return c;
   };
-  const cells = new Map(); let tris = 0;
+  yield;
+  const cells = new Map(); let tris = 0, nl = 0;
   const out = (x, z) => { const k = `${Math.floor(x / CURB_CELL + 0.5)},${Math.floor(z / CURB_CELL + 0.5)}`; if (!cells.has(k)) cells.set(k, { P: [], N: [], C: [] }); return cells.get(k); };
   for (const lp of loops) {
+    if ((++nl & 63) === 0) yield;
     const p = lp.map(k => P.get(k)); if (p.length < 3) continue;
     // runs of curbed boundary, broken at crosswalk ramps
     const runs = []; let run = [];
@@ -325,7 +373,9 @@ export function buildCurbs({ heightAt, material, ramp = () => false }) {
 // ---- markings ---------------------------------------------------------------------------------------------------------
 export const PAINT = { white: 0, yellow: 1 };
 export class Markings {
-  constructor(heightAt, cell = 1e5) { this.h = heightAt; this.CELL = cell; this.cells = new Map(); this.count = 0; }
+  // clip [x0, z0, x1, z1]: line() keeps only the parts of a polyline inside it (a streamed tile's own rect, so a line
+  // that runs on into the neighbour tile is drawn once, ending exactly on the seam)
+  constructor(heightAt, cell = 1e5, clip = null) { this.h = heightAt; this.CELL = cell; this.cells = new Map(); this.count = 0; this.clip = clip; }
   cell(x, z) {
     const k = `${Math.floor(x / this.CELL + 0.5)},${Math.floor(z / this.CELL + 0.5)}`;
     let c = this.cells.get(k); if (!c) this.cells.set(k, c = { P: [], N: [], K: [], I: [] });
@@ -348,8 +398,17 @@ export class Markings {
     let s = 0;
     for (let k = 0; k + 1 < p.length; k++) {
       const [ax, az] = p[k], [bx, bz] = p[k + 1], L = Math.hypot(bx - ax, bz - az); if (L < 1e-3) continue;
-      for (let t = 0; t < L;) {
-        let e = Math.min(L, t + piece), on = true;
+      let t0 = 0, t1 = L;
+      if (this.clip) { // Liang-Barsky, in metres along the segment
+        const [cx0, cz0, cx1, cz1] = this.clip, dx = (bx - ax) / L, dz = (bz - az) / L;
+        for (const [pp, q] of [[-dx, ax - cx0], [dx, cx1 - ax], [-dz, az - cz0], [dz, cz1 - az]]) {
+          if (Math.abs(pp) < 1e-12) { if (q < 0) t1 = -1; continue; }
+          const r = q / pp; if (pp < 0) t0 = Math.max(t0, r); else t1 = Math.min(t1, r);
+        }
+        if (t1 <= t0) { s += L; continue; }
+      }
+      for (let t = t0; t < t1;) {
+        let e = Math.min(t1, t + piece), on = true;
         if (dash) { const ph = (s + t) % (dash[0] + dash[1]); on = ph < dash[0]; e = Math.min(e, t + (on ? dash[0] - ph : dash[0] + dash[1] - ph) + 1e-4); }
         const x = ax + (bx - ax) * (t + e) / 2 / L, z = az + (bz - az) * (t + e) / 2 / L;
         if (on && (!keep || keep(x, z))) this.strip(ax + (bx - ax) * t / L, az + (bz - az) * t / L, ax + (bx - ax) * e / L, az + (bz - az) * e / L, hw, kind, piece);

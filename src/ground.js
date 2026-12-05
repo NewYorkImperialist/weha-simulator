@@ -45,7 +45,27 @@ function painter(ctx, data, field, s) {
   return { areas, strokes };
 }
 
-export function paintGround(data, field, renderer) {
+const drain = g => { for (;;) { const r = g.next(); if (r.done) return r.value; } };
+export const paintGround = (...a) => drain(paintGroundSteps(...a));
+
+// Soft patches anchored to the world, not to the canvas (the streamed town): each `cell` m square of the world gets
+// its own seeded set, and a canvas paints every patch that can reach it, so two tiles agree across their seam.
+function* worldPatches(field, cell, perCell, reach, seed, draw) {
+  const i0 = Math.floor((field.x0 - reach) / cell), i1 = Math.floor((field.x0 + field.W + reach) / cell);
+  const j0 = Math.floor((field.z0 - reach) / cell), j1 = Math.floor((field.z0 + field.D + reach) / cell);
+  for (let j = j0; j <= j1; j++) {
+    for (let i = i0; i <= i1; i++) {
+      const r = rng((Math.imul(i, 73856093) ^ Math.imul(j, 19349663) ^ seed) >>> 0);
+      for (let k = 0; k < perCell; k++) draw(r, (i + r()) * cell, (j + r()) * cell);
+    }
+    yield;
+  }
+}
+
+// The painter as a generator (yields between passes) so the streamed town can spread a tile over frames.
+// opts.surface: a surface field already made (roads.js surfaceFieldSteps; else it is made here); opts.world: anchor the
+// soft patches to the world (seamless tiles); opts.seed: the seed of the fine dabs.
+export function* paintGroundSteps(data, field, renderer, opts = {}) {
   const s = Math.min(field.paintScale ?? 2, 2, 4096 / Math.max(field.W, field.D)); // pixels per metre
   const canvas = document.createElement('canvas');
   canvas.width = Math.ceil(field.W * s); canvas.height = Math.ceil(field.D * s);
@@ -53,10 +73,20 @@ export function paintGround(data, field, renderer) {
   ctx.fillStyle = palette.ground; ctx.fillRect(0, 0, Wpx, Hpx);
   const p = painter(ctx, data, field, s);
   p.areas(SOFT_AREAS, false);
+  yield;
 
   // big soft lawn patches, 40-170 m across: dried gold, greener, tan
-  const r = rng(1), lawn = palette.lawnPatches || [palette.grass];
-  for (let i = 0; i < field.W * field.D / 4500; i++) {
+  const r = rng(opts.seed ?? 1), lawn = palette.lawnPatches || [palette.grass];
+  if (opts.world) {
+    yield* worldPatches(field, 150, 5, 170, 0x51ed, (q, wx, wz) => {
+      const x = (wx - field.x0) * s, y = (wz - field.z0) * s, rad = (40 + q() * 130) * s, c = new THREE.Color(lawn[Math.floor(q() * lawn.length)]);
+      const rgb = `${Math.round(c.r * 255)},${Math.round(c.g * 255)},${Math.round(c.b * 255)}`, a = 0.16 + q() * 0.2;
+      if (x + rad < 0 || y + rad < 0 || x - rad > Wpx || y - rad > Hpx) return;
+      const g = ctx.createRadialGradient(x, y, 0, x, y, rad);
+      g.addColorStop(0, `rgba(${rgb},${a})`); g.addColorStop(0.6, `rgba(${rgb},${a * 0.6})`); g.addColorStop(1, `rgba(${rgb},0)`);
+      ctx.fillStyle = g; ctx.fillRect(x - rad, y - rad, rad * 2, rad * 2);
+    });
+  } else for (let i = 0; i < field.W * field.D / 4500; i++) {
     const x = r() * Wpx, y = r() * Hpx, rad = (40 + r() * 130) * s, c = new THREE.Color(lawn[Math.floor(r() * lawn.length)]);
     const rgb = `${Math.round(c.r * 255)},${Math.round(c.g * 255)},${Math.round(c.b * 255)}`, a = 0.16 + r() * 0.2;
     const g = ctx.createRadialGradient(x, y, 0, x, y, rad);
@@ -64,15 +94,26 @@ export function paintGround(data, field, renderer) {
     ctx.fillStyle = g; ctx.fillRect(x - rad, y - rad, rad * 2, rad * 2);
   }
   p.areas(PAINTED_HARD, false);
+  yield;
 
   // variation: medium soft patches, then small dabs, both faint so the palette still reads
-  for (let i = 0; i < Wpx * Hpx / 9000; i++) {
+  if (opts.world) {
+    yield* worldPatches(field, 100, Math.round(100 * 100 * 3.46 / 9000), 40, 0x2b7, (q, wx, wz) => { // the Center's density (~1.86 px/m)
+      const x = (wx - field.x0) * s, y = (wz - field.z0) * s, rad = (8 + q() * 30) * s, light = q() < 0.5;
+      if (x + rad < 0 || y + rad < 0 || x - rad > Wpx || y - rad > Hpx) return;
+      const g = ctx.createRadialGradient(x, y, 0, x, y, rad);
+      g.addColorStop(0, light ? 'rgba(40,40,10,0.09)' : 'rgba(255,250,220,0.08)'); g.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = g; ctx.fillRect(x - rad, y - rad, rad * 2, rad * 2);
+    });
+  } else for (let i = 0; i < Wpx * Hpx / 9000; i++) {
     const x = r() * Wpx, y = r() * Hpx, rad = (8 + r() * 30) * s;
     const g = ctx.createRadialGradient(x, y, 0, x, y, rad);
     g.addColorStop(0, r() < 0.5 ? 'rgba(40,40,10,0.09)' : 'rgba(255,250,220,0.08)'); g.addColorStop(1, 'rgba(0,0,0,0)');
     ctx.fillStyle = g; ctx.fillRect(x - rad, y - rad, rad * 2, rad * 2);
   }
+  yield;
   for (let i = 0; i < Wpx * Hpx / 120; i++) {
+    if (opts.world && (i & 4095) === 4095) yield;
     ctx.fillStyle = r() < 0.5 ? 'rgba(0,0,0,0.035)' : 'rgba(255,255,255,0.035)';
     ctx.fillRect(r() * Wpx, r() * Hpx, 1 + r() * 2 * s, 1 + r() * 2 * s);
   }
@@ -80,7 +121,8 @@ export function paintGround(data, field, renderer) {
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = renderer.capabilities.getMaxAnisotropy();
   // crisp roads, curbs, sidewalks, footways and lots: a signed-distance texture the terrain shader reads beside the paint
-  tex.userData.surface = surfaceField(data, field, renderer, field.styleTransform);
+  tex.userData.surface = opts.surface || surfaceField(data, field, renderer, field.styleTransform);
+  yield;
 
   // tree mask, 1 px per metre, one channel per kind (additive, so overlaps keep every kind)
   const m = document.createElement('canvas');
@@ -89,7 +131,8 @@ export function paintGround(data, field, renderer) {
   mc.globalCompositeOperation = 'lighter';
   const mp = painter(mc, data, field, 1);
   mp.areas(HARD_AREAS, true); mp.strokes(true);
-  const px = mc.getImageData(0, 0, m.width, m.height).data;
+  yield;
+  let px = mc.getImageData(0, 0, m.width, m.height).data;
   const maskAt = (x, z) => {
     const i = Math.floor(x - field.x0), j = Math.floor(z - field.z0);
     if (i < 0 || j < 0 || i >= m.width || j >= m.height) return 8;
@@ -99,7 +142,8 @@ export function paintGround(data, field, renderer) {
   const blocked = (x, z) => maskAt(x, z) !== 0;
 
   // Shade pools and leaf litter under the trees. items: [{ x, z, r: crown radius (m), c: THREE.Color (linear), conifer }]
-  const litter = items => {
+  const litter = items => drain(litterSteps(items));
+  const litterSteps = function* (items) {
     out.litterItems = items; // grass.js lays real leaves (and the turf mask's litter channel) from the same trees
     const lr = rng(7), sun = THREE.MathUtils.degToRad(palette.sunAzimuth);
     const dx = -Math.sin(sun), dz = Math.cos(sun), ang = Math.atan2(dz, dx); // away from the sun, in canvas axes (+z down)
@@ -109,7 +153,9 @@ export function paintGround(data, field, renderer) {
     const sh = new THREE.Color(palette.canopyShade || '#5a5448'), tmp = new THREE.Color();
     const shadeIn = rgba(sh, 0.12), shadeMid = rgba(sh, 0.05), clear = rgba(sh, 0); // faint: the real cast shadow is shadows.js; this is only contact shade (and all there is past the sun box)
     // pass 1: shade pools, an ellipse stretched away from the low sun
+    let cnt = 0;
     for (const t of items) {
+      if ((++cnt & 255) === 0) yield;
       const R = t.r * s;
       ctx.setTransform(Math.cos(ang) * 1.9, Math.sin(ang) * 1.9, -Math.sin(ang), Math.cos(ang), X(t.x) + dx * t.r * 0.9 * s, Z(t.z) + dz * t.r * 0.9 * s);
       const g = ctx.createRadialGradient(0, 0, 0, 0, 0, R * 1.1);
@@ -118,7 +164,9 @@ export function paintGround(data, field, renderer) {
     }
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     // pass 2: a wash of the tree's own leaf colour round the trunk, then loose leaves
+    yield;
     for (const t of items) {
+      if ((++cnt & 127) === 0) yield;
       const x = X(t.x), y = Z(t.z), R = t.r * 1.25 * s;
       tmp.copy(t.c).convertLinearToSRGB();
       if (!t.conifer) {
@@ -139,6 +187,7 @@ export function paintGround(data, field, renderer) {
     }
     tex.needsUpdate = true;
   };
-  const out = { texture: tex, blocked, maskAt, litter, litterItems: null };
+  // release(): drop the tree mask once nothing places trees any more (the streamed town frees it per tile)
+  const out = { texture: tex, blocked, maskAt, litter, litterSteps, litterItems: null, canvas, release: () => { px = new Uint8Array(4); m.width = m.height = 1; } };
   return out;
 }

@@ -102,14 +102,15 @@ function farPrototypes(phone) {
 
 // The far tier's material: the same foliage light model as the near crowns (no cards), plus a cut-out
 // (uNear: xyz = where the near tier was filled, w = its radius).
-function farMaterial(uNear, phone) {
+// uFade: (start, end) m from the camera over which far crowns shrink to nothing (default: never)
+function farMaterial(uNear, phone, fade = [1e6, 2e6]) {
   const v = a => new THREE.Vector3(...a);
   return new THREE.ShaderMaterial({
-    uniforms: { ...U, uNear, uKS: { value: [v(SPECIES.maple.ks), v(SPECIES.pine.ks)] }, uKL: { value: [v(SPECIES.maple.kl), v(SPECIES.pine.kl)] }, uCone: { value: 0 } },
+    uniforms: { ...U, uNear, uFade: { value: new THREE.Vector2(...fade) }, uKS: { value: [v(SPECIES.maple.ks), v(SPECIES.pine.ks)] }, uKL: { value: [v(SPECIES.maple.kl), v(SPECIES.pine.kl)] }, uCone: { value: 0 } },
     vertexColors: true, defines: phone ? {} : { RAGGED: 1 },
     // shadow and fog per vertex (far crowns are a few pixels to a few dozen across; fog() is affine in the colour)
     vertexShader: /* glsl */`${LIGHT}${FOG}
-      uniform vec4 uNear;
+      uniform vec4 uNear; uniform vec2 uFade;
       attribute float aTint, aAO;
       varying vec3 vCol, vN, vWorld, vOrigin, vLocal, vHaze; varying float vTint, vAO, vSh, vFogK;
       void main() {
@@ -117,7 +118,11 @@ function farMaterial(uNear, phone) {
         vWorld = m[3].xyz; vOrigin = vWorld; vLocal = position; vCol = vec3(0.0); vN = vec3(0.0, 1.0, 0.0); vTint = aTint; vAO = aAO; vSh = 1.0; vHaze = vec3(0.0); vFogK = 1.0;
         if (distance(vWorld, uNear.xyz) < uNear.w) { gl_Position = vec4(0.0, 0.0, -2.0, 1.0); return; } // the near tier has it
         vCol = color * mix(vec3(0.42, 0.34, 0.28), mix(instanceColor, vec3(dot(instanceColor, vec3(0.2126, 0.7152, 0.0722))), 0.12), aTint); // (a little aerial greying)
-        vec4 wp = m * vec4(position, 1.0); vWorld = wp.xyz;
+        float fd = distance(vWorld, cameraPosition);
+        if (fd > uFade.y) { gl_Position = vec4(0.0, 0.0, -2.0, 1.0); return; }
+        vec4 wp = m * vec4(position, 1.0);
+        if (fd > uFade.x) wp.xyz = mix(wp.xyz, vWorld, smoothstep(uFade.x, uFade.y, fd)); // shrink toward the root
+        vWorld = wp.xyz;
         vec3 s2 = vec3(dot(m[0].xyz, m[0].xyz), dot(m[1].xyz, m[1].xyz), dot(m[2].xyz, m[2].xyz));
         vN = normalize(m[0].xyz * normal.x / s2.x + m[1].xyz * normal.y / s2.y + m[2].xyz * normal.z / s2.z); // (non-uniform scale)
         vSh = sunShadow(vWorld + (uSunDir * 1.6 + vN * 0.8) * aTint, vN);
@@ -161,9 +166,22 @@ function farDepthMaterial(uNear) {
   });
 }
 
-// ---------------------------------------------------------------- placement
+// ---------------------------------------------------------------- the whole thing, for one map
 export function buildTrees(data, heightAt, buildings, ground, spawn = { x: 0, z: 0 }, seed = 42) {
-  const phone = mobile(), r = rng(seed), trees = [];
+  const P = drain(placeTreesSteps(data, heightAt, buildings, ground, spawn, seed));
+  const R = createTreeRenderer({ caps: P.counts.map(c => Math.max(1, Math.min(c, P.phone ? 1500 : 3000))) });
+  R.add(P);
+  window.__trees = { group: R.group, near: R.near, far: R.far, stats: R.stats, list: P.trees }; // debug handle (bench with/without a tier)
+  return { group: R.group, update: R.update, stats: R.stats };
+}
+const drain = g => { for (;;) { const r = g.next(); if (r.done) return r.value; } };
+
+// ---------------------------------------------------------------- placement
+// A generator (yields between passes) so the streamed town can spread a tile over frames. opts.rect [x0, z0, x1, z1]:
+// keep only trees standing inside it (a streamed tile; the data handed in runs on past it into the neighbours).
+export function* placeTreesSteps(data, heightAt, buildings, ground, spawn = { x: 0, z: 0 }, seed = 42, opts = {}) {
+  const phone = mobile(), r = rng(seed), trees = [], rect = opts.rect;
+  const own = rect ? (x, z) => x >= rect[0] && x < rect[2] && z >= rect[1] && z < rect[3] : () => true;
   const protos = nearPrototypes(phone);
   const CROWN_R = protos.map(p => p.crownR * 0.85); // crown radius at scale 1 (litter, spacing)
   const maskAt = ground.maskAt || ((x, z) => ground.blocked(x, z) ? 1 : 0);
@@ -178,7 +196,7 @@ export function buildTrees(data, heightAt, buildings, ground, spawn = { x: 0, z:
     for (let i = i0 - 1; i <= i0 + 1; i++) for (let k = k0 - 1; k <= k0 + 1; k++) for (const t of hash.get(hk(i, k)) || []) if ((t.x - x) ** 2 + (t.z - z) ** 2 < d * d) return true;
     return false;
   };
-  const add = t => { trees.push(t); const k = hk(Math.floor(t.x / HC), Math.floor(t.z / HC)); (hash.get(k) || hash.set(k, []).get(k)).push(t); return t; };
+  const add = t => { if (!own(t.x, t.z)) return t; trees.push(t); const k = hk(Math.floor(t.x / HC), Math.floor(t.z / HC)); (hash.get(k) || hash.set(k, []).get(k)).push(t); return t; };
 
   // dense downtown blocks: building cover over a 120 m window above ~28%
   const CC = 40, cover = new Map();
@@ -205,27 +223,33 @@ export function buildTrees(data, heightAt, buildings, ground, spawn = { x: 0, z:
     if (inBuilding(x, z) || spawnZone(x, z)) continue;
     add(tree(x, z, pick(MIXED), 0.9 + r() * 0.45));
   }
+  yield;
   // 2. parks and woods: jittered grid kept where a low-frequency noise field is high (groves and clearings)
   const ph = [r() * 6.3, r() * 6.3, r() * 6.3, r() * 6.3];
   const grove = (x, z) => (Math.sin(x / 37 + ph[0]) + Math.sin(z / 29 + ph[1]) + Math.sin((x + z) / 53 + ph[2])) / 3;
-  const scatter = (ring, step, keep, mix) => {
+  const scatter = function* (ring, step, keep, mix) {
     let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
     for (const [x, z] of ring[0]) { x0 = Math.min(x0, x); z0 = Math.min(z0, z); x1 = Math.max(x1, x); z1 = Math.max(z1, z); }
+    if (rect) { x0 = Math.max(x0, rect[0] - step); z0 = Math.max(z0, rect[1] - step); x1 = Math.min(x1, rect[2]); z1 = Math.min(z1, rect[3]); }
     for (let x = x0; x < x1; x += step) for (let z = z0; z < z1; z += step) {
+      if (rect && z === z0) yield;
       const px = x + r() * step, pz = z + r() * step;
       if (grove(px, pz) + r() * 0.5 < keep || !inside(ring, px, pz) || maskAt(px, pz) || spawnZone(px, pz) || !clear(px, pz, 3) || crowded(px, pz, step * 0.6)) continue;
       add(tree(px, pz, pick(mix), 0.85 + r() * 0.5));
     }
   };
   for (const a of data.areas) {
-    if (a.k === 'wood') scatter(a.rings.map(toPts), 6.5, -0.35, WOODS);
-    else if (a.k === 'park' || (a.k === 'grass' && data.trees.length === 0)) scatter(a.rings.map(toPts), 13, 0.25, MIXED);
+    if (a.k === 'wood') yield* scatter(a.rings.map(toPts), 6.5, -0.35, WOODS);
+    else if (a.k === 'park' || (a.k === 'grass' && data.trees.length === 0)) yield* scatter(a.rings.map(toPts), 13, 0.25, MIXED);
   }
 
+  yield;
   // 3. street trees: both sides of every road, in the tree lawn between kerb and sidewalk (or just behind it)
   const gapNoise = (x, z) => Math.sin(x / 41 + ph[3]) * Math.sin(z / 47 + ph[0]) + Math.sin((x - z) / 23 + ph[1]) * 0.4;
+  let np = 0;
   for (const p of data.paths) {
     if (p.k !== 'road' || p.w < 6) continue;
+    if ((++np & 63) === 0) yield;
     const pts = toPts(p.p), w = p.w;
     // one species (and mostly one colour) down most of a street, as towns plant them
     const u0 = r(), main = u0 < 0.64 ? MAPLE : u0 < 0.88 ? OAK : LOCUST, mainCi = Math.floor(r() * protos[main].colors.length);
@@ -259,11 +283,13 @@ export function buildTrees(data, heightAt, buildings, ground, spawn = { x: 0, z:
     }
   }
 
+  yield;
   // 4. big old yard trees behind and between the houses (never in the dense blocks, never on open fields far from houses)
   const ystep = phone ? 17 : 14, nearHouse = (x, z) => [[0, 0], [22, 0], [-22, 0], [0, 22], [0, -22]].some(([a, b]) => buildings.grid.at(x + a, z + b).length);
   {
     const { x0, z0, W, D } = { x0: data.terrain.x0, z0: data.terrain.z0, W: data.terrain.dx * (data.terrain.nx - 1), D: data.terrain.dz * (data.terrain.nz - 1) };
     for (let x = x0; x < x0 + W; x += ystep) for (let z = z0; z < z0 + D; z += ystep) {
+      if (opts.rect && z === z0 && ((x - x0) / ystep & 7) === 7) yield;
       const px = x + r() * ystep, pz = z + r() * ystep;
       if (grove(px * 0.8, pz * 0.8) + r() * 0.7 < 0.0) continue;
       if (maskAt(px, pz) || spawnZone(px, pz) || !nearHouse(px, pz) || denseAt(px, pz) || crowded(px, pz, 8)) continue;
@@ -277,7 +303,9 @@ export function buildTrees(data, heightAt, buildings, ground, spawn = { x: 0, z:
   const N = trees.length, mats = new Float32Array(N * 16), cols = new Float32Array(N * 3), farMats = new Float32Array(N * 16);
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), col = new THREE.Color(), up = V(0, 1, 0), pos = V(0, 0, 0), sc = V(1, 1, 1);
   const litter = [], counts = new Array(KINDS.length).fill(0), bare = new THREE.Color('#5e4a3c');
-  trees.forEach((t, i) => {
+  for (let i = 0; i < N; i++) {
+    const t = trees[i];
+    if (rect && (i & 511) === 511) yield;
     const s = t.s, sy = s * (0.9 + r() * 0.22), P = protos[t.kind];
     pos.set(t.x, heightAt(t.x, t.z) - 0.15, t.z);
     q.setFromAxisAngle(up, r() * Math.PI * 2);
@@ -293,15 +321,25 @@ export function buildTrees(data, heightAt, buildings, ground, spawn = { x: 0, z:
     col.toArray(cols, i * 3);
     counts[t.kind]++;
     litter.push({ x: t.x, z: t.z, r: CROWN_R[t.kind] * s, c: col.clone(), conifer: CONIFER(t.kind) });
-  });
-  ground.litter?.(litter);
+  }
+  if (ground.litterSteps) yield* ground.litterSteps(litter); else ground.litter?.(litter);
+  const sphY = new Float32Array(N), sphR = new Float32Array(N), kinds = new Uint8Array(N);
+  trees.forEach((t, i) => { const g = protos[t.kind].geo.boundingSphere, sy = new THREE.Vector3().setFromMatrixColumn(m4.fromArray(mats, i * 16), 1).length(); sphY[i] = g.center.y * sy; sphR[i] = g.radius * Math.max(t.s, sy); kinds[i] = t.kind; });
+  return { N, trees, mats, cols, farMats, sphY, sphR, kinds, counts, phone };
+}
 
-  // ---------------------------------------------------------------- near tier
+
+// ---------------------------------------------------------------- drawing
+// The two tiers over any number of placements (the streamed town adds one per tile and removes it when the tile goes):
+// one near InstancedMesh per species for all of them, far cells per placement. caps: near instances per species;
+// farCell: the far tier's cell size (m).
+export function createTreeRenderer({ caps = null, farCell = FAR_CELL, far: FAR_D = FAR } = {}) {
+  const phone = mobile(), protos = nearPrototypes(phone);
   const NEAR = phone ? 115 : 150, REFILL = 20;
   const group = new THREE.Group();
   group.name = 'trees';
   const near = protos.map((p, k) => {
-    const cap = Math.max(1, Math.min(counts[k], phone ? 1500 : 3000));
+    const cap = caps ? caps[k] : phone ? 1500 : 3000;
     const m = new THREE.InstancedMesh(p.geo, p.mat, cap);
     m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(cap * 3), 3).setUsage(THREE.DynamicDrawUsage);
@@ -312,44 +350,64 @@ export function buildTrees(data, heightAt, buildings, ground, spawn = { x: 0, z:
     return m;
   });
   // ---------------------------------------------------------------- far tier
-  const uNear = { value: new THREE.Vector4(0, -1e5, 0, 0) }, farProtos = farPrototypes(phone), farDepth = farDepthMaterial(uNear), cells = new Map();
-  const farMat = farMaterial(uNear, phone), farMatCone = farMat.clone(); // (same program; uCone picks the conifer leaf ratios)
+  const uNear = { value: new THREE.Vector4(0, -1e5, 0, 0) }, farProtos = farPrototypes(phone), farDepth = farDepthMaterial(uNear);
+  const farMat = farMaterial(uNear, phone, FAR_D < FAR ? [FAR_D * 0.8, FAR_D] : undefined), farMatCone = farMat.clone(); // (same program; uCone picks the conifer leaf ratios)
   farMatCone.uniforms = { ...farMat.uniforms, uCone: { value: 1 } };
-  trees.forEach((t, i) => {
-    const k = `${Math.floor(t.x / FAR_CELL)},${Math.floor(t.z / FAR_CELL)}`;
-    if (!cells.has(k)) cells.set(k, [[], []]);
-    cells.get(k)[CONIFER(t.kind) ? 1 : 0].push(i);
-  });
-  const far = [];
-  let farTris = 0;
-  for (const lists of cells.values()) lists.forEach((list, kind) => {
-    if (!list.length) return;
-    const m = new THREE.InstancedMesh(farProtos[kind], kind ? farMatCone : farMat, list.length);
-    list.forEach((i, j) => { m.instanceMatrix.array.set(farMats.subarray(i * 16, i * 16 + 16), j * 16); m.instanceColor || m.setColorAt(0, col); m.instanceColor.array.set(cols.subarray(i * 3, i * 3 + 3), j * 3); });
-    m.computeBoundingSphere(); m.name = 'trees-far'; m.renderOrder = 1; // (desktop: alpha-cut outline) m.castShadow = true; m.userData.shadowMaterial = farDepth; // shadows.js: past the near tier, the blobs cast
-    farTris += list.length * farProtos[kind].index.count / 3;
-    far.push(m); group.add(m);
-  });
+  const far = [], col = new THREE.Color();
+  const stats = { trees: 0, ...Object.fromEntries(KINDS.map(k => [k, 0])), phone, nearRadius: NEAR, nearCandidates: 0, nearDrawn: 0,
+    nearTrisPerTree: protos.map(p => Math.round(p.geo.index.count / 3)), cardsPerTree: protos.map(p => p.cards), farCells: 0, farTriangles: 0 };
+  const sources = []; // slots (null when removed); a candidate is slot << 22 | tree index
+  const at = V(0, -1e5, 0), fill = new Int32Array(KINDS.length);
+  let cand = new Int32Array(0), shown = new Int32Array(0), viewCam = null, dirty = true;
+  const seen = (r, s, camera) => { if (camera.isPerspectiveCamera && viewCam !== camera) { viewCam = camera; dirty = true; } };
+  for (const m of near) m.onBeforeRender = seen;
+
+  const add = P => {
+    const { N, mats, cols, farMats } = P, cells = new Map(), mine = [];
+    for (let i = 0; i < N; i++) {
+      const t = P.trees[i], k = `${Math.floor(t.x / farCell)},${Math.floor(t.z / farCell)}`;
+      if (!cells.has(k)) cells.set(k, [[], []]);
+      cells.get(k)[CONIFER(t.kind) ? 1 : 0].push(i);
+    }
+    let farTris = 0;
+    for (const lists of cells.values()) lists.forEach((list, kind) => {
+      if (!list.length) return;
+      const m = new THREE.InstancedMesh(farProtos[kind], kind ? farMatCone : farMat, list.length);
+      list.forEach((i, j) => { m.instanceMatrix.array.set(farMats.subarray(i * 16, i * 16 + 16), j * 16); m.instanceColor || m.setColorAt(0, col); m.instanceColor.array.set(cols.subarray(i * 3, i * 3 + 3), j * 3); });
+      m.computeBoundingSphere(); m.name = 'trees-far'; m.renderOrder = 1; // (desktop: alpha-cut outline) m.castShadow = true; m.userData.shadowMaterial = farDepth; // shadows.js: past the near tier, the blobs cast
+      m.onBeforeRender = seen;
+      farTris += list.length * farProtos[kind].index.count / 3;
+      far.push(m); mine.push(m); group.add(m);
+    });
+    let slot = sources.indexOf(null); if (slot < 0) slot = sources.push(null) - 1;
+    const src = { P, far: mine, farTris };
+    sources[slot] = src;
+    stats.trees += N; KINDS.forEach((k, i) => { stats[k] += P.counts[i]; }); stats.farCells = far.length; stats.farTriangles = Math.round(stats.farTriangles + farTris);
+    at.set(0, -1e5, 0); // refill on the next update
+    return { remove() {
+      if (sources[slot] !== src) return;
+      sources[slot] = null;
+      for (const m of mine) { group.remove(m); m.dispose(); far.splice(far.indexOf(m), 1); } // (prototypes and materials are shared)
+      stats.trees -= N; KINDS.forEach((k, i) => { stats[k] -= P.counts[i]; }); stats.farCells = far.length; stats.farTriangles = Math.round(stats.farTriangles - farTris);
+      at.set(0, -1e5, 0); cand = new Int32Array(0); dirty = true;
+    } };
+  };
 
   // Each frame the near tier keeps only the candidates (trees within NEAR, picked every REFILL m) that are in the view,
   // or whose shadow can reach it: a sphere round the tree and three along its golden-hour shadow (a 15 m tree casts
   // ~70 m). The view camera is the perspective camera the near meshes were last drawn with (onBeforeRender); until
   // there is one, nothing is culled.
-  const at = V(0, -1e5, 0), fill = new Int32Array(KINDS.length);
-  const stats = { trees: N, ...Object.fromEntries(KINDS.map((k, i) => [k, counts[i]])), phone, nearRadius: NEAR, nearCandidates: 0, nearDrawn: 0,
-    nearTrisPerTree: protos.map(p => Math.round(p.geo.index.count / 3)), cardsPerTree: protos.map(p => p.cards), farCells: far.length, farTriangles: 0 };
-  let cand = new Int32Array(0), shown = new Int32Array(0), viewCam = null, dirty = true;
-  const sphY = new Float32Array(N), sphR = new Float32Array(N);
-  trees.forEach((t, i) => { const g = protos[t.kind].geo.boundingSphere, sy = new THREE.Vector3().setFromMatrixColumn(m4.fromArray(mats, i * 16), 1).length(); sphY[i] = g.center.y * sy; sphR[i] = g.radius * Math.max(t.s, sy); });
-  const seen = (r, s, camera) => { if (camera.isPerspectiveCamera && viewCam !== camera) { viewCam = camera; dirty = true; } };
-  for (const m of [...near, ...far]) m.onBeforeRender = seen;
   const refill = cam => {
     at.copy(cam); uNear.value.set(cam.x, cam.y, cam.z, NEAR);
     const R2 = NEAR * NEAR, list = [];
-    for (let i = 0; i < N; i++) {
-      const dx = mats[i * 16 + 12] - cam.x, dy = mats[i * 16 + 13] - cam.y, dz = mats[i * 16 + 14] - cam.z;
-      if (dx * dx + dy * dy + dz * dz < R2) list.push(i);
-    }
+    sources.forEach((src, s) => {
+      if (!src) return;
+      const { N, mats } = src.P;
+      for (let i = 0; i < N; i++) {
+        const dx = mats[i * 16 + 12] - cam.x, dy = mats[i * 16 + 13] - cam.y, dz = mats[i * 16 + 14] - cam.z;
+        if (dx * dx + dy * dy + dz * dz < R2) list.push(s << 22 | i);
+      }
+    });
     cand = Int32Array.from(list); stats.nearCandidates = cand.length; dirty = true;
   };
   const frustum = new THREE.Frustum(), pv = new THREE.Matrix4(), sph = new THREE.Sphere(), sd = new THREE.Vector3();
@@ -362,23 +420,24 @@ export function buildTrees(data, heightAt, buildings, ground, spawn = { x: 0, z:
       viewCam.updateMatrixWorld();
       frustum.setFromProjectionMatrix(pv.multiplyMatrices(viewCam.projectionMatrix, viewCam.matrixWorldInverse));
       sd.set(-U.uSunDir.value.x, 0, -U.uSunDir.value.z).normalize();
-      for (const i of cand) {
-        sph.center.set(mats[i * 16 + 12], mats[i * 16 + 13] + sphY[i], mats[i * 16 + 14]); sph.radius = sphR[i];
+      for (const c of cand) {
+        const P = sources[c >> 22].P, i = c & 4194303, mats = P.mats;
+        sph.center.set(mats[i * 16 + 12], mats[i * 16 + 13] + P.sphY[i], mats[i * 16 + 14]); sph.radius = P.sphR[i];
         let ok = frustum.intersectsSphere(sph);
         sph.radius += 11;
         for (let k = 1; k <= 3 && !ok; k++) { sph.center.addScaledVector(sd, 22); ok = frustum.intersectsSphere(sph); }
-        if (ok) vis[n++] = i;
+        if (ok) vis[n++] = c;
       }
     }
     if (!dirty && n === shown.length && vis.subarray(0, n).every((v, k) => v === shown[k])) return; // same set as last frame
     shown = vis.slice(0, n); dirty = false;
     fill.fill(0);
-    for (const i of shown) {
-      const t = trees[i], m = near[t.kind], j = fill[t.kind];
+    for (const c of shown) {
+      const P = sources[c >> 22].P, i = c & 4194303, kind = P.kinds[i], m = near[kind], j = fill[kind];
       if (j >= m.instanceMatrix.count) continue;
-      m.instanceMatrix.array.set(mats.subarray(i * 16, i * 16 + 16), j * 16);
-      m.instanceColor.array.set(cols.subarray(i * 3, i * 3 + 3), j * 3);
-      fill[t.kind]++;
+      m.instanceMatrix.array.set(P.mats.subarray(i * 16, i * 16 + 16), j * 16);
+      m.instanceColor.array.set(P.cols.subarray(i * 3, i * 3 + 3), j * 3);
+      fill[kind]++;
     }
     let drawn = 0;
     near.forEach((m, k) => {
@@ -391,9 +450,7 @@ export function buildTrees(data, heightAt, buildings, ground, spawn = { x: 0, z:
   const update = cam => {
     if (at.distanceToSquared(cam) > REFILL * REFILL) refill(cam);
     cull();
-    for (const m of far) m.visible = m.boundingSphere.center.distanceTo(cam) - m.boundingSphere.radius < FAR;
+    for (const m of far) m.visible = m.boundingSphere.center.distanceTo(cam) - m.boundingSphere.radius < FAR_D;
   };
-  stats.farTriangles = Math.round(farTris);
-  window.__trees = { group, near, far, stats, list: trees }; // debug handle (bench with/without a tier)
-  return { group, update, stats };
+  return { group, near, far, add, update, stats };
 }

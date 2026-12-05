@@ -18,7 +18,7 @@ import * as THREE from 'three';
 import { U, LIGHT, FOG, palette } from './look.js';
 import { toPts, hash, area, inside, Grid } from './geom.js';
 
-const CHUNK = 250;
+const CHUNK_M = 250;
 const HOUSE = new Set(['house', 'detached', 'semidetached_house', 'terrace', 'bungalow', 'shed', 'garage', 'hut', 'cabin', 'farm', 'carport']);
 const SHOP = new Set(['commercial', 'retail', 'office', 'supermarket', 'hotel', 'bank', 'restaurant', 'kiosk']);
 const CIVIC = new Set(['church', 'chapel', 'cathedral', 'synagogue', 'mosque', 'temple', 'public', 'civic', 'school',
@@ -170,13 +170,22 @@ function classify(b, A, core, front, j) {
   return A < 330 ? 'house' : A < 900 && j < 0.6 ? 'house' : 'brick';
 }
 
-export function buildBuildings(data, heightAt, skip = new Set(), styleTransform = null) {
+const drain = g => { for (;;) { const r = g.next(); if (r.done) return r.value; } };
+export const buildBuildings = (...a) => drain(buildingsSteps(...a));
+let SHARED = null;
+// The builder as a generator (yields every few dozen footprints) so the streamed town can spread a tile over frames.
+// opts.material: share one material across calls (the streamed town: one program, one uniform set for every tile);
+// opts.chunk: batch size in metres (default 250).
+export function* buildingsSteps(data, heightAt, skip = new Set(), styleTransform = null, opts = {}) {
+  const CHUNK = opts.chunk ?? CHUNK_M;
   const chunks = new Map(), grid = new Grid(16), records = [];
+  let nb = 0;
   let extruded = 0;
   const count = {};
   const segs = [];
   for (const p of data.paths) if (p.k === 'road' && p.w >= 10) for (let i = 0; i + 3 < p.p.length; i += 2) segs.push([p.p[i], p.p[i + 1], p.p[i + 2], p.p[i + 3], p.w / 2]);
   for (const b of data.buildings) {
+    if ((++nb & 63) === 0) yield;
     const rings = b.rings.map(toPts), outer = rings[0];
     // level pad: median ground along the outline (sampled every ~4 m)
     const g = [];
@@ -208,28 +217,29 @@ export function buildBuildings(data, heightAt, skip = new Set(), styleTransform 
     // facade grammar per style: [type, wall colour, floor height, window width, bay width, roof colour, roof shape]
     let type, wall, fh, ww, bay, roofCol = rgb(palette.roof, 0.94 + j * 0.12), shape = null, variant = 0, pitch = 30;
     const lvH = b.lv ? (b.h - 1.5) / b.lv : 0;
+    const rf = b.roof == null ? undefined : b.roof === 'flat' ? null : b.roof; // a mapped or measured roof shape wins ('flat': none)
     if (cls === 'house') {
       type = T.house; wall = lit(pick(palette.houseWalls, j2), 0.025);
       fh = lvH ? Math.min(3.4, Math.max(2.6, lvH)) : 2.9; ww = 0.95; bay = 2.7 + hash(b.id + 'b') * 0.8;
       roofCol = rgb(pick(palette.houseRoofs, j3), 0.92 + j * 0.16);
-      shape = b.roof ?? (j3 < 0.72 ? 'gabled' : 'hipped'); pitch = 30 + hash(b.id + 'p') * 12;
+      shape = rf !== undefined ? rf : j3 < 0.72 ? 'gabled' : 'hipped'; pitch = 30 + hash(b.id + 'p') * 12;
       variant = hash(b.id + 's') < 0.78 ? Math.floor(hash(b.id + 'S') * 4) : 9; // 9: no shutters
       if (b.kind === 'garage' || b.kind === 'garages' || b.kind === 'shed' || A < 40) variant = 8; // outbuilding: no windows
     } else if (cls === 'shop') {
       type = T.shop; wall = lit(j2 < 0.18 ? palette.stoneWall : pick(palette.brickWalls, (j2 - 0.18) / 0.82), 0.04);
       fh = lvH ? Math.min(4.5, Math.max(3.2, lvH)) : 3.5; ww = 1.1 + hash(b.id + 'w') * 0.5; bay = ww + 1.3 + hash(b.id + 'b') * 1.0;
-      shape = b.roof ?? null;
+      shape = rf ?? null;
     } else if (cls === 'garage') {
       type = T.garage; wall = lit(palette.concrete, 0.03); fh = lvH ? Math.min(3.6, Math.max(2.8, lvH)) : 3.1; ww = 0; bay = 7.5;
       roofCol = rgb(palette.concrete, 0.82);
     } else if (cls === 'civic') {
       type = T.civic; wall = lit(CHURCH.test(b.name || '') || b.kind === 'church' ? (j2 < 0.55 ? palette.civicWhite : pick(palette.brickWalls, j3)) : pick(palette.brickWalls, j3), 0.03);
       fh = lvH ? Math.min(5, Math.max(3.2, lvH)) : 4.2; ww = 1.3; bay = 3.4;
-      roofCol = rgb(pick(palette.houseRoofs, j3), 0.9); shape = b.roof ?? 'hipped'; pitch = 32;
+      roofCol = rgb(pick(palette.houseRoofs, j3), 0.9); shape = rf !== undefined ? rf : 'hipped'; pitch = 32;
     } else {
       type = T.brick; wall = lit(pick(palette.brickWalls, j2), 0.04);
       fh = lvH ? Math.min(4.5, Math.max(2.8, lvH)) : 3.0; ww = 1.1 + hash(b.id + 'w') * 0.4; bay = ww + 1.4 + hash(b.id + 'b') * 1.0;
-      shape = b.roof ?? (!core && A < 2500 && j3 < 0.45 ? 'hipped' : null); pitch = 24;
+      shape = rf !== undefined ? rf : !core && A < 2500 && j3 < 0.45 ? 'hipped' : null; pitch = 24;
       if (shape) roofCol = rgb(pick(palette.houseRoofs, j3), 0.92 + j * 0.16);
     }
     const style = [fh, ww, bay, 0], code = type + 10 * variant;
@@ -237,6 +247,7 @@ export function buildBuildings(data, heightAt, skip = new Set(), styleTransform 
     const box = shape ? obb(outer) : null;
     const pitched = box && rings.length === 1 && A / box[6] > 0.72;
     if (pitched) {
+      if (b.pitch > 5 && b.pitch < 70) pitch = b.pitch; // a measured pitch wins (the streamed town: CT 3D Buildings)
       const rise = Math.min(box[5] / 2 * Math.tan(THREE.MathUtils.degToRad(pitch)), b.h * 0.45), eave = top - rise;
       for (const r of rings) walls(B, r, foot, eave, base, eave - base, wall, variant === 8 ? 2 : 1, style, code);
       pitchedRoof(B, box, shape, eave, rise, wall, roofCol, base, code);
@@ -255,7 +266,8 @@ export function buildBuildings(data, heightAt, skip = new Set(), styleTransform 
     }
   }
 
-  const material = buildingMaterial(), group = new THREE.Group();
+  yield;
+  const material = opts.material === true ? (SHARED ??= buildingMaterial()) : opts.material || buildingMaterial(), group = new THREE.Group();
   let triangles = 0;
   for (const B of chunks.values()) { const m = B.mesh(material); m.castShadow = true; triangles += B.P.length / 9; group.add(m); }
   return { group, grid, records, material, stats: { buildings: extruded, chunks: chunks.size, drawCalls: chunks.size, triangles, styles: count } };

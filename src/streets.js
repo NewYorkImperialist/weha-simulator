@@ -21,7 +21,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { solidMaterial } from './look.js';
 import { inside, closest, hash } from './geom.js';
 import { prototypes, signal, COL } from './streets/props.js';
-import { Markings, laneMarkings, buildCurbs, surface, roadChains, PAINT } from './roads.js';
+import { Markings, laneMarkings, buildCurbsSteps, surface, roadChains, PAINT } from './roads.js';
 
 const CELL = 300, FAR_CELL = 450; // near props per 300 m cell, lamps + signals per 450 m
 const LAMP_ROADS = new Set(['Farmington Avenue', 'LaSalle Road', 'South Main Street', 'North Main Street', 'Isham Road', 'Raymond Road', 'Memorial Road']);
@@ -72,20 +72,34 @@ function roadIndex(paths) {
 }
 const dir = s => { const dx = s.bx - s.ax, dz = s.bz - s.az, L = Math.hypot(dx, dz) || 1; return [dx / L, dz / L]; };
 
-export async function buildStreets({ data, name, heightAt, buildings, mobile, streetData = null }) {
-  const group = new THREE.Group();
-  group.name = 'streets';
-  let S = streetData;
+const drain = g => { for (;;) { const r = g.next(); if (r.done) return r.value; } };
+export async function buildStreets(opts) {
+  let S = opts.streetData;
   if (!S) {
     try {
-      const res = await fetch(`data/${encodeURIComponent(name)}-streets.json`);
+      const res = await fetch(`data/${encodeURIComponent(opts.name)}-streets.json`);
       if (!res.ok) throw new Error(res.status);
       S = await res.json();
     } catch {
-      console.info(`streets: no data/${name}-streets.json (run tools/fetch_streets.py); no street furniture`);
+      console.info(`streets: no data/${opts.name}-streets.json (run tools/fetch_streets.py); no street furniture`);
+      const group = new THREE.Group(); group.name = 'streets';
       return { group };
     }
   }
+  return drain(streetsSteps({ ...opts, streetData: S }));
+}
+
+// The builder as a generator (yields between sections) so the streamed town can spread a tile over frames.
+// surface: the roads.js field to settle on (default: the page's surface()); rect [x0, z0, x1, z1]: a streamed tile's
+// own rect. Everything is worked out from the data handed in (the tile plus a margin of its neighbours), but only what
+// stands inside rect is drawn (a signal by its junction's middle, a crosswalk by its centre), so the neighbour that
+// owns the rest makes the same decisions and nothing is drawn twice or lost at a seam. origin: the Center in this
+// frame (the downtown acorn lamps reach DOWNTOWN m from it).
+export function* streetsSteps({ data, heightAt, buildings, mobile, streetData, surface: SF = surface(), rect = null, origin = [0, 0], quiet = false, material: shared = null }) {
+  const group = new THREE.Group();
+  group.name = 'streets';
+  const S = streetData;
+  const own = (x, z) => !rect || (x >= rect[0] && x < rect[2] && z >= rect[1] && z < rect[3]);
 
   const roads = roadIndex(data.paths || []);
   const inBuilding = (x, z, pad = 0) => {
@@ -103,7 +117,7 @@ export async function buildStreets({ data, name, heightAt, buildings, mobile, st
       if (roads.onRoad(x, z, 0.1)) return null; // squeezed between two roads
     }
     // the drawn carriageway (roads.js surface field) also rounds every corner: step out of it and off the curb
-    const sf = surface();
+    const sf = SF;
     if (sf) for (let k = 0; k < 6; k++) {
       const d = sf.roadSd(x, z); if (d >= kerb - 0.05) break;
       const gx = sf.roadSd(x + 0.5, z) - sf.roadSd(x - 0.5, z), gz = sf.roadSd(x, z + 0.5) - sf.roadSd(x, z - 0.5), L = Math.hypot(gx, gz);
@@ -128,11 +142,13 @@ export async function buildStreets({ data, name, heightAt, buildings, mobile, st
   };
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), Y = new THREE.Vector3(0, 1, 0), one = new THREE.Vector3(1, 1, 1), v3 = new THREE.Vector3();
   // place a prototype with its front (+z) facing (fx, fz)
-  const put = (geo, x, z, fx, fz, far, sink = 0.05) => {
+  const put = (geo, x, z, fx, fz, far, sink = 0.05, owner = null) => {
+    if (!(owner ? own(owner[0], owner[1]) : own(x, z))) return;
     q.setFromAxisAngle(Y, Math.atan2(fx, fz));
     m4.compose(v3.set(x, heightAt(x, z) - sink, z), q, one);
     bucket(x, z, far).push(geo.clone().applyMatrix4(m4));
   };
+  yield 's-index';
   const P = prototypes(), counts = {}, count = k => { counts[k] = (counts[k] || 0) + 1; };
   const taken = []; // [x, z, r] of placed tall things, so lamps do not stand in signal poles
   const free = (x, z, r) => !taken.some(([a, b, rr]) => (a - x) ** 2 + (b - z) ** 2 < (r + rr) ** 2);
@@ -141,10 +157,11 @@ export async function buildStreets({ data, name, heightAt, buildings, mobile, st
 
   // ---- crosswalks -------------------------------------------------------------------------------------------------
   // Painted on the road surface as marking strips (roads.js): ladder bars along the road between two rails.
-  const mk = new Markings(heightAt), xw = [];
+  const mk = new Markings(heightAt, 1e5, rect), xw = [];
   const crosswalk = (cx, cz, ux, uz, span, s) => { // u = walking direction; stripes run along the road (perpendicular to u)
     if (xw.some(c => (c.x - cx) ** 2 + (c.z - cz) ** 2 < 64)) return; // one per crossing (crossing ways and nodes overlap)
     xw.push({ x: cx, z: cz, ux, uz, span, s }); placed.push(['xw', +cx.toFixed(1), +cz.toFixed(1), +ux.toFixed(2), +uz.toFixed(2), span]);
+    if (!own(cx, cz)) return;
     const vx = -uz, vz = ux, half = 1.6, P = (a, b) => [cx + ux * a + vx * b, cz + uz * a + vz * b];
     const n = Math.max(2, Math.round(span / 1.2)), step = span / n;
     for (let i = 0; i < n; i++) { const a = -span / 2 + (i + 0.5) * step; mk.strip(...P(a, -half), ...P(a, half), 0.28, PAINT.white); }
@@ -176,6 +193,7 @@ export async function buildStreets({ data, name, heightAt, buildings, mobile, st
     const [dx, dz] = dir(r.s);
     crosswalk(r.x, r.z, -dz, dx, r.s.w, r.s);
   }
+  yield 's-xwalk';
 
   // ---- traffic signals --------------------------------------------------------------------------------------------
   const clusters = [];
@@ -187,7 +205,11 @@ export async function buildStreets({ data, name, heightAt, buildings, mobile, st
     const C = [c.list.reduce((s, p) => s + p[0], 0) / c.list.length, c.list.reduce((s, p) => s + p[1], 0) / c.list.length];
     // legs: walk 15 m both ways along every road passing within 16 m
     const legs = [];
-    (data.paths || []).forEach(p => {
+    yield;
+    // (only the roads passing near: the index's candidates, in data order, so the legs come out as a full scan would)
+    const near = [...new Set([...roads.near(C[0], C[1], 16)].map(s => s.pi))].sort((a, b) => a - b);
+    near.forEach(pi => {
+      const p = data.paths[pi];
       if (p.k !== 'road' || p.w < 5.5) return;
       let best = null;
       for (let i = 0; i + 3 < p.p.length; i += 2) {
@@ -224,11 +246,12 @@ export async function buildStreets({ data, name, heightAt, buildings, mobile, st
       const reach = Math.max(3, Math.abs((x - C[0]) * rx + (z - C[1]) * rz));
       const lanes = leg.w >= 10 ? [0.3, 0.62, 0.92] : [0.35, 0.8];
       const offsets = lanes.map(f => 1.2 + (reach - 1.2) * f), armLen = offsets[offsets.length - 1] + 0.5;
-      put(signal(armLen, offsets, leg.n), x, z, leg.d[0], leg.d[1], true, 0.1);
+      put(signal(armLen, offsets, leg.n), x, z, leg.d[0], leg.d[1], true, 0.1, C);
       taken.push([x, z, 1.5]); count('signalPoles'); placed.push(['sig', +x.toFixed(1), +z.toFixed(1), +leg.d[0].toFixed(2), +leg.d[1].toFixed(2), +armLen.toFixed(1)]);
     }
     count('intersections'); placed.push(['C', +C[0].toFixed(1), +C[1].toFixed(1)]);
   }
+  yield 's-signals';
 
   // ---- stop bars: before each crosswalk at a signalised junction, across the lanes heading into it ----------------
   for (const c of xw) {
@@ -239,6 +262,7 @@ export async function buildStreets({ data, name, heightAt, buildings, mobile, st
     const fwd = cross(c.x + tx * 9, c.z + tz * 9), bwd = cross(c.x - tx * 9, c.z - tz * 9);
     if (fwd === bwd) continue; // mid-block or boxed in: no bar
     if (fwd) { tx = -tx; tz = -tz; }
+    if (!own(c.x, c.z)) continue;
     const back = 1.6 + 0.22 + 1.0 + 0.22, bx = c.x + tx * back, bz = c.z + tz * back;
     // traffic heading into the junction travels -t; its right-hand side is (tz, -tx)
     const rx = tz, rz = -tx, hw = c.s.w / 2 - 0.3;
@@ -266,7 +290,7 @@ export async function buildStreets({ data, name, heightAt, buildings, mobile, st
       const ux = (x1 - x0) / L, uz = (z1 - z0) / L;
       for (let s = carry; s < L; s += spacing) {
         const cx = x0 + ux * s, cz = z0 + uz * s;
-        if (Math.hypot(cx, cz) > DOWNTOWN) continue;
+        if (Math.hypot(cx - origin[0], cz - origin[1]) > DOWNTOWN) continue;
         const w = roads.nearest(cx, cz, 10)?.s.w ?? 9;
         for (const side of [1, -1]) {
           const off = w / 2 + 0.9, x = cx - uz * off * side, z = cz + ux * off * side;
@@ -279,6 +303,7 @@ export async function buildStreets({ data, name, heightAt, buildings, mobile, st
     }
   }
 
+  yield 's-lamps';
   // ---- small props ------------------------------------------------------------------------------------------------
   const facing = (x, z) => { // toward the nearest road, else a stable random direction
     const r = roads.nearest(x, z, 20);
@@ -317,13 +342,15 @@ export async function buildStreets({ data, name, heightAt, buildings, mobile, st
   }
 
   // ---- merge per cell ---------------------------------------------------------------------------------------------
-  const material = solidMaterial();
+  const material = shared || solidMaterial();
 
   // ---- curbs and lane lines (roads.js) ---------------------------------------------------------------------------
   // curb ramps: no curb where a crosswalk meets the kerb line
   const ramp = (x, z) => xw.some(c => { const dx = x - c.x, dz = z - c.z; return Math.abs(dx * c.ux + dz * c.uz) < c.span / 2 + 2 && Math.abs(-dx * c.uz + dz * c.ux) < 2.1; });
   const tRoads = performance.now();
-  const curbs = buildCurbs({ heightAt, material, ramp });
+  yield 's-props';
+  const curbs = yield* buildCurbsSteps({ heightAt, material, ramp, surface: SF, rect });
+  yield 's-curbs';
   group.add(curbs.group);
   const oneSegs = [];
   for (const r of S.roads || []) if (r.o) { const v = pts(r.p); for (let i = 0; i + 1 < v.length; i++) oneSegs.push([r.n, ...v[i], ...v[i + 1]]); }
@@ -333,14 +360,17 @@ export async function buildStreets({ data, name, heightAt, buildings, mobile, st
     return oneSegs.some(([n, ax, az, bx, bz]) => n === c.n && closest(x, z, ax, az, bx, bz)[2] < 16);
   };
   const onCrosswalk = (x, z) => xw.some(c => { const dx = x - c.x, dz = z - c.z; return Math.abs(dx * c.ux + dz * c.uz) < c.span / 2 + 1 && Math.abs(-dx * c.uz + dz * c.ux) < 3.2; });
-  laneMarkings(mk, surface()?.chains || roadChains(data.paths || []), oneway, onCrosswalk);
+  laneMarkings(mk, SF?.chains || roadChains(data.paths || []), oneway, onCrosswalk);
+  yield 's-lanes';
   const marks = mk.build(mobile ? 380 : 520);
+  yield 's-markbuild';
   group.add(marks.group);
-  Object.assign(counts, curbs.stats, marks.stats, { surfaceFieldMs: surface()?.ms, curbsAndLinesMs: Math.round(performance.now() - tRoads) });
+  Object.assign(counts, curbs.stats, marks.stats, { surfaceFieldMs: SF?.ms, curbsAndLinesMs: Math.round(performance.now() - tRoads) });
   let triangles = 0;
   const furniture = [];
   for (const { far, geos } of cells.values()) {
     if (!geos.length) continue;
+    if (rect) yield 's-merge';
     const g = mergeGeometries(geos); g.computeBoundingSphere();
     for (const x of geos) x.dispose();
     const mesh = new THREE.Mesh(g, material);
@@ -360,7 +390,6 @@ export async function buildStreets({ data, name, heightAt, buildings, mobile, st
     marks.update(cam);
   };
   const stats = { ...counts, meshes: furniture.length, triangles: Math.round(triangles) };
-  console.info('streets: built', stats);
-  window.__streets = { group, stats, placed }; // debug handle (bench with/without)
+  if (!quiet) { console.info('streets: built', stats); window.__streets = { group, stats, placed }; } // debug handle (bench with/without)
   return { group, update, stats };
 }

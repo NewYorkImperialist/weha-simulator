@@ -65,18 +65,27 @@ function shapes(data) {
 }
 
 // paint the shapes into a 2D context whose transform maps metres to device px; k = device px per metre
-function paintWorld(c, S, k) {
+// part: -1 everything; 0 areas and paths, 1 roads, 2 buildings (the streamed town paints a tile over three frames)
+function paintWorld(c, S, k, part = -1) {
   c.lineCap = 'round'; c.lineJoin = 'round';
   const A = S.areas, fill = (P, col) => { if (P) { c.fillStyle = col; c.fill(P); } };
-  fill(A.wood, PAL.wood); fill(A.park, PAL.park); fill(A.grass, PAL.grass); fill(A.pitch, PAL.pitch); fill(A.paving, PAL.paving); fill(A.water, PAL.water);
   const px = v => v / k; // a width in device px, in metres
+  if (part === 1) { roadsPart(); return; }
+  if (part === 2) { buildingsPart(); return; }
+  fill(A.wood, PAL.wood); fill(A.park, PAL.park); fill(A.grass, PAL.grass); fill(A.pitch, PAL.pitch); fill(A.paving, PAL.paving); fill(A.water, PAL.water);
   c.globalAlpha = Math.min(1, 0.35 + k * 0.35); c.strokeStyle = PAL.path; c.lineWidth = Math.max(2.4, px(1.1)); c.stroke(S.paths);
   c.strokeStyle = PAL.steps; c.stroke(S.steps); c.globalAlpha = 1;
+  if (part === 0) return;
+  roadsPart(); buildingsPart();
+  function roadsPart() {
   for (const r of S.roads) { c.strokeStyle = PAL.casing; c.lineWidth = Math.max(r.w + 2.2, px(r.major ? 4.5 : 3.2)); c.stroke(r.P); }
   for (const r of S.roads) { c.strokeStyle = r.major ? PAL.major : PAL.road; c.lineWidth = Math.max(r.w, px(r.major ? 3 : 1.8)); c.stroke(r.P); }
+  }
+  function buildingsPart() {
   c.save(); c.translate(px(1.2) + 1, px(1.4) + 1.4); fill(S.all, PAL.bShadow); c.restore();
   fill(S.house, PAL.house); fill(S.block, PAL.block); fill(S.landmark, PAL.landmark);
   c.strokeStyle = PAL.bEdge; c.lineWidth = px(0.8); c.stroke(S.all);
+  }
 }
 
 // ---- street-name anchors: same-name ways chained end to end, then cut into near-straight runs
@@ -159,18 +168,41 @@ const drawArrow = (c, k) => {
   c.fillStyle = '#fffaf0'; c.strokeStyle = PAL.pin; c.lineWidth = 2 * k; c.lineJoin = 'round'; c.stroke(); c.fill();
 };
 
-export function createMinimap({ data, player, camera, mobile }) {
+// The streamed town (town-world.js) passes tiles: true and then feeds it: addLayer(key, data, rect) paints one tile's
+// bitmap (data may run past rect; only rect is painted), removeLayer(key) drops it, setData(data, extent) swaps the
+// shapes the labels, pins and full map come from; label = { x, z, text } names the district on the full map.
+export function createMinimap({ data, player, camera, mobile, tiles = false, label = null }) {
   const t0 = performance.now();
-  const S = shapes(data), runs = streetRuns(data), miniRuns = runs.filter(r => r.major && r.len > 40), marks = landmarkList(data);
+  let S = shapes(data), runs = streetRuns(data), miniRuns = runs.filter(r => r.major && r.len > 40), marks = landmarkList(data);
   const OFFS = [0, 25, -25, 50, -50, 80, -80]; // metres along a run to try, from the spot nearest the player
   // painted world rect: the data's extent; the bitmap at ~0.9 m per px (desktop) or ~1.2 (phone: 1.5k px, ~9 MB)
   let X0 = Infinity, Z0 = Infinity, X1 = -Infinity, Z1 = -Infinity;
   for (const b of data.buildings) { const o = b.rings[0]; for (let i = 0; i < o.length; i += 2) { X0 = Math.min(X0, o[i]); X1 = Math.max(X1, o[i]); Z0 = Math.min(Z0, o[i + 1]); Z1 = Math.max(Z1, o[i + 1]); } }
   X0 -= 40; Z0 -= 40; X1 += 40; Z1 += 40;
-  const K = (mobile ? 1536 : 2048) / Math.max(X1 - X0, Z1 - Z0);
-  const bmp = document.createElement('canvas'); bmp.width = Math.ceil((X1 - X0) * K); bmp.height = Math.ceil((Z1 - Z0) * K);
-  { const c = bmp.getContext('2d'); c.fillStyle = PAL.ground; c.fillRect(0, 0, bmp.width, bmp.height); c.setTransform(K, 0, 0, K, -X0 * K, -Z0 * K); paintWorld(c, S, K); }
+  const layers = new Map(); // key -> { bmp, X0, Z0, K }
+  let bmp = null;
+  if (!tiles) {
+    const K = (mobile ? 1536 : 2048) / Math.max(X1 - X0, Z1 - Z0);
+    bmp = document.createElement('canvas'); bmp.width = Math.ceil((X1 - X0) * K); bmp.height = Math.ceil((Z1 - Z0) * K);
+    { const c = bmp.getContext('2d'); c.fillStyle = PAL.ground; c.fillRect(0, 0, bmp.width, bmp.height); c.setTransform(K, 0, 0, K, -X0 * K, -Z0 * K); paintWorld(c, S, K); }
+    layers.set('all', { bmp, X0, Z0, K });
+  }
   const paintMs = performance.now() - t0;
+  // a generator: yields between the shapes and the three paint passes
+  const addLayer = function* (key, d, [x0, z0, x1, z1]) { // ~0.9 m per px (phones ~1.3), like the single bitmap
+    const K = mobile ? 0.75 : 1.1, b = document.createElement('canvas'); b.width = Math.ceil((x1 - x0) * K); b.height = Math.ceil((z1 - z0) * K);
+    const Sd = shapes(d); yield;
+    const c = b.getContext('2d'); c.fillStyle = PAL.ground; c.fillRect(0, 0, b.width, b.height); c.setTransform(K, 0, 0, K, -x0 * K, -z0 * K);
+    for (const part of [0, 1, 2]) { paintWorld(c, Sd, K, part); yield; }
+    layers.set(key, { bmp: b, X0: x0, Z0: z0, K }); dirty = true;
+  };
+  const removeLayer = key => { const L = layers.get(key); if (L) { L.bmp.width = L.bmp.height = 0; layers.delete(key); dirty = true; } };
+  const setData = (d, extent = null) => {
+    // the Path2D shapes (~0.4 s for a 3x3 window) are only for the full map: made when it next opens
+    data = d; S = null; runs = streetRuns(d); miniRuns = runs.filter(r => r.major && r.len > 40); marks = landmarkList(d);
+    if (extent) [X0, Z0, X1, Z1] = extent;
+    dirty = true;
+  };
 
   // ---- the minimap element
   const el = document.createElement('canvas'); el.id = 'minimap'; el.setAttribute('aria-label', 'Map (press M)'); el.title = 'Map (M)';
@@ -198,9 +230,12 @@ export function createMinimap({ data, player, camera, mobile }) {
     ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.fillStyle = PAL.ground; ctx.fillRect(0, 0, D, D);
     // the bitmap, rotated about the player: world -> device px is scale k, rotation rot, player at the centre
     ctx.setTransform(k * cr, k * sr, -k * sr, k * cr, D / 2, D / 2); ctx.translate(-pos.x, -pos.z);
-    const rr = RANGE * 1.42, sx = Math.max(0, (pos.x - rr - X0) * K), sz = Math.max(0, (pos.z - rr - Z0) * K);
-    const sw = Math.min(bmp.width - sx, 2 * rr * K), sh = Math.min(bmp.height - sz, 2 * rr * K);
-    if (sw > 0 && sh > 0) ctx.drawImage(bmp, sx, sz, sw, sh, X0 + sx / K, Z0 + sz / K, sw / K, sh / K);
+    const rr = RANGE * 1.42;
+    for (const { bmp, X0, Z0, K } of layers.values()) {
+      const sx = Math.max(0, (pos.x - rr - X0) * K), sz = Math.max(0, (pos.z - rr - Z0) * K);
+      const sw = Math.min(bmp.width - sx, 2 * rr * K - Math.max(0, (X0 - pos.x + rr) * K)), sh = Math.min(bmp.height - sz, 2 * rr * K - Math.max(0, (Z0 - pos.z + rr) * K));
+      if (sw > 0 && sh > 0) ctx.drawImage(bmp, sx, sz, sw, sh, X0 + sx / K, Z0 + sz / K, sw / K, sh / K);
+    }
     // overlays in CSS px about the centre
     ctx.setTransform(dpr, 0, 0, dpr, D / 2, D / 2);
     const m = W / 2 / RANGE, toS = (x, z) => { const dx = x - pos.x, dz = z - pos.z; return [(dx * cr - dz * sr) * m, (dx * sr + dz * cr) * m]; };
@@ -260,7 +295,7 @@ export function createMinimap({ data, player, camera, mobile }) {
   el.addEventListener('click', e => { e.stopPropagation(); big.open(); });
 
   return {
-    canvas: el, bitmap: bmp, paintMs, runs, marks,
+    canvas: el, bitmap: bmp, paintMs, get runs() { return runs; }, get marks() { return marks; }, addLayer, removeLayer, setData, layers,
     update() { if (!big.isOpen) draw(); },
     open: big.open, close: big.close, get isOpen() { return big.isOpen; },
     get ms() { return n ? cost / n : 0; }, reset() { cost = 0; n = 0; },
@@ -301,7 +336,7 @@ export function createMinimap({ data, player, camera, mobile }) {
       const kd = s * bd;
       c.setTransform(1, 0, 0, 1, 0, 0); c.fillStyle = PAL.ground; c.fillRect(0, 0, cv.width, cv.height);
       c.setTransform(kd, 0, 0, kd, (Wc / 2 - cx * s) * bd, (Hc / 2 - cz * s) * bd);
-      paintWorld(c, S, kd);
+      paintWorld(c, S ??= shapes(data), kd);
       c.setTransform(bd, 0, 0, bd, 0, 0);
       c.textAlign = 'center'; c.textBaseline = 'middle';
       const pos = player.pos, [ppx, ppy] = toS(pos.x, pos.z);
@@ -340,7 +375,7 @@ export function createMinimap({ data, player, camera, mobile }) {
       }
       // district name when zoomed out
       if (s < 1.1) {
-        const [x, y] = toS(-40, -40), f = `600 ${s < 0.6 ? 12 : 14}px ${FONT}`, t = 'W E S T   H A R T F O R D   C E N T E R', w = measure(f, t);
+        const [x, y] = toS(label?.x ?? -40, label?.z ?? -40), f = `600 ${s < 0.6 ? 12 : 14}px ${FONT}`, t = label?.text ?? 'W E S T   H A R T F O R D   C E N T E R', w = measure(f, t);
         const cs = circlesOf(x, y - 26, 0, w, 16);
         if (free(cs)) { c.font = f; c.fillStyle = 'rgb(61 47 38 / .8)'; haloText(c, t, x, y - 26, 4); placed.push(...cs); }
       }

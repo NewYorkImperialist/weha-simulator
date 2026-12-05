@@ -227,3 +227,116 @@ export function buildTerrain(field, groundTex) {
   group.add(mesh);
   return group;
 }
+
+// ---- the streamed town (town-world.js) ---------------------------------------------------------------------------
+// The town's regional grid sampled on ONE world-aligned lattice of `cell` metres (tile edges are multiples of it), so
+// every tile's mesh is built from exactly the heightAt() samples its neighbours use: shared edges are bit-identical
+// and nothing floats or sinks. Same bilinear-then-triangle rule as makeHeightField (diagonal c-b).
+export function makeLatticeField(t, cell = 10) {
+  const { x0, z0, dx, dz, nx, nz, h } = t;
+  const grid = (x, z) => {
+    const fx = Math.min(Math.max((x - x0) / dx, 0), nx - 1.0001), fz = Math.min(Math.max((z - z0) / dz, 0), nz - 1.0001);
+    const i = fx | 0, j = fz | 0, u = fx - i, v = fz - j, k = j * nx + i;
+    return (h[k] * (1 - u) + h[k + 1] * u) * (1 - v) + (h[k + nx] * (1 - u) + h[k + nx + 1] * u) * v;
+  };
+  const heightAt = (x, z) => {
+    const fx = x / cell, fz = z / cell, i = Math.floor(fx), j = Math.floor(fz), u = fx - i, v = fz - j;
+    const X = i * cell, Z = j * cell;
+    const a = grid(X, Z), b = grid(X + cell, Z), c = grid(X, Z + cell), d = grid(X + cell, Z + cell);
+    return u + v <= 1 ? a + (b - a) * u + (c - a) * v : d + (c - d) * (1 - u) + (b - d) * (1 - v);
+  };
+  return { heightAt, grid, cell, x0, z0, W: dx * (nx - 1), D: dz * (nz - 1) };
+}
+
+// One tile of ground on the lattice: rect [x0, z0, x1, z1] (multiples of the cell), the terrain shader over the
+// tile's own painted canvas and surface field, and a 3 m skirt round the rim (hides any hairline crack where a
+// detailed tile meets the coarse far ground).
+export function buildTerrainTile(field, rect, groundTex, step = field.cell) {
+  const [rx0, rz0, rx1, rz1] = rect, n = Math.round((rx1 - rx0) / step), m = Math.round((rz1 - rz0) / step), { grid } = field;
+  const row = n + 1, pos = new Float32Array((row * (m + 1) + 2 * (n + m) * 2) * 3), idx = [];
+  let v = 0;
+  for (let j = 0; j <= m; j++) for (let i = 0; i <= n; i++) { const x = rx0 + i * step, z = rz0 + j * step; pos[v++] = x; pos[v++] = grid(x, z); pos[v++] = z; }
+  for (let j = 0; j < m; j++) for (let i = 0; i < n; i++) { const a = j * row + i, b = a + 1, c = a + row, d = c + 1; idx.push(a, c, b, c, d, b); }
+  const ring = [];
+  for (let i = 0; i <= n; i++) ring.push(i);
+  for (let j = 1; j <= m; j++) ring.push(j * row + n);
+  for (let i = n - 1; i >= 0; i--) ring.push(m * row + i);
+  for (let j = m - 1; j >= 1; j--) ring.push(j * row);
+  const base = v / 3;
+  ring.forEach(k => { pos[v++] = pos[k * 3]; pos[v++] = pos[k * 3 + 1] - 3; pos[v++] = pos[k * 3 + 2]; });
+  ring.forEach((k, q) => { const w = ring[(q + 1) % ring.length], s0 = base + q, s1 = base + (q + 1) % ring.length; idx.push(k, w, s0, w, s1, s0, k, s0, w, w, s0, s1); });
+  // normals from the height field itself (not from this tile's triangles), so both sides of a seam light alike
+  const nrm = new Float32Array(v), e = step;
+  for (let k = 0; k < v; k += 3) {
+    const x = pos[k], z = pos[k + 2], gx = (grid(x + e, z) - grid(x - e, z)) / (2 * e), gz = (grid(x, z + e) - grid(x, z - e)) / (2 * e), L = Math.hypot(gx, 1, gz);
+    nrm[k] = -gx / L; nrm[k + 1] = 1 / L; nrm[k + 2] = -gz / L;
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(pos.subarray(0, v), 3));
+  geo.setAttribute('normal', new THREE.BufferAttribute(nrm, 3));
+  geo.setIndex(idx); geo.computeBoundingSphere();
+  const mat = buildTerrainMaterial(groundTex, { x0: rx0, z0: rz0, W: rx1 - rx0, D: rz1 - rz0 });
+  groundTex.userData.terrainMaterial = mat; // grass.js hands it the turf mask
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.matrixAutoUpdate = false;
+  return mesh;
+}
+
+// The ground past the streamed tiles: the regional grid on a coarse lattice (aligned to the tiles), plus an apron to
+// the horizon, in the plain ground colour with the same light and fog. setHoles(rects) collapses the tiles a
+// detailed tile is drawing (one draw call; the vertex shader drops triangles whose tile is in the list).
+export function buildFarTerrain(field, tile = 1000, step = 50, maxHoles = 32) {
+  const { grid } = field, x0 = Math.floor(field.x0 / tile) * tile, z0 = Math.floor(field.z0 / tile) * tile;
+  const x1 = Math.ceil((field.x0 + field.W) / tile) * tile, z1 = Math.ceil((field.z0 + field.D) / tile) * tile;
+  const n = (x1 - x0) / step, m = (z1 - z0) / step, P = [], T = [];
+  const vtx = (x, z, tx, tz) => { P.push(x, grid(x, z), z); T.push(tx, tz); };
+  for (let j = 0; j < m; j++) for (let i = 0; i < n; i++) {
+    const ax = x0 + i * step, az = z0 + j * step, bx = ax + step, bz = az + step;
+    const tx = Math.floor((ax + step / 2) / tile) * tile + tile / 2, tz = Math.floor((az + step / 2) / tile) * tile + tile / 2;
+    vtx(ax, az, tx, tz); vtx(ax, bz, tx, tz); vtx(bx, az, tx, tz); vtx(ax, bz, tx, tz); vtx(bx, bz, tx, tz); vtx(bx, az, tx, tz);
+  }
+  // apron: each rim edge pushed 8 km out at its own height (never collapsed)
+  const rim = [];
+  for (let i = 0; i <= n; i++) rim.push([x0 + i * step, z0]);
+  for (let j = 1; j <= m; j++) rim.push([x1, z0 + j * step]);
+  for (let i = n - 1; i >= 0; i--) rim.push([x0 + i * step, z1]);
+  for (let j = m - 1; j >= 0; j--) rim.push([x0, z0 + j * step]);
+  const out = ([x, z]) => [x + (x <= x0 ? -8000 : x >= x1 ? 8000 : 0), z + (z <= z0 ? -8000 : z >= z1 ? 8000 : 0)];
+  for (let k = 0; k + 1 < rim.length; k++) {
+    const a = rim[k], b = rim[k + 1], A = out(a), B = out(b), ha = grid(...a), hb = grid(...b);
+    for (const [x, y, z] of [[...a, ha], [...A, ha], [...b, hb], [...b, hb], [...A, ha], [...B, hb]].map(([x, z, y]) => [x, y, z])) { P.push(x, y, z); T.push(1e7, 1e7); }
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(P, 3));
+  geo.setAttribute('aTile', new THREE.Float32BufferAttribute(T, 2));
+  geo.computeVertexNormals();
+  // flat-shaded triangles from the soup: smooth the normals by welding on position
+  { const p = geo.attributes.position, nrm = geo.attributes.normal, acc = new Map();
+    for (let i = 0; i < p.count; i++) { const k = `${p.getX(i)},${p.getZ(i)}`; const a = acc.get(k) || [0, 0, 0]; a[0] += nrm.getX(i); a[1] += nrm.getY(i); a[2] += nrm.getZ(i); acc.set(k, a); }
+    for (let i = 0; i < p.count; i++) { const a = acc.get(`${p.getX(i)},${p.getZ(i)}`), L = Math.hypot(...a) || 1; nrm.setXYZ(i, a[0] / L, a[1] / L, a[2] / L); } }
+  const holes = new Float32Array(maxHoles * 2).fill(1e8);
+  const mat = new THREE.ShaderMaterial({
+    side: THREE.DoubleSide,
+    uniforms: { ...U, uHoles: { value: holes }, uCol: { value: new THREE.Color(palette.ground) }, uTile: { value: tile / 2 } },
+    vertexShader: /* glsl */`
+      attribute vec2 aTile; uniform vec2 uHoles[${maxHoles}];
+      varying vec3 vWorld, vN;
+      void main() {
+        for (int i = 0; i < ${maxHoles}; i++) if (distance(aTile, uHoles[i]) < 1.0) { gl_Position = vec4(0.0, 0.0, -2.0, 1.0); return; }
+        vWorld = position; vN = normal; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0);
+      }`,
+    fragmentShader: /* glsl */`${LIGHT}${FOG}
+      uniform vec3 uCol; varying vec3 vWorld, vN;
+      float h21(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+      float vn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+        return mix(mix(h21(i), h21(i + vec2(1.0, 0.0)), f.x), mix(h21(i + vec2(0.0, 1.0)), h21(i + 1.0), f.x), f.y); }
+      void main() {
+        vec3 n = normalize(vN), c = uCol * (0.9 + 0.16 * vn(vWorld.xz * 0.011) + 0.06 * vn(vWorld.xz * 0.05));
+        gl_FragColor = vec4(fog(twoTone(c, n, sunShadow(vWorld, n)), vWorld), 1.0);
+        #include <colorspace_fragment>
+      }`,
+  });
+  const mesh = new THREE.Mesh(geo, mat); mesh.frustumCulled = false; mesh.matrixAutoUpdate = false; mesh.name = 'far-terrain';
+  const setHoles = rects => { holes.fill(1e8); rects.slice(0, maxHoles).forEach(([a, b, c, d], i) => { holes[i * 2] = (a + c) / 2; holes[i * 2 + 1] = (b + d) / 2; }); };
+  return { mesh, setHoles };
+}

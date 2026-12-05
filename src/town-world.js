@@ -1,308 +1,452 @@
-// Separate opt-in runtime for the tiled town candidate. The published Center scene stays on main.js's existing path.
+// town-world.js: the opt-in `?data=weha-town` route. The whole town, streamed in 1 km tiles (data/tiles/weha-town/),
+// each tile built by the SAME pipeline as the Center (main.js), so walking out of the Center is the same game.
+//
+// Per tile (rect = its 1 km square):
+//   ground    roads.js surface field (distance-field asphalt, curbs, sidewalks, lots) over the rect plus a MARGIN of the
+//             neighbours' roads, so both sides of a seam compute the same distances; ground.js paints the canvas with
+//             the neighbours' areas and world-anchored lawn patches; terrain.js meshes the rect on one world lattice
+//             (shared edge samples) with the terrain shader; grass.js turf mask (stripes, litter) and blades.
+//   buildings buildings.js over the tile's own footprints (CT 2023, or the Center's OSM footprints inside the Center
+//             bbox, with the hand-built landmarks), one shared material, 250 m chunks, collision records.
+//   trees     trees.js placement inside the rect; one tree renderer (near tier, far cells) for every tile.
+//   streets   streets.js furniture, crosswalks, curbs and lane lines from the tile's streets data plus the margin;
+//             each thing is drawn only by the tile that owns its position (Markings and curbs clip to the rect).
+// A tile is built only once its eight neighbours' data have arrived (the data ring is one tile wider than the build
+// ring), as a generator that the frame loop runs for a few ms a frame, so crossing into new tiles never stalls.
+// Tiles that leave the window are disposed: geometry, per-tile materials, canvases, data textures, minimap layer.
+//
+// Tiers: desktop keeps tiles within 1000 m of the player (the 3x3 around you), 10 m terrain lattice, 1.5 px/m ground
+// paint, 5 ms of build work a frame; phones 650 m (4-6 tiles), 20 m lattice, 1 px/m, 3 ms, canvas scale <= 1.5.
+// ?tiles=<metres> overrides the window, ?scale=<x> the canvas scale.
 import * as THREE from 'three';
-import { buildTerrainMaterial, makeHeightField } from './terrain.js';
-import { paintGround } from './ground.js';
-import { buildBuildings } from './buildings.js';
-import { buildTrees } from './trees.js';
-import { buildStreets } from './streets.js';
+import { makeLatticeField, buildTerrainTile, buildFarTerrain } from './terrain.js';
+import { paintGroundSteps } from './ground.js';
+import { buildingsSteps } from './buildings.js';
+import { placeTreesSteps, createTreeRenderer } from './trees.js';
+import { streetsSteps } from './streets.js';
+import { surfaceFieldSteps } from './roads.js';
+import { grassSteps, landmarkLowTris } from './grass.js';
 import { buildSky } from './sky.js';
 import { createPlayer } from './player.js';
 import { createTouch, guardContext, isMobile } from './touch.js';
 import { createPost } from './post.js';
 import { installDebug } from './debug.js';
-import { palette, U } from './look.js';
+import { U, solidMaterial } from './look.js';
 import { createShadows } from './shadows.js';
+import { createMinimap } from './minimap.js';
+import { setPlace } from './hud.js';
 import { LANDMARKS, buildLandmarks } from './landmarks/index.js';
+import { Grid, inside, toPts, area } from './geom.js';
 
-const TILE = 1000, RADIUS = 1, MAX_FETCHES = 3;
+const TILE = 1000, MARGIN = 40, MAX_FETCHES = 4;
+const TIERS = {
+  desk: { load: 1000, keep: 1200, lattice: 20, paint: 1.5, budget: 5, scale: 2, trees: 800 },
+  phone: { load: 650, keep: 850, lattice: 25, paint: 1, budget: 3, scale: 1.5, trees: 600 },
+};
 const $ = id => document.getElementById(id);
 const idFor = (x, z) => `x${x >= 0 ? '+' : '-'}${String(Math.abs(x)).padStart(3, '0')}_z${z >= 0 ? '+' : '-'}${String(Math.abs(z)).padStart(3, '0')}`;
 const tileCoord = (x, z) => [Math.floor(x / TILE), Math.floor(z / TILE)];
-const pts = flat => { const a = []; for (let i = 0; i + 1 < flat.length; i += 2) a.push([flat[i], flat[i + 1]]); return a; };
-
-function makeDem(field) {
-  const { x0, z0, sx, sz, cx, cz, grid } = field;
-  const pos = [], index = [];
-  for (let j = 0; j <= sz; j++) for (let i = 0; i <= sx; i++) pos.push(x0 + i * cx, grid(x0 + i * cx, z0 + j * cz), z0 + j * cz);
-  for (let j = 0; j < sz; j++) for (let i = 0; i < sx; i++) {
-    const a = j * (sx + 1) + i, b = a + 1, c = a + sx + 1, d = c + 1; index.push(a, c, b, c, d, b);
-  }
-  const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setIndex(index); geo.computeVertexNormals();
-  const mesh = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color: palette.ground, roughness: 1 }));
-  mesh.receiveShadow = true; mesh.frustumCulled = false; return mesh;
-}
-
-function makeTileTerrain(bounds, field, groundTexture, tileField) {
-  const [xmin, zmin, xmax, zmax] = bounds, { x0, z0, sx, sz, cx, cz, grid } = field, pos = [], index = [];
-  const clip = (poly, axis, edge, keepGreater) => {
-    const out = [];
-    for (let i = 0; i < poly.length; i++) {
-      const a = poly[i], b = poly[(i + 1) % poly.length], av = a[axis], bv = b[axis];
-      const ain = keepGreater ? av >= edge - 1e-8 : av <= edge + 1e-8;
-      const bin = keepGreater ? bv >= edge - 1e-8 : bv <= edge + 1e-8;
-      if (ain) out.push(a);
-      if (ain !== bin) { const t = (edge - av) / (bv - av); out.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]); }
-    }
-    return out;
-  };
-  const clipRect = poly => clip(clip(clip(clip(poly, 0, xmin, true), 0, xmax, false), 1, zmin, true), 1, zmax, false);
-  const addTri = (a, b, c, height) => {
-    const base = pos.length / 3;
-    for (const [x, z] of [a, b, c]) pos.push(x, height(x, z) + 0.035, z);
-    index.push(base, base + 1, base + 2);
-  };
-  const tri = (a, b, c) => {
-    const [ha, hb, hc] = [a, b, c].map(([x, z]) => grid(x, z));
-    const den = (b[1] - c[1]) * (a[0] - c[0]) + (c[0] - b[0]) * (a[1] - c[1]);
-    const height = (x, z) => {
-      const wa = ((b[1] - c[1]) * (x - c[0]) + (c[0] - b[0]) * (z - c[1])) / den;
-      const wb = ((c[1] - a[1]) * (x - c[0]) + (a[0] - c[0]) * (z - c[1])) / den;
-      return wa * ha + wb * hb + (1 - wa - wb) * hc;
-    };
-    const poly = clipRect([a, b, c]); if (poly.length < 3) return;
-    for (let i = 1; i + 1 < poly.length; i++) addTri(poly[0], poly[i], poly[i + 1], height);
-  };
-  const i0 = Math.max(0, Math.floor((xmin - x0) / cx)), i1 = Math.min(sx - 1, Math.floor((xmax - x0) / cx));
-  const j0 = Math.max(0, Math.floor((zmin - z0) / cz)), j1 = Math.min(sz - 1, Math.floor((zmax - z0) / cz));
-  for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
-    const ax = x0 + i * cx, bx = ax + cx, az = z0 + j * cz, bz = az + cz;
-    tri([ax, az], [ax, bz], [bx, az]); tri([ax, bz], [bx, bz], [bx, az]);
-  }
-  const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setIndex(index); geo.computeVertexNormals();
-  const mesh = new THREE.Mesh(geo, buildTerrainMaterial(groundTexture, tileField));
-  mesh.receiveShadow = true; return mesh;
-}
-
-function dispose(root) {
-  root.traverse(o => {
-    if (o.geometry) o.geometry.dispose();
-    if (o.material) for (const m of (Array.isArray(o.material) ? o.material : [o.material])) m.dispose();
-    o.userData.shadowMaterial?.dispose?.();
-  });
-}
-
-async function tileMeshes(tile, field, renderer, styleTransform, landmarkIds, coreTileIds, coreBuildings, semanticByOsm, mobile, spawn) {
-  const [xmin, zmin, xmax, zmax] = tile.bounds_local_m, { heightAt } = field;
-  const tileField = { ...field, x0: xmin, z0: zmin, W: xmax - xmin, D: zmax - zmin, paintScale: 1, styleTransform };
-  const candidates = coreTileIds.has(tile.tile_id) ? (coreBuildings.get(tile.tile_id) || []) : tile.buildings_2023.map(b => {
-    const osm = b.osm_id ? semanticByOsm.get(b.osm_id) : null;
-    const strictHeight = b.osm_id && Number.isFinite(osm?.h);
-    return { ...b, id: b.osm_id || b.id, h: strictHeight ? osm.h : b.h,
-      runtime_height_source: strictHeight ? 'OSM-derived matched height (tag/levels/heuristic; not LiDAR-measured)' : b.height_source,
-      name: b.osm_id ? (b.osm_name || osm?.name) : undefined,
-      kind: b.osm_id ? (b.osm_kind || osm?.kind) : undefined, lv: b.osm_id ? (b.osm_lv || osm?.lv) : undefined,
-      roof: b.osm_id ? (b.osm_roof || osm?.roof) : undefined };
-  });
-  const [x, z] = tile.bounds_local_m;
-  const data = { buildings: candidates, paths: tile.paths, areas: tile.areas, trees: tile.trees, terrain: { x0: x, z0: z, nx: 2, nz: 2, dx: xmax - xmin, dz: zmax - zmin } };
-  const ground = paintGround(data, tileField, renderer);
-  const buildings = buildBuildings(data, heightAt, landmarkIds, styleTransform);
-  const tileSeed = (Math.imul(Math.floor(xmin / TILE), 73856093) ^ Math.imul(Math.floor(zmin / TILE), 19349663)) >>> 0;
-  const trees = buildTrees(data, heightAt, buildings, ground, spawn, tileSeed);
-  const streets = await buildStreets({ data, name: 'weha-town', heightAt, buildings, mobile, streetData: tile.streets });
-  const group = new THREE.Group();
-  group.add(makeTileTerrain(tile.bounds_local_m, field, ground.texture, tileField), buildings.group, trees.group, streets.group);
-  return { group, buildings, trees, streets, ground, tileField };
-}
+const rectOf = (ix, iz) => [ix * TILE, iz * TILE, (ix + 1) * TILE, (iz + 1) * TILE];
+const distToRect = (x, z, [x0, z0, x1, z1]) => Math.hypot(Math.max(x0 - x, 0, x - x1), Math.max(z0 - z, 0, z - z1));
+const flatBox = (flat, b = [Infinity, Infinity, -Infinity, -Infinity]) => {
+  for (let i = 0; i + 1 < flat.length; i += 2) { b[0] = Math.min(b[0], flat[i]); b[1] = Math.min(b[1], flat[i + 1]); b[2] = Math.max(b[2], flat[i]); b[3] = Math.max(b[3], flat[i + 1]); }
+  return b;
+};
+const hits = (b, r) => b[0] <= r[2] && b[2] >= r[0] && b[1] <= r[3] && b[3] >= r[1];
+const grow = (r, m) => [r[0] - m, r[1] - m, r[2] + m, r[3] + m];
+const ROOFS = { gabled: 'gabled', gable: 'gabled', hipped: 'hipped', hip: 'hipped', pyramidal: 'pyramidal', pyramid: 'pyramidal', flat: 'flat', skillion: 'flat', shed: 'flat' };
 
 export async function runTownWorld({ canvas, bar }) {
   const fail = msg => { $('status').textContent = msg; $('loading').classList.add('error'); throw new Error(msg); };
-  bar(0.03, 'Loading West Hartford town tiles');
+  const params = new URLSearchParams(location.search), mobile = isMobile(), tier = { ...TIERS[mobile ? 'phone' : 'desk'] };
+  if (params.get('tiles')) { tier.load = +params.get('tiles'); tier.keep = tier.load + 200; }
+  bar(0.03, 'Loading West Hartford');
   const [manifestRes, terrainRes, centerRes, boundaryRes] = await Promise.all([
     fetch('data/tiles/weha-town/manifest.json'), fetch('data/tiles/weha-town/terrain.json'),
     fetch('data/weha.json'), fetch('data/west-hartford-boundary.geojson'),
   ]);
   if (!manifestRes.ok || !terrainRes.ok || !centerRes.ok || !boundaryRes.ok) fail('Could not load town tiles, Center source, or municipal boundary.');
   const [manifest, terrainData, centerData, boundaryData] = await Promise.all([manifestRes.json(), terrainRes.json(), centerRes.json(), boundaryRes.json()]);
-  const terrain = makeHeightField(terrainData.terrain), { heightAt } = terrain;
+  const field = makeLatticeField(terrainData.terrain, tier.lattice), { heightAt } = field;
   const manifestTiles = new Map(manifest.tiles.map(t => [t.tile_id, t]));
-  const mobile = isMobile(), renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
-  renderer.setPixelRatio(Math.min(devicePixelRatio, mobile ? 1.75 : 2)); guardContext(canvas);
+
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
+  renderer.setPixelRatio(Math.min(devicePixelRatio, +(params.get('scale') || tier.scale)));
+  guardContext(canvas);
   const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(55, 1, 0.3, 9000);
-  scene.add(makeDem(terrain));
-  scene.add(new THREE.HemisphereLight('#fff1d6', '#6c624d', 1.5));
-  const sun = new THREE.DirectionalLight('#ffe0aa', 2.2); sun.position.set(-400, 700, -300); scene.add(sun);
+  const far = buildFarTerrain(field, TILE, mobile ? 100 : 50); scene.add(far.mesh);
   const sky = buildSky(); scene.add(sky.mesh);
-  const townTileData = new Map(), semanticByOsm = new Map(), loaded = new Map(), pending = new Map(), queued = new Set(), failed = new Set();
-  let centerTile = '', activeFetches = 0;
-  const taskQueue = [];
+
+  // ---- the Center, in this frame (docs/town-streaming-implementation-plan.md: the stored-center transform)
   const centerScaleX = 1.0000169090553184, centerOffsetX = -1273.1944730060666, centerOffsetZ = -119.97279000036858;
   const centerToTown = (x, z) => [(x - centerOffsetX) / centerScaleX, z - centerOffsetZ];
   const townToCenter = (x, z) => [centerScaleX * x + centerOffsetX, z + centerOffsetZ];
-  const centerToTownPoint = (lat, lon) => {
-    const [lat0, lon0] = centerData.center, x = (lon - lon0) * 111320 * Math.cos(lat0 * Math.PI / 180), z = -(lat - lat0) * 110574;
-    return centerToTown(x, z);
-  };
-  const centerTiles = new Set(), centerBuildings = new Map();
+  const [townLat0, townLon0] = manifest.center, townKx = 111320 * Math.cos(townLat0 * Math.PI / 180);
+  const llToTown = (lat, lon) => [(lon - townLon0) * townKx, -(lat - townLat0) * 110574];
   const [south, west, north, east] = centerData.bbox;
-  const bboxTown = [[south, west], [south, east], [north, west], [north, east]].map(([lat, lon]) => centerToTownPoint(lat, lon));
-  const cx0 = Math.floor(Math.min(...bboxTown.map(p => p[0])) / TILE), cx1 = Math.floor(Math.max(...bboxTown.map(p => p[0])) / TILE);
-  const cz0 = Math.floor(Math.min(...bboxTown.map(p => p[1])) / TILE), cz1 = Math.floor(Math.max(...bboxTown.map(p => p[1])) / TILE);
-  for (let x = cx0; x <= cx1; x++) for (let z = cz0; z <= cz1; z++) centerTiles.add(idFor(x, z));
+  const [cbx0, cbz1] = llToTown(south, west), [cbx1, cbz0] = llToTown(north, east), centerBox = [cbx0, cbz0, cbx1, cbz1];
+  const inCenterBox = (x, z) => x >= cbx0 && x < cbx1 && z >= cbz0 && z < cbz1;
+  const centerOrigin = centerToTown(0, 0);
+  // the Center's footprints (LiDAR heights, landmark ids) in town metres, by tile of their middle
+  const centerBuildings = new Map(), centerGrid = new Grid(32), centerIds = new Set();
   for (const b of centerData.buildings) {
-    const transformed = { ...b, rings: b.rings.map(r => {
-      const out = []; for (let i = 0; i + 1 < r.length; i += 2) out.push(...centerToTown(r[i], r[i + 1])); return out;
-    }) };
-    const outer = transformed.rings[0], x = outer.filter((_, i) => i % 2 === 0).reduce((a, v) => a + v, 0) / (outer.length / 2);
-    const z = outer.filter((_, i) => i % 2 === 1).reduce((a, v) => a + v, 0) / (outer.length / 2), id = idFor(...tileCoord(x, z));
-    if (!centerBuildings.has(id)) centerBuildings.set(id, []); centerBuildings.get(id).push(transformed);
+    const rings = b.rings.map(r => { const o = []; for (let i = 0; i + 1 < r.length; i += 2) o.push(...centerToTown(r[i], r[i + 1])); return o; });
+    const bx = flatBox(rings[0]), id = idFor(...tileCoord((bx[0] + bx[2]) / 2, (bx[1] + bx[3]) / 2)), t = { ...b, rings };
+    (centerBuildings.get(id) ?? centerBuildings.set(id, []).get(id)).push(t);
+    centerGrid.add({ rings: rings.map(toPts) }, ...bx); centerIds.add(b.id);
   }
   const landmarkIds = new Set(Object.keys(LANDMARKS));
+  const heightAtCenter = (x, z) => heightAt(...centerToTown(x, z));
   const landmarkSource = { buildings: centerData.buildings.filter(b => landmarkIds.has(b.id)), paths: centerData.paths, areas: [] };
-  const heightAtCenter = (x, z) => { const [tx, tz] = centerToTown(x, z); return heightAt(tx, tz); };
-  const landmarkRecords = buildBuildings(landmarkSource, heightAtCenter, landmarkIds).records;
+  const landmarkRecords = (() => { const g = buildingsSteps(landmarkSource, heightAtCenter, landmarkIds); for (;;) { const r = g.next(); if (r.done) return r.value.records; } })();
   const landmarkBuilt = buildLandmarks(landmarkRecords, heightAtCenter);
   const landmarkRoot = new THREE.Group();
   landmarkRoot.position.set(-centerOffsetX / centerScaleX, 0, -centerOffsetZ);
   landmarkRoot.scale.x = 1 / centerScaleX; landmarkRoot.add(landmarkBuilt.group); scene.add(landmarkRoot);
+  landmarkBuilt.group.traverse(o => { if (o.isMesh) o.castShadow = true; });
+  const lowTris = landmarkLowTris(landmarkRoot, heightAt); // grass stays off plinths, porches and steps
+
+  // ---- the municipal boundary: where tiles exist and where the player may walk
   const boundaryFeature = boundaryData.features?.[0]?.geometry;
   const boundaryLL = boundaryFeature?.type === 'Polygon' ? boundaryFeature.coordinates[0] : boundaryFeature?.coordinates?.[0]?.[0];
   if (!boundaryLL?.length) fail('The municipal boundary file has no exterior ring.');
-  const [townLat0, townLon0] = manifest.center, townKx = 111320 * Math.cos(townLat0 * Math.PI / 180);
-  const boundary = boundaryLL.map(([lon, lat]) => [(lon - townLon0) * townKx, -(lat - townLat0) * 110574]);
-  const withinBoundary = (x, z) => {
-    let inside = false;
-    for (let i = 0, j = boundary.length - 1; i < boundary.length; j = i++) {
-      const [xi, zi] = boundary[i], [xj, zj] = boundary[j];
-      if ((zi > z) !== (zj > z) && x < (xj - xi) * (z - zi) / (zj - zi) + xi) inside = !inside;
-    }
-    return inside;
+  const boundary = boundaryLL.map(([lon, lat]) => llToTown(lat, lon)), boundaryBox = flatBox(boundary.flat());
+  const withinBoundary = (x, z) => inside([boundary], x, z);
+  const covered = new Map();
+  const tileCovered = r => { const k = r.join(); if (!covered.has(k)) covered.set(k, coveredNow(r)); return covered.get(k); };
+  const coveredNow = r => {
+    if (!hits(boundaryBox, r)) return false;
+    for (let x = r[0]; x <= r[2]; x += 100) for (let z = r[1]; z <= r[3]; z += 100) if (withinBoundary(x, z)) return true;
+    return boundary.some(([x, z]) => x >= r[0] && x <= r[2] && z >= r[1] && z <= r[3]);
   };
-  const segmentHitsRect = (a, b, xmin, zmin, xmax, zmax) => {
-    const dx = b[0] - a[0], dz = b[1] - a[1], p = [-dx, dx, -dz, dz], q = [a[0] - xmin, xmax - a[0], a[1] - zmin, zmax - a[1]];
-    let lo = 0, hi = 1;
-    for (let i = 0; i < 4; i++) {
-      if (Math.abs(p[i]) < 1e-10) { if (q[i] < 0) return false; continue; }
-      const t = q[i] / p[i];
-      if (p[i] < 0) { if (t > hi) return false; lo = Math.max(lo, t); }
-      else { if (t < lo) return false; hi = Math.min(hi, t); }
-    }
-    return hi >= lo;
-  };
-  const tileCovered = (xmin, zmin, xmax, zmax) => {
-    if (withinBoundary((xmin + xmax) / 2, (zmin + zmax) / 2)) return true;
-    if (boundary.some(([x, z]) => x >= xmin && x <= xmax && z >= zmin && z <= zmax)) return true;
-    if ([[xmin,zmin],[xmin,zmax],[xmax,zmin],[xmax,zmax]].some(([x,z]) => withinBoundary(x,z))) return true;
-    for (let i = 0; i + 1 < boundary.length; i++) if (segmentHitsRect(boundary[i], boundary[i + 1], xmin, zmin, xmax, zmax)) return true;
-    return false;
-  };
-  const manager = {
-    desired: new Set(),
-    buildingIndex: { at(x, z) { const all = []; for (const t of loaded.values()) all.push(...t.buildings.grid.at(x, z)); return all; } },
-    plan(x, z) {
-      const [cx, cz] = tileCoord(x, z), center = idFor(cx, cz);
-      if (center === centerTile) return; centerTile = center;
-      const next = new Set();
-      for (let ix = cx - RADIUS; ix <= cx + RADIUS; ix++) for (let iz = cz - RADIUS; iz <= cz + RADIUS; iz++) {
-        const id = idFor(ix, iz), x0 = ix * TILE, z0 = iz * TILE;
-        if (manifestTiles.has(id) || tileCovered(x0, z0, x0 + TILE, z0 + TILE)) next.add(id);
-      }
-      this.desired = next;
-      landmarkRoot.visible = [...next].some(id => centerTiles.has(id));
-      for (const [id, t] of loaded) if (!next.has(id)) {
-        scene.remove(t.group); dispose(t.group); t.ground.texture.userData.surface.tex.dispose(); t.ground.texture.dispose(); loaded.delete(id); townTileData.delete(id);
-        for (const b of t.tile.osm_buildings || []) if (semanticByOsm.get(b.id) === b) semanticByOsm.delete(b.id);
-      }
-      for (const id of failed) if (!next.has(id)) failed.delete(id);
-      for (const [id, p] of pending) if (!next.has(id)) p.abort.abort();
-      for (const id of next) if (!loaded.has(id) && !pending.has(id) && !queued.has(id) && !failed.has(id)) { queued.add(id); taskQueue.push(id); }
-      pump();
-    },
-  };
+
+  // ---- shared drawing state
+  const treeR = createTreeRenderer({ farCell: 1000 / 3, far: tier.trees }); scene.add(treeR.group);
+  const streetMat = solidMaterial(), grassClock = { value: 0 };
   const styleTransform = townToCenter;
-  const pump = () => {
-    while (activeFetches < MAX_FETCHES && taskQueue.length) {
-      const id = taskQueue.shift(); queued.delete(id); if (!manager.desired.has(id) || pending.has(id)) continue;
-      const row = manifestTiles.get(id);
-      if (!row) {
-        const [ix, iz] = id.match(/x([+-]\d+)_z([+-]\d+)/).slice(1).map(Number), x0 = ix * TILE, z0 = iz * TILE;
-        if (!tileCovered(x0, z0, x0 + TILE, z0 + TILE)) continue;
-        const tile = { tile_id: id, bounds_local_m: [x0, z0, x0 + TILE, z0 + TILE], areas: [], paths: [], trees: [],
-          buildings_2023: [], osm_buildings: [], streets: { sidewalks: [], roads: [], crossings: [], signals_dir: [], nodes: {} }, credits: manifest.credits };
-        pending.set(id, { abort: new AbortController() }); activeFetches++;
-        tileMeshes(tile, terrain, renderer, styleTransform, landmarkIds, centerTiles, centerBuildings, semanticByOsm, mobile, spawn)
-          .then(built => {
-            if (!manager.desired.has(id)) { dispose(built.group); built.ground.texture.userData.surface.tex.dispose(); built.ground.texture.dispose(); return; }
-            scene.add(built.group); loaded.set(id, { ...built, tile });
-          }).catch(e => { failed.add(id); console.warn('empty town tile build failed', id, e); })
-          .finally(() => { pending.delete(id); activeFetches--; pump(); });
-        continue;
+
+  // ---- tiles
+  // T: { id, ix, iz, rect, state: fetching | data | none | error | queued | building | built, data, built, ms }
+  const tiles = new Map(), semanticByOsm = new Map();
+  let fetching = 0, building = null;
+  const stats = { built: 0, disposed: 0, builds: [], phase: {}, maxStep: 0, maxStepAt: '', frames: [], fetchMs: [] };
+  const tileAt = id => { let T = tiles.get(id); if (!T) { const [ix, iz] = id.match(/x([+-]\d+)_z([+-]\d+)/).slice(1).map(Number); tiles.set(id, T = { id, ix, iz, rect: rectOf(ix, iz), state: 'new' }); } return T; };
+  const neighbours = T => { const out = []; for (let dx = -1; dx <= 1; dx++) for (let dz = -1; dz <= 1; dz++) if (dx || dz) out.push(tileAt(idFor(T.ix + dx, T.iz + dz))); return out; };
+  const hasData = T => T.state !== 'new' && T.state !== 'fetching';
+
+  // prepare a fetched tile: bounding boxes for the margin queries, footprints chosen and normalised
+  const prepare = (T, raw) => {
+    const d = { paths: raw.paths || [], areas: raw.areas || [], trees: raw.trees || [], streets: raw.streets || {}, rawBuildings: raw.buildings_2023 || [] };
+    for (const p of d.paths) p.box = flatBox(p.p);
+    for (const a of d.areas) a.box = flatBox(a.rings[0]);
+    const s = d.streets;
+    for (const k of ['roads', 'crossings', 'sidewalks']) s[k] = (s[k] || []).map(r => (Array.isArray(r) ? { p: r, box: flatBox(r) } : { ...r, box: flatBox(r.p) }));
+    s.nodes = s.nodes || {};
+    for (const b of raw.osm_buildings || []) semanticByOsm.set(b.id, b);
+    T.osm = raw.osm_buildings || [];
+    T.data = d;
+  };
+  // footprints a tile builds (done at build time, when the neighbours' OSM records have arrived too)
+  const footprints = T => {
+    const out = [];
+    const measured = b => /lidar|ct3d|measured/i.test(b.height_source || '');
+    for (const b of T.data.rawBuildings) {
+      const bx = flatBox(b.rings[0]), cx = (bx[0] + bx[2]) / 2, cz = (bx[1] + bx[3]) / 2;
+      if (inCenterBox(cx, cz) || (b.osm_id && centerIds.has(b.osm_id)) || centerGrid.at(cx, cz).some(r => inside(r.rings, cx, cz))) continue; // the Center's own footprints stand here
+      const osm = b.osm_id ? semanticByOsm.get(b.osm_id) : null, ct3d = b.height_source === 'ct3d-2023';
+      // measured (CT 3D Buildings 2023): the record's own height, roof and pitch; OSM only for name, kind and levels.
+      // roof_shape 'flat' is passed as 'flat' (buildings.js: no pitched roof), 'mixed' left to the builder.
+      const h = ct3d || measured(b) ? b.h : Number.isFinite(osm?.h) ? osm.h : b.h;
+      const roof = ct3d ? (b.roof ? ROOFS[b.roof] : b.roof_shape === 'flat' ? 'flat' : undefined) : ROOFS[String(b.roof ?? osm?.roof ?? '').toLowerCase()];
+      const pitch = ct3d && b.roof ? b.roof_pitch : undefined;
+      const lv = b.lv ?? b.levels ?? (b.osm_id ? (b.osm_lv || osm?.lv) : undefined);
+      out.push({ id: b.osm_id || b.id, h: Math.max(2.5, h || 6), rings: b.rings, name: b.osm_id ? (b.osm_name || osm?.name) : undefined,
+        kind: b.osm_id ? (b.osm_kind || osm?.kind) : undefined, lv, roof, pitch, height_source: b.height_source });
+    }
+    for (const b of centerBuildings.get(T.id) || []) out.push(b);
+    return out;
+  };
+
+  const fetchTile = T => {
+    const row = manifestTiles.get(T.id);
+    if (!row) { T.state = tileCovered(T.rect) ? 'data' : 'none'; prepare(T, {}); return; }
+    T.state = 'fetching'; fetching++;
+    const t0 = performance.now();
+    fetch(`data/tiles/weha-town/${row.file}`).then(r => { if (!r.ok) throw new Error(`${r.status}`); return r.json(); })
+      .then(raw => { prepare(T, raw); T.state = 'data'; stats.fetchMs.push(Math.round(performance.now() - t0)); })
+      .catch(e => { console.warn('town: tile unavailable', T.id, e); prepare(T, {}); T.state = 'error'; })
+      .finally(() => { fetching--; });
+  };
+
+  // the data a tile builds from: its own, plus everything of its neighbours' that reaches within MARGIN of its rect
+  const assemble = T => {
+    const ex = grow(T.rect, MARGIN), D = T.data, near = neighbours(T).filter(n => n.data);
+    const pick = (list, key) => { const out = list.slice(); for (const n of near) for (const f of n.data[key]) if (hits(f.box, ex)) out.push(f); return out; };
+    const paths = pick(D.paths, 'paths'), areas = D.areas.slice();
+    for (const n of near) for (const a of n.data.areas) if (hits(a.box, T.rect)) areas.push(a);
+    const own = T.foot = footprints(T), maskB = own.slice();
+    for (const n of near) for (const b of n.foot ?? (n.foot = n.data ? footprints(n) : [])) if (hits(flatBox(b.rings[0]), ex)) maskB.push(b);
+    const S = D.streets, streets = { nodes: {} };
+    for (const k of ['roads', 'crossings', 'sidewalks']) {
+      streets[k] = (S[k] || []).slice();
+      for (const n of near) for (const r of n.data.streets[k] || []) if (hits(r.box, ex)) streets[k].push(r);
+    }
+    for (const [k, flat] of Object.entries(S.nodes)) streets.nodes[k] = flat.slice();
+    for (const n of near) for (const [k, flat] of Object.entries(n.data.streets.nodes || {})) {
+      const o = streets.nodes[k] ?? (streets.nodes[k] = []);
+      for (let i = 0; i + 1 < flat.length; i += 2) if (flat[i] >= ex[0] && flat[i] <= ex[2] && flat[i + 1] >= ex[1] && flat[i + 1] <= ex[3]) o.push(flat[i], flat[i + 1]);
+    }
+    streets.roads = streets.roads.map(r => ({ ...r, p: r.p })); streets.crossings = streets.crossings.map(r => r.p); streets.sidewalks = streets.sidewalks.map(r => r.p);
+    return { paths, areas, own, maskB, trees: D.trees, streets };
+  };
+
+  // ---- one tile, as a generator: every yield is a point where the frame may end
+  let phase = '';
+  function* buildTile(T) {
+    phase = 'assemble';
+    const rect = T.rect, [x0, z0, x1, z1] = rect, seed = (Math.imul(T.ix, 73856093) ^ Math.imul(T.iz, 19349663)) >>> 0;
+    const A = assemble(T);
+    yield;
+    const fieldRect = { x0: x0 - MARGIN, z0: z0 - MARGIN, W: x1 - x0 + 2 * MARGIN, D: z1 - z0 + 2 * MARGIN };
+    phase = 'surface';
+    const surface = yield* surfaceFieldSteps({ paths: A.paths, areas: A.areas, buildings: A.maskB }, fieldRect, renderer, styleTransform, { local: true, splitCore: true });
+    const tileField = { x0, z0, W: x1 - x0, D: z1 - z0, paintScale: tier.paint, heightAt, styleTransform };
+    phase = 'ground';
+    const ground = yield* paintGroundSteps({ areas: A.areas, paths: A.paths }, tileField, renderer, { surface, world: true, seed });
+    phase = 'buildings';
+    const buildings = yield* buildingsSteps({ buildings: A.own, paths: A.paths }, heightAt, landmarkIds, styleTransform, { material: true, chunk: 500 });
+    // masks see the neighbours' footprints too (no tree or lamp in a house just over the seam)
+    const maskGrid = new Grid(16), maskRecords = [];
+    for (const r of buildings.records) { maskGrid.add(r, ...r.box); maskRecords.push(r); }
+    for (const b of A.maskB) if (!A.own.includes(b)) { const rings = b.rings.map(toPts), bx = flatBox(b.rings[0]), r = { rings, box: bx }; maskGrid.add(r, ...bx); maskRecords.push(r); }
+    const masks = { grid: maskGrid, records: maskRecords };
+    yield;
+    phase = 'trees';
+    const place = yield* placeTreesSteps({ trees: A.trees, areas: A.areas, paths: A.paths, terrain: { x0, z0, dx: x1 - x0, dz: z1 - z0, nx: 2, nz: 2 } },
+      heightAt, masks, ground, spawn, seed, { rect });
+    ground.release();
+    phase = 'streets';
+    const streets = yield* streetsSteps({ data: { paths: A.paths }, heightAt, buildings: masks, mobile, streetData: A.streets, surface, rect, origin: centerOrigin, quiet: true, material: streetMat });
+    const centerTile = hits(centerBox, rect);
+    phase = 'terrain';
+    const terrain = buildTerrainTile(field, rect, ground.texture); // (before the grass: it hands the terrain its turf mask)
+    yield;
+    phase = 'grass';
+    const grass = yield* grassSteps({ data: { buildings: A.maskB, areas: A.areas }, field: { ...tileField, heightAt }, ground, mobile, rect, lowTris: centerTile ? lowTris : null, clock: grassClock, lazy: true, quiet: true });
+    yield;
+    phase = 'upload'; renderer.initTexture(ground.texture); yield;
+    renderer.initTexture(surface.tex); yield;
+    if (grass.mask?.tex) { renderer.initTexture(grass.mask.tex); yield; }
+    ground.canvas.width = ground.canvas.height = 1; // uploaded: free the 2D canvas (the texture lives on the GPU)
+    surface.road = null; // (curbs and props are placed; grass reads the field's bytes, which stay)
+    // the minimap's bitmap of this tile
+    phase = 'minimap'; yield* minimap.addLayer(T.id, { buildings: A.maskB, paths: A.paths, areas: A.areas }, rect);
+    yield;
+    // named roads (for the HUD) and named areas
+    const streetSegs = [];
+    for (const p of T.data.paths) if (p.n && p.k === 'road') for (let i = 0; i + 3 < p.p.length; i += 2) streetSegs.push([p.p[i], p.p[i + 1], p.p[i + 2], p.p[i + 3], p.w / 2 + 5, p.n]);
+    const named = T.data.areas.filter(a => a.name && a.k !== 'paving').map(a => ({ name: a.name, rings: a.rings.map(toPts), box: a.box, size: Math.abs(area(toPts(a.rings[0]))) }));
+    return { terrain, buildings, streets, grass, ground, surface, place, streetSegs, named, osm: T.osm,
+      bytes: Math.round(((x1 - x0) * tier.paint) ** 2 * 4 * 1.33 + surface.nx * surface.nz * 4 * 1.33 + (x1 - x0) * (z1 - z0) * 4) };
+  }
+
+  // put a finished tile in the world
+  const attach = (T, B) => {
+    const group = new THREE.Group(); group.name = `tile:${T.id}`;
+    B.terrain.receiveShadow = true;
+    group.add(B.terrain, B.buildings.group, B.streets.group, B.grass.mesh);
+    scene.add(group);
+    B.group = group; B.trees = treeR.add(B.place);
+    T.built = B; T.state = 'built';
+    let bytes = 0; group.traverse(o => { if (o.geometry) for (const a of Object.values(o.geometry.attributes)) bytes += a.array?.byteLength || 0; });
+    B.geoBytes = bytes;
+    far.setHoles([...tiles.values()].filter(t => t.state === 'built').map(t => t.rect));
+    shadows?.rescan(); forceShadow = true;
+    stats.built++;
+  };
+  const detach = T => {
+    const B = T.built; if (!B) return;
+    scene.remove(B.group);
+    B.group.traverse(o => { if (o.geometry && !o.geometry.userData.shared) o.geometry.dispose(); });
+    B.terrain.material.dispose();
+    B.ground.texture.dispose(); B.surface.tex.dispose(); B.grass.dispose();
+    B.trees.remove(); minimap.removeLayer(T.id);
+    T.built = null; T.state = 'data';
+    far.setHoles([...tiles.values()].filter(t => t.state === 'built').map(t => t.rect));
+    shadows?.rescan(); forceShadow = true;
+    stats.disposed++;
+  };
+
+  // ---- the window: which tiles to build, which to keep, which data to fetch
+  let desired = new Set();
+  const plan = (x, z) => {
+    const [cx, cz] = tileCoord(x, z), next = new Set(), R = Math.ceil(tier.keep / TILE);
+    for (let ix = cx - R; ix <= cx + R; ix++) for (let iz = cz - R; iz <= cz + R; iz++) {
+      const r = rectOf(ix, iz), d = distToRect(x, z, r), id = idFor(ix, iz);
+      if (d > tier.keep) continue;
+      if (d > tier.load && !tiles.get(id)?.built) continue; // keep what is built a little further than we start building
+      if (manifestTiles.has(id) || tileCovered(r)) next.add(id);
+    }
+    desired = next;
+    for (const T of tiles.values()) if (T.built && !desired.has(T.id)) detach(T);
+    if (building && !desired.has(building.T.id)) { building = null; } // (its half-built objects are dropped: nothing was added yet)
+    // data ring: the desired tiles and their neighbours
+    const need = new Set();
+    for (const id of desired) { const T = tileAt(id); need.add(T); for (const n of neighbours(T)) need.add(n); }
+    for (const T of need) if (T.state === 'new' && fetching < MAX_FETCHES) fetchTile(T);
+    // forget the data of tiles far outside the ring
+    for (const T of tiles.values()) if (!need.has(T) && hasData(T) && !T.built && distToRect(x, z, T.rect) > tier.keep + 2 * TILE) {
+      for (const b of T.osm || []) if (semanticByOsm.get(b.id) === b) semanticByOsm.delete(b.id);
+      tiles.delete(T.id);
+    }
+  };
+  const nextBuild = (x, z) => {
+    let best = null, bd = Infinity;
+    for (const id of desired) {
+      const T = tileAt(id);
+      if (T.built || T.state === 'none' || T.state === 'error' || !hasData(T) || !neighbours(T).every(hasData)) continue;
+      const d = distToRect(x, z, T.rect); if (d < bd) { bd = d; best = T; }
+    }
+    return best;
+  };
+  // run build work for up to `ms` this frame
+  const pump = ms => {
+    const t0 = performance.now();
+    for (;;) {
+      if (!building) {
+        const T = nextBuild(player.pos.x, player.pos.z); if (!T) return;
+        building = { T, gen: buildTile(T), t0: performance.now(), cpu: 0, steps: 0, max: 0 };
       }
-      const abort = new AbortController(); pending.set(id, { abort }); activeFetches++;
-      let retryAborted = false, tileData = null;
-      fetch(`data/tiles/weha-town/${row.file}`, { signal: abort.signal }).then(r => {
-        if (!r.ok) throw new Error(`Tile ${id} fetch failed (${r.status})`); return r.json();
-      }).then(async tile => {
-        if (!manager.desired.has(id)) return;
-        tileData = tile;
-        for (const b of tile.osm_buildings) semanticByOsm.set(b.id, b);
-        const built = await tileMeshes(tile, terrain, renderer, styleTransform, landmarkIds, centerTiles, centerBuildings, semanticByOsm, mobile, spawn);
-        if (!manager.desired.has(id)) { dispose(built.group); built.ground.texture.userData.surface.tex.dispose(); built.ground.texture.dispose(); return; }
-        scene.add(built.group); loaded.set(id, { ...built, tile }); townTileData.set(id, tile);
-      }).catch(e => {
-        if (e.name === 'AbortError') retryAborted = true;
-        else {
-          failed.add(id);
-          if (tileData && !loaded.has(id)) for (const b of tileData.osm_buildings || []) if (semanticByOsm.get(b.id) === b) semanticByOsm.delete(b.id);
-          console.warn('town tile unavailable', id, e);
-        }
-      })
-        .finally(() => {
-          pending.delete(id); activeFetches--;
-          if (retryAborted && manager.desired.has(id) && !loaded.has(id) && !queued.has(id)) { queued.add(id); taskQueue.push(id); }
-          pump();
-        });
+      const s0 = performance.now();
+      let r;
+      try { r = building.gen.next(); } catch (e) { console.error('town: tile build failed', building.T.id, e); building.T.state = 'error'; building = null; continue; }
+      const dt = performance.now() - s0;
+      building.cpu += dt; building.steps++; if (dt > building.max) { building.max = dt; building.maxPhase = phase; }
+      const ph = typeof r.value === 'string' && !r.done ? `${phase}:${r.value}` : phase;
+      stats.phase[ph] = Math.max(stats.phase[ph] || 0, +dt.toFixed(1));
+      if (dt > stats.maxStep && loaded) { stats.maxStep = dt; stats.maxStepAt = building.T.id; }
+      if (r.done) {
+        const a0 = performance.now(); attach(building.T, r.value); const at = performance.now() - a0;
+        stats.builds.push({ id: building.T.id, cpuMs: Math.round(building.cpu + at), wallMs: Math.round(performance.now() - building.t0), steps: building.steps, maxStepMs: +Math.max(building.max, at).toFixed(1), maxPhase: building.maxPhase, attachMs: +at.toFixed(1) });
+        building = null;
+      }
+      if (performance.now() - t0 > ms) return;
     }
   };
 
-  // Transform the saved production Center spawn into the town candidate frame.
+  // ---- the player, camera, shadows, post
   const [spawnX, spawnZ] = centerToTown(centerData.spawn.x, centerData.spawn.z);
   const spawn = { x: spawnX, z: spawnZ };
-  manager.plan(spawn.x, spawn.z);
-  const buildings = { grid: manager.buildingIndex };
-  const player = createPlayer({ camera, dom: canvas, heightAt, buildings, canMove: (x, z) => withinBoundary(x, z) && loaded.has(idFor(...tileCoord(x, z))) });
+  const builtAt = (x, z) => tiles.get(idFor(...tileCoord(x, z)))?.built;
+  const buildingIndex = { at(x, z) {
+    const out = [];
+    for (const T of tiles.values()) if (T.built && x >= T.rect[0] - 60 && x <= T.rect[2] + 60 && z >= T.rect[1] - 60 && z <= T.rect[3] + 60) for (const b of T.built.buildings.grid.at(x, z)) out.push(b);
+    return out;
+  } };
+  const player = createPlayer({ camera, dom: canvas, heightAt, buildings: { grid: buildingIndex }, canMove: (x, z) => withinBoundary(x, z) && !!builtAt(x, z) });
   player.go(spawn.x, spawn.z); player.look(centerData.spawn.yaw || 0, centerData.spawn.pitch ?? -0.08); scene.add(player.rig);
   if (centerData.spawn.title) {
     $('arrive').innerHTML = '<b></b><i></i>'; $('arrive').firstChild.textContent = centerData.spawn.title;
     $('arrive').lastChild.textContent = centerData.spawn.sub || ''; setTimeout(() => $('arrive').classList.add('gone'), 4500);
   }
   createTouch({ canvas, look: player.turn, setMove: player.setMove, setSprint: player.setSprint, jump: player.jump, zoomBy: player.zoomBy });
-  landmarkBuilt.group.traverse(o => { if (o.isMesh) o.castShadow = true; });
   { let any = false; player.rig.traverse(o => { if (o.castShadow) any = true; }); if (!any) player.rig.traverse(o => { if (o.isMesh) o.castShadow = true; }); }
-  const shadows = createShadows({ renderer, scene, camera, sunDir: U.uSunDir.value, heightAt, dynamic: [player.rig], mobile });
+  let shadows = null;
+  shadows = createShadows({ renderer, scene, camera, sunDir: U.uSunDir.value, heightAt, dynamic: [player.rig], mobile });
   const post = createPost({ renderer, scene, camera, mobile, before: () => shadows.render(player.pos) });
   const resize = () => { const w = innerWidth || 1280, h = innerHeight || 800; renderer.setSize(w, h); camera.aspect = w / h; camera.updateProjectionMatrix(); post.resize(w, h); };
   addEventListener('resize', resize); resize();
 
+  // ---- the minimap: one bitmap per tile; labels and the full map from the loaded tiles' data
+  const minimap = createMinimap({ data: { buildings: [], paths: [], areas: [], center: manifest.center }, player, camera, mobile, tiles: true,
+    label: { x: centerOrigin[0] - 40, z: centerOrigin[1] - 40, text: 'W E S T   H A R T F O R D   C E N T E R' } });
+  let mapKey = '';
+  const refreshMapData = () => {
+    const built = [...tiles.values()].filter(t => t.built), key = built.map(t => t.id).sort().join();
+    if (key === mapKey) return; mapKey = key;
+    const d = { buildings: [], paths: [], areas: [], center: manifest.center };
+    for (const T of built) { d.paths.push(...T.data.paths); d.areas.push(...T.data.areas); d.buildings.push(...(T.foot ?? (T.foot = footprints(T)))); }
+    minimap.setData(d, [boundaryBox[0] - 200, boundaryBox[1] - 200, boundaryBox[2] + 200, boundaryBox[3] + 200]);
+  };
+
+  // ---- where am I: building, street, named area, district
+  const DISTRICTS = [['West Hartford Center', ...centerOrigin, 650], ['Bishops Corner', ...llToTown(41.7890, -72.7472), 600], ['Elmwood', ...llToTown(41.7365, -72.7395), 800],
+    ['Park Road', ...llToTown(41.7650, -72.7150), 450], ['Elizabeth Park', ...llToTown(41.7790, -72.7195), 450]];
   let placeAt = 0;
   const updatePlace = t => {
-    if (t - placeAt < 300) return; placeAt = t;
-    const { x, z } = player.pos; let best = null, bd = 30;
-    for (const tile of townTileData.values()) for (const p of tile.paths) if (p.k === 'road' && p.n) {
-      const a = pts(p.p);
-      for (let i = 0; i + 1 < a.length; i++) {
-        const [ax, az] = a[i], [bx, bz] = a[i + 1], dx = bx - ax, dz = bz - az;
-        const u = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1)));
-        const d = Math.hypot(x - ax - u * dx, z - az - u * dz);
-        if (d < bd) { bd = d; best = p.n; }
+    if (t - placeAt < 250) return; placeAt = t;
+    const { x, z } = player.pos;
+    const b = buildingIndex.at(x, z).find(b => b.name && inside(b.rings, x, z));
+    let best = null, bd = Infinity, here = null, small = Infinity;
+    for (const T of tiles.values()) {
+      const B = T.built; if (!B || distToRect(x, z, T.rect) > 40) continue;
+      for (const [ax, az, bx, bz, r, n] of B.streetSegs) {
+        const dx = bx - ax, dz = bz - az, L = dx * dx + dz * dz || 1, u = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / L));
+        const d = Math.hypot(x - ax - u * dx, z - az - u * dz); if (d < r && d < bd) { bd = d; best = n; }
+      }
+      for (const a of B.named) if (a.size < small && x >= a.box[0] && x <= a.box[2] && z >= a.box[1] && z <= a.box[3] && inside(a.rings, x, z)) { small = a.size; here = a.name; }
+    }
+    const dist = DISTRICTS.find(([, X, Z, r]) => Math.hypot(x - X, z - Z) < r)?.[0] || 'West Hartford';
+    const name = b?.name || best;
+    setPlace(name || here || dist, name ? here || dist : here ? dist : '');
+  };
+
+  // ---- the frame
+  let forceShadow = false;
+  let loaded = false, lastT = performance.now(), worst = 0;
+  const initial = new Set();
+  const frame = dt => {
+    const now = performance.now(), gap = now - lastT; lastT = now;
+    if (loaded) { stats.frames.push(gap); if (stats.frames.length > 600) stats.frames.shift(); worst = Math.max(worst, gap); }
+    player.update(dt);
+    const fc = window.toolkit?.freeCam; // debug: a free camera { pos: [x, y, z], at: [x, y, z] }
+    if (fc) { camera.position.set(...fc.pos); camera.lookAt(...fc.at); }
+    const P = [performance.now()]; // per-part times of the slowest frame (debug: toolkit.town.stats.slow)
+    plan(player.pos.x, player.pos.z); P.push(performance.now());
+    pump(loaded ? tier.budget : 45); P.push(performance.now());
+    grassClock.value += dt;
+    sky.update(camera.position); treeR.update(camera.position); P.push(performance.now());
+    for (const T of tiles.values()) if (T.built) { T.built.streets.update?.(camera.position); T.built.grass.update(dt, player.pos, camera); }
+    P.push(performance.now());
+    landmarkRoot.visible = [...tiles.values()].some(T => T.built && hits(centerBox, T.rect));
+    updatePlace(now);
+    if (loaded) { refreshMapData(); minimap.update(); }
+    P.push(performance.now());
+    stats.cpuMs = performance.now() - now;
+    if (forceShadow) shadows.info.force = true; // a tile came or went: redraw the sun map with it
+    post.render(dt); P.push(performance.now());
+    if (loaded && P[6] - P[0] > 30) (stats.slow ||= []).push(['plan', 'pump', 'trees', 'tiles', 'hud', 'render'].map((k, i) => `${k} ${(P[i + 1] - P[i]).toFixed(1)}`).join(' ') + ` @${Math.round(player.pos.x)},${Math.round(player.pos.z)}`);
+    if (forceShadow) { shadows.info.force = false; forceShadow = false; }
+    if (!loaded) {
+      if (!initial.size) for (const id of desired) initial.add(id);
+      const done = [...initial].filter(id => tiles.get(id)?.built || ['none', 'error'].includes(tiles.get(id)?.state)).length;
+      bar(0.1 + 0.9 * done / Math.max(1, initial.size), `Building West Hartford: ${done} of ${initial.size} tiles`);
+      if (done === initial.size) {
+        loaded = true; refreshMapData();
+        $('credit').textContent = [...new Set(manifest.credits || [])].join(' · ');
+        bar(1, ''); $('loading').classList.add('done');
+        console.info('town: ready', JSON.stringify(stats.builds));
       }
     }
-    $('place').textContent = best || 'West Hartford';
   };
-  const frame = dt => {
-    player.update(dt); manager.plan(player.pos.x, player.pos.z); sky.update(camera.position); updatePlace(performance.now());
-    for (const tile of loaded.values()) { tile.trees.update(camera.position); tile.streets.update?.(camera.position); }
-    post.render(dt);
-    const count = loaded.size;
-    if (!$('loading').classList.contains('done') && loaded.has(centerTile)) { bar(1, ''); $('loading').classList.add('done'); }
-    $('credit').textContent = [...new Set(manifest.credits || [])].join(' · ');
-    $('status').textContent = `${count} tiles loaded · ${manager.desired.size} desired · ${centerTile} · ${player.pos.x.toFixed(0)}, ${player.pos.z.toFixed(0)} · ${failed.size} load errors`;
+
+  const tileStats = () => {
+    const built = [...tiles.values()].filter(t => t.built), f = stats.frames.slice().sort((a, b) => a - b);
+    return {
+      tiles: built.map(t => t.id), desired: desired.size, fetched: [...tiles.values()].filter(hasData).length, building: building?.T.id || null,
+      builds: stats.builds.slice(-12), phaseMaxMs: stats.phase, maxStepMs: +stats.maxStep.toFixed(1), maxStepAt: stats.maxStepAt, built: stats.built, disposed: stats.disposed,
+      frameP50: f.length ? +f[f.length >> 1].toFixed(1) : 0, frameP99: f.length ? +f[Math.floor(f.length * 0.99)].toFixed(1) : 0, worstFrame: +worst.toFixed(1),
+      estTextureMB: Math.round(built.reduce((s, t) => s + t.built.bytes, 0) / 1e6), estGeometryMB: Math.round(built.reduce((s, t) => s + t.built.geoBytes, 0) / 1e6),
+      cpuMs: +(stats.cpuMs || 0).toFixed(2), gl: { ...renderer.info.memory }, trees: treeR.stats.trees, tier: { ...tier, mobile },
+    };
   };
-  const info = { name: 'weha-town', mode: 'streamed 1 km tiles', maxLoadedTiles: (RADIUS * 2 + 1) ** 2, manifestTiles: manifestTiles.size, landmarks: landmarkBuilt.stats, shadows: shadows.info };
+  const info = { name: 'weha-town', mode: 'streamed 1 km tiles, production pipeline', tier, manifestTiles: manifestTiles.size, landmarks: landmarkBuilt.stats, shadows: shadows.info };
   installDebug({ renderer, frame, player, heightAt, info });
-  globalThis.toolkit.townTiles = manager;
-  globalThis.toolkit.shadows = shadows;
-  console.info('toolkit: built town tile runtime', info);
-  let last = performance.now();
-  renderer.setAnimationLoop(t => { frame(Math.min(0.1, (t - last) / 1000)); last = t; });
+  const tk = globalThis.toolkit;
+  tk.map = minimap; tk.shadows = shadows; tk.townStats = tileStats;
+  tk.town = { tiles, stats, tileStats, resetFrames: () => { stats.frames.length = 0; worst = 0; stats.maxStep = 0; },
+    // resolves once every tile in the window is built (the frame loop must be running)
+    ready: (timeout = 60000) => new Promise(res => { const t0 = performance.now(); const poll = () => { const ok = [...desired].every(id => tiles.get(id)?.built || ['none', 'error'].includes(tiles.get(id)?.state)); if (ok || performance.now() - t0 > timeout) res(ok); else setTimeout(poll, 50); }; poll(); }) };
+  console.info('town: runtime', info);
+  renderer.setAnimationLoop(t => { frame(Math.min(0.1, (t - (tk._last ?? t)) / 1000)); tk._last = t; });
 }

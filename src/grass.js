@@ -36,7 +36,29 @@ const CH = 8; // chunk size, m
 const FLOATS = 8; // per instance: root x, y, z, h (m; < 0 = a fallen leaf, -size) | 4 randoms (the last is the rank)
 
 // ---- the turf mask ---------------------------------------------------------------------------------------------------
-function turfMask({ data, field, ground, landmarks, heightAt }) {
+// Low, up-facing landmark triangles (plinths, porches, steps, plaza decks) as flat [ax, az, bx, bz, cx, cz, ...], for the
+// turf mask to keep grass off. The streamed town scans its landmarks once and hands each tile this list.
+export function landmarkLowTris(landmarks, heightAt) {
+  const out = [];
+  landmarks.updateMatrixWorld(true);
+  const a = new THREE.Vector3(), b = new THREE.Vector3(), d = new THREE.Vector3(), e1 = new THREE.Vector3(), e2 = new THREE.Vector3();
+  landmarks.traverse(o => {
+    if (!o.isMesh || o.isInstancedMesh || !o.geometry?.attributes?.position) return;
+    const pos = o.geometry.attributes.position, idx = o.geometry.index, n = idx ? idx.count : pos.count, M = o.matrixWorld;
+    for (let k = 0; k + 2 < n; k += 3) {
+      const i0 = idx ? idx.getX(k) : k, i1 = idx ? idx.getX(k + 1) : k + 1, i2 = idx ? idx.getX(k + 2) : k + 2;
+      a.fromBufferAttribute(pos, i0).applyMatrix4(M); b.fromBufferAttribute(pos, i1).applyMatrix4(M); d.fromBufferAttribute(pos, i2).applyMatrix4(M);
+      e1.subVectors(b, a); e2.subVectors(d, a); e1.cross(e2);
+      const L = e1.length(); if (L < 1e-6 || Math.abs(e1.y) / L < 0.6) continue; // flat-ish faces only
+      const cx = (a.x + b.x + d.x) / 3, cz = (a.z + b.z + d.z) / 3, y = (a.y + b.y + d.y) / 3 - heightAt(cx, cz);
+      if (y < -0.25 || y > 1.3) continue; // buried, or clear of the blades
+      out.push(a.x, a.z, b.x, b.z, d.x, d.z);
+    }
+  });
+  return Float32Array.from(out);
+}
+
+function* turfMaskSteps({ data, field, ground, landmarks, lowTris, heightAt }) {
   const t0 = performance.now();
   const W = Math.ceil(field.W), D = Math.ceil(field.D), x0 = field.x0, z0 = field.z0, N = W * D;
   const cv = document.createElement('canvas'); cv.width = W; cv.height = D;
@@ -53,7 +75,21 @@ function turfMask({ data, field, ground, landmarks, heightAt }) {
   for (const a of data.areas || []) if (a.k === 'water' || a.k === 'paving') { path(a.rings); c.fill('evenodd'); }
   // low landmark surfaces: anything facing up within ~1.3 m of the ground (plinths, porches, steps, plaza decks)
   let stamped = 0;
-  if (landmarks) {
+  if (lowTris) {
+    yield 'g-buildings';
+    c.lineWidth = 0.35;
+    const X1 = x0 + W + 2, Z1 = z0 + D + 2, t = lowTris, mine = [];
+    for (let k = 0; k + 5 < t.length; k += 6) {
+      if (Math.max(t[k], t[k + 2], t[k + 4]) < x0 - 2 || Math.min(t[k], t[k + 2], t[k + 4]) > X1 || Math.max(t[k + 1], t[k + 3], t[k + 5]) < z0 - 2 || Math.min(t[k + 1], t[k + 3], t[k + 5]) > Z1) continue;
+      mine.push(k);
+    }
+    for (let q = 0; q < mine.length; q += 1500) {
+      yield 'g-low';
+      c.beginPath();
+      for (const k of mine.slice(q, q + 1500)) { c.moveTo(t[k], t[k + 1]); c.lineTo(t[k + 2], t[k + 3]); c.lineTo(t[k + 4], t[k + 5]); c.closePath(); stamped++; }
+      c.fill(); c.stroke();
+    }
+  } else if (landmarks) {
     landmarks.updateMatrixWorld(true);
     const a = new THREE.Vector3(), b = new THREE.Vector3(), d = new THREE.Vector3(), e1 = new THREE.Vector3(), e2 = new THREE.Vector3();
     c.lineWidth = 0.35; c.beginPath();
@@ -72,7 +108,9 @@ function turfMask({ data, field, ground, landmarks, heightAt }) {
     });
     c.fill(); c.stroke();
   }
+  yield 'g-r-paint';
   const R = read(0);
+  yield 'g-r-read';
 
   // g: leaf litter under the trees (broadleaf thick, conifers a few needles), drifting a little downwind
   clear('#000');
@@ -86,7 +124,9 @@ function turfMask({ data, field, ground, landmarks, heightAt }) {
   }
   for (const a of data.areas || []) if (a.k === 'wood') { c.fillStyle = 'rgba(255,255,255,0.45)'; path(a.rings); c.fill('evenodd'); }
   c.globalCompositeOperation = 'source-over';
+  yield 'g-litter';
   const G = read(1);
+  yield 'g-g-read';
 
   // b: mown, a: stripe angle (each kept lawn striped along its longest side)
   clear('#000');
@@ -101,6 +141,7 @@ function turfMask({ data, field, ground, landmarks, heightAt }) {
     const v = 1 + Math.round(an / Math.PI * 254);
     c.fillStyle = `rgb(${i % 256},${v},255)`; path(a.rings); c.fill('evenodd');
   });
+  yield 'g-stripes';
   { const px = c.getImageData(0, 0, W, D).data; for (let k = 0; k < N; k++) { B[k] = px[k * 4 + 2]; A[k] = px[k * 4 + 1]; } }
 
   const u8 = new Uint8Array(N * 4);
@@ -232,13 +273,19 @@ function bladeGeometry() {
 }
 
 // buildGrass({ data, field, ground, landmarks, mobile }) -> { mesh, update(dt, focus, camera), info }
-export function buildGrass({ data, field, ground, landmarks, mobile }) {
+// The streamed town builds one per tile: field = the tile's rect (x0, z0, W, D, heightAt), rect = that rect as
+// [x0, z0, x1, z1] (only chunks inside it grow here; tile edges are multiples of the 8 m chunk), lowTris = the
+// landmark footprints (landmarkLowTris), clock = a shared { value } for the wind (so neighbours sway together),
+// lazy = make the blade buffer only when the player first comes near, quiet = no window.__grass.
+const drain = g => { for (;;) { const r = g.next(); if (r.done) return r.value; } };
+export const buildGrass = opts => drain(grassSteps(opts));
+export function* grassSteps({ data, field, ground, landmarks, mobile, rect = null, lowTris = null, clock = null, lazy = false, quiet = false }) {
   const q = new URLSearchParams(location.search).get('grass');
   const info = { on: q !== '0', tier: q === 'low' || q === 'high' ? q : mobile ? 'low' : 'high', blades: 0, leaves: 0, chunks: 0, built: 0 };
   const group = new THREE.Group();
   if (!info.on) return { mesh: group, update() {}, info };
   const tier = TIERS[info.tier], { heightAt } = field;
-  const mask = turfMask({ data, field, ground, landmarks, heightAt });
+  const mask = yield* turfMaskSteps({ data, field, ground, landmarks, lowTris, heightAt });
   info.maskMs = mask.ms; info.stamped = mask.stamped;
   const tm = ground.texture.userData.terrainMaterial;
   if (tm) { tm.uniforms.uTurf.value = mask.tex; tm.uniforms.uTurfOn.value = 1; }
@@ -276,16 +323,22 @@ export function buildGrass({ data, field, ground, landmarks, mobile }) {
     return (H(i, j) * (1 - su) + H(i + 1, j) * su) * (1 - sv) + (H(i, j + 1) * (1 - su) + H(i + 1, j + 1) * su) * sv;
   };
 
-  const geo = bladeGeometry(), mat = bladeMaterial(ground.texture, mask, tier);
-  // one buffer for the most the window can hold (three.js reads an instanced buffer's size once, at its first draw)
-  const cap = tier.chunks * tier.chunks * cand * cand, buf = new Float32Array(cap * FLOATS);
-  const ib = new THREE.InstancedInterleavedBuffer(buf, FLOATS, 1); ib.setUsage(THREE.DynamicDrawUsage);
-  const aRoot = new THREE.InterleavedBufferAttribute(ib, 4, 0), aRand = new THREE.InterleavedBufferAttribute(ib, 4, 4);
-  geo.setAttribute('aRoot', aRoot); geo.setAttribute('aRand', aRand);
-  geo.instanceCount = 0;
-  const mesh = new THREE.Mesh(geo, mat);
-  mesh.frustumCulled = false; mesh.renderOrder = -1; // drawn early: the ground and walls behind it fail the depth test
-  group.add(mesh);
+  let geo = null, mat = null, buf = null, aRoot = null, mesh = null;
+  const make = () => {
+    geo = bladeGeometry(); mat = bladeMaterial(ground.texture, mask, tier);
+    if (clock) mat.uniforms.uTime = clock;
+    // one buffer for the most the window can hold (three.js reads an instanced buffer's size once, at its first draw)
+    const cap = tier.chunks * tier.chunks * cand * cand; buf = new Float32Array(cap * FLOATS);
+    const ib = new THREE.InstancedInterleavedBuffer(buf, FLOATS, 1); ib.setUsage(THREE.DynamicDrawUsage);
+    aRoot = new THREE.InterleavedBufferAttribute(ib, 4, 0); const aRand = new THREE.InterleavedBufferAttribute(ib, 4, 4);
+    geo.setAttribute('aRoot', aRoot); geo.setAttribute('aRand', aRand);
+    geo.instanceCount = 0;
+    mesh = new THREE.Mesh(geo, mat);
+    mesh.frustumCulled = false; mesh.renderOrder = -1; // drawn early: the ground and walls behind it fail the depth test
+    group.add(mesh);
+  };
+  if (!lazy) make();
+  const inRect = (i, j) => !rect || (i * CH >= rect[0] && i * CH < rect[2] && j * CH >= rect[1] && j * CH < rect[3]);
 
   const cache = new Map(), MAXCACHE = tier.chunks * tier.chunks * 3;
   let want = '', live = [], pending = [];
@@ -298,20 +351,26 @@ export function buildGrass({ data, field, ground, landmarks, mobile }) {
     info.blades = n - leaves; info.leaves = leaves; info.chunks = live.length;
   };
   const update = (dt, focus, camera) => {
-    mat.uniforms.uTime.value += dt;
-    mat.uniforms.uFocus.value.copy(focus);
     camera.getWorldDirection(look); look.y = 0; look.normalize();
     const cx = focus.x + look.x * tier.ahead, cz = focus.z + look.z * tier.ahead, half = tier.chunks / 2;
     const i0 = Math.round(cx / CH - half), j0 = Math.round(cz / CH - half), key = `${i0},${j0}`;
+    if (rect) { // a tile: idle (and hidden) while the window is clear of it
+      const near = (i0 + tier.chunks) * CH > rect[0] && i0 * CH < rect[2] && (j0 + tier.chunks) * CH > rect[1] && j0 * CH < rect[3];
+      if (mesh) mesh.visible = near;
+      if (!near) return;
+      if (!mesh) make();
+    }
+    if (!clock) mat.uniforms.uTime.value += dt;
+    mat.uniforms.uFocus.value.copy(focus);
     if (key !== want) {
       want = key; pending = [];
-      for (let j = j0; j < j0 + tier.chunks; j++) for (let i = i0; i < i0 + tier.chunks; i++) pending.push([i, j]);
+      for (let j = j0; j < j0 + tier.chunks; j++) for (let i = i0; i < i0 + tier.chunks; i++) if (inRect(i, j)) pending.push([i, j]);
       // nearest the player first
       pending.sort((a, b) => Math.hypot((a[0] + 0.5) * CH - focus.x, (a[1] + 0.5) * CH - focus.z) - Math.hypot((b[0] + 0.5) * CH - focus.x, (b[1] + 0.5) * CH - focus.z));
     }
     if (!pending.length) return;
     let made = 0;
-    const first = live.length === 0; // the first fill builds everything at once (load time)
+    const first = live.length === 0 && !lazy; // the first fill builds everything at once (load time)
     while (pending.length && (first || made < tier.perFrame)) {
       const [i, j] = pending[0], k = `${i},${j}`;
       if (!cache.has(k)) { cache.set(k, buildChunk(i, j)); made++; info.built++; }
@@ -320,11 +379,12 @@ export function buildGrass({ data, field, ground, landmarks, mobile }) {
     if (pending.length && !first) return; // swap in the new set only once it is complete (no holes)
     const [I0, J0] = want.split(',').map(Number);
     live = [];
-    for (let j = J0; j < J0 + tier.chunks; j++) for (let i = I0; i < I0 + tier.chunks; i++) live.push(`${i},${j}`);
+    for (let j = J0; j < J0 + tier.chunks; j++) for (let i = I0; i < I0 + tier.chunks; i++) if (inRect(i, j)) live.push(`${i},${j}`);
     if (cache.size > MAXCACHE) for (const k of cache.keys()) { if (cache.size <= MAXCACHE) break; if (!live.includes(k)) cache.delete(k); }
     pack();
   };
-  const api = { mesh: group, update, info, mask, edge, material: mat };
-  window.__grass = api; // debug: mask.grow/litter/mown(x, z), edge(x, z), info
+  const dispose = () => { if (mesh) { geo.dispose(); mat.dispose(); } mask.tex.dispose(); cache.clear(); };
+  const api = { mesh: group, update, info, mask, edge, get material() { return mat; }, dispose };
+  if (!quiet) window.__grass = api; // debug: mask.grow/litter/mown(x, z), edge(x, z), info
   return api;
 }
