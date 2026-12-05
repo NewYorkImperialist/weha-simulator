@@ -43,3 +43,13 @@ only as spatial input.
     (blue-back-cheesecake, center-a-max-block, center-c-byline, center-c-north-main, center-d-strip, center-d-whole-foods)
     and data/weha.json now credits "Google Street View imagery © Google" on the default route. QUESTION FOR USER: keep,
     or revert those to the pre-Street-View versions? The loop does not build on them either way.
+
+- 2026-12-05, stage 1 (part: HUD + grade, grass). Agents ported Stanford-style HUD/title/type, a deeper grade, and
+  streamed wind-blown grass with mowing stripes and leaf litter (src/grass.js, TURF block in terrain.js).
+  Verified alone in a clean worktree (HEAD + these files), no errors on both routes, glError 0:
+  - spawn desktop 6.4 ms (p90 8.0, 112 calls), phone 5.0 (p90 5.3, 91); Town Hall lawn desktop 7.4 (p90 10.0), phone 5.0
+    (p90 7.7). Machine was loaded by the tree agent; re-bench when quiet (budget ~6.5 desktop).
+  - `?data=weha-town` desktop 6.6 (p90 8.5), phone 5.0, no errors (no grass there by design).
+  - Screenshots: scratchpad/town/s1/{center,town,hall}-{desk,phone}.png; agent sets in scratchpad/s1-hud, s1-grass.
+  - Toggles: `?grass=0|low|high`, `?title=0|1`. `window.__grass` debug global is still set unconditionally.
+  - Trees part still in progress.
