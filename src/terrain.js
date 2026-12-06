@@ -119,7 +119,7 @@ export function buildTerrainMaterial(groundTex, field) {
     },
     vertexShader: /* glsl */`
       varying vec3 vWorld, vN;
-      void main() { vWorld = position; vN = normal; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0); }`,
+      void main() { vWorld = position; vN = normal; gl_Position = projectionMatrix * (viewMatrix * vec4(position, 1.0)); }`,
     fragmentShader: /* glsl */`${LIGHT}${FOG}${TURF}
       uniform sampler2D uMap, uField, uTurf; uniform vec4 uRect, uMapRect, uFRect; uniform vec3 uEdge, uRef; uniform float uTurfOn, uApron;
       uniform vec3 uAsphalt, uAsphaltRes, uLot, uConcrete, uBrick, uMortar, uCurb;
@@ -416,7 +416,7 @@ export function buildFarTerrain(field, tile = 1000, step = 50, maxHoles = 32) {
       varying vec3 vWorld, vN;
       void main() {
         for (int i = 0; i < ${maxHoles}; i++) if (distance(aTile, uHoles[i]) < 1.0) { gl_Position = vec4(0.0, 0.0, -2.0, 1.0); return; }
-        vWorld = position; vN = normal; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0);
+        vWorld = position; vN = normal; gl_Position = projectionMatrix * (viewMatrix * vec4(position, 1.0));
       }`,
     fragmentShader: /* glsl */`${LIGHT}${FOG}
       uniform vec3 uCol; varying vec3 vWorld, vN;

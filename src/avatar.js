@@ -43,7 +43,7 @@ void main() {
   #include <skinning_vertex>
   vec4 wp = modelMatrix * vec4(transformed, 1.0);
   vWorld = wp.xyz; vN = normalize(mat3(modelMatrix) * objectNormal);
-  gl_Position = projectionMatrix * viewMatrix * wp;
+  gl_Position = projectionMatrix * (viewMatrix * wp);
 }`;
 // ---- SHADOW HOOK ----------------------------------------------------------------------------------------------------
 // The figure takes no cast shadow yet: avatarShadow() is 1 (lit) everywhere. To shade it from buildings and trees,

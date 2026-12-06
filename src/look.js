@@ -158,7 +158,7 @@ export function solidMaterial() {
         #endif
         vec4 wp = m * vec4(position, 1.0); vWorld = wp.xyz;
         vN = normalize(mat3(m) * normal);
-        gl_Position = projectionMatrix * viewMatrix * wp;
+        gl_Position = projectionMatrix * (viewMatrix * wp);
       }`,
     fragmentShader: /* glsl */`${LIGHT}${FOG}
       varying vec3 vCol, vN, vWorld;

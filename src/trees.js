@@ -148,7 +148,7 @@ function farMaterial(uNear, phone, fade = [1e6, 2e6]) {
         vN = normalize(m[0].xyz * normal.x / s2.x + m[1].xyz * normal.y / s2.y + m[2].xyz * normal.z / s2.z); // (non-uniform scale)
         vSh = sunShadow(vWorld + (uSunDir * 1.6 + vN * 0.8) * aTint, vN);
         vHaze = fog(vec3(0.0), vWorld); vFogK = fog(vec3(1.0), vWorld).x - vHaze.x;
-        gl_Position = projectionMatrix * viewMatrix * wp;
+        gl_Position = projectionMatrix * (viewMatrix * wp);
       }`,
     fragmentShader: /* glsl */`${LIGHT}${FOLIAGE}
       uniform vec3 uKS[2], uKL[2]; uniform float uCone, uFogDesat;
@@ -181,7 +181,7 @@ function farDepthMaterial(uNear) {
       void main() {
         mat4 m = modelMatrix * instanceMatrix;
         if (distance(m[3].xyz, uNear.xyz) < uNear.w) { gl_Position = vec4(0.0, 0.0, -2.0, 1.0); return; }
-        gl_Position = projectionMatrix * viewMatrix * m * vec4(position, 1.0);
+        gl_Position = projectionMatrix * (viewMatrix * (m * vec4(position, 1.0)));
       }`,
     fragmentShader: /* glsl */`void main() { gl_FragColor = vec4(1.0); }`,
   });

@@ -526,7 +526,7 @@ export function markingMaterial(fadeFar = 520) {
         wp.xz += aAcross.xy * aAcross.w * hw; wp.y += d * 0.0003;
         vWorld = wp; vSide = aAcross.w; vKind = aKind;
         vAlpha = aAcross.z / hw * (1.0 - smoothstep(uFar * 0.72, uFar, d));
-        gl_Position = projectionMatrix * viewMatrix * vec4(wp, 1.0);
+        gl_Position = projectionMatrix * (viewMatrix * vec4(wp, 1.0));
       }`,
     fragmentShader: /* glsl */`${LIGHT}${FOG}
       varying vec3 vWorld; varying float vSide, vAlpha, vKind;

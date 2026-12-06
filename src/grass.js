@@ -237,7 +237,7 @@ function bladeMaterial(groundTex, mask, tier) {
         if (aRand.w > keep) return;
         float grow = 1.0 - smoothstep(uFade * 0.72, uFade, dF);
         if (grow <= 0.0) return;
-        vec4 cp = projectionMatrix * viewMatrix * vec4(root, 1.0);
+        vec4 cp = projectionMatrix * (viewMatrix * vec4(root, 1.0));
         if (cp.w < -0.6 || abs(cp.x) > cp.w + 0.8 || cp.y > cp.w + 0.8 || cp.y < -cp.w - 0.8) return;
         vec2 uv = (root.xz - uRect.xy) / uRect.zw;
         vec4 T = texture2D(uTurf, uv); T.a = texelFetch(uTurf, ivec2(uv * uRect.zw), 0).a;
@@ -282,7 +282,7 @@ function bladeMaterial(groundTex, mask, tier) {
           vTip = y * catchL; vLeaf = 0.0;
         }
         vWorld = wp;
-        gl_Position = projectionMatrix * viewMatrix * vec4(wp, 1.0);
+        gl_Position = projectionMatrix * (viewMatrix * vec4(wp, 1.0));
       }`,
     fragmentShader: /* glsl */`${LIGHT}${FOG}
       uniform float uBack;

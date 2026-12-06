@@ -516,7 +516,7 @@ function buildingMaterial() {
       varying vec3 vWorld, vN, vCol; varying vec4 vFac, vStyle; varying vec2 vExt;
       void main() {
         vWorld = position; vN = normal; vCol = color; vFac = aFac; vStyle = aStyle; vExt = aExt;
-        gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0);
+        gl_Position = projectionMatrix * (viewMatrix * vec4(position, 1.0));
       }`,
     fragmentShader: /* glsl */`${LIGHT}${FOG}
       uniform vec3 uTrim, uBase, uGlass, uSkyMid, uPaint, uFrame, uShut[4];

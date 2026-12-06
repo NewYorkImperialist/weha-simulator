@@ -112,7 +112,7 @@ function materials() {
       attribute vec2 aUV; attribute vec4 aCourt; attribute vec3 aCol, aCol2;
       varying vec3 vWorld, vN, vCol, vCol2; varying vec2 vUV; varying vec4 vCourt;
       void main() { vWorld = position; vN = normal; vUV = aUV; vCourt = aCourt; vCol = aCol; vCol2 = aCol2;
-        gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0); }`,
+        gl_Position = projectionMatrix * (viewMatrix * vec4(position, 1.0)); }`,
     fragmentShader: /* glsl */`${LIGHT}${FOG}
       uniform vec3 uLine;
       varying vec3 vWorld, vN, vCol, vCol2; varying vec2 vUV; varying vec4 vCourt;
@@ -168,7 +168,7 @@ function materials() {
     uniforms: { ...U, uTime: poolClock, uShallow: { value: new THREE.Color('#7fe3dc') }, uDeep: { value: new THREE.Color('#1fa3bd') }, uSkyTop: U.uSkyTop },
     vertexShader: /* glsl */`
       attribute float aEdge; varying vec3 vWorld; varying float vEdge;
-      void main() { vWorld = position; vEdge = aEdge; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0); }`,
+      void main() { vWorld = position; vEdge = aEdge; gl_Position = projectionMatrix * (viewMatrix * vec4(position, 1.0)); }`,
     fragmentShader: /* glsl */`${LIGHT}${FOG}
       uniform float uTime; uniform vec3 uShallow, uDeep, uSkyTop;
       varying vec3 vWorld; varying float vEdge;
@@ -204,7 +204,7 @@ function materials() {
     uniforms: { ...U }, transparent: true, depthWrite: false, side: THREE.DoubleSide,
     vertexShader: /* glsl */`
       attribute vec3 aMesh; attribute vec3 aCol; varying vec3 vWorld, vCol, vMesh;
-      void main() { vWorld = position; vMesh = aMesh; vCol = aCol; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0); }`,
+      void main() { vWorld = position; vMesh = aMesh; vCol = aCol; gl_Position = projectionMatrix * (viewMatrix * vec4(position, 1.0)); }`,
     fragmentShader: /* glsl */`${LIGHT}${FOG}
       varying vec3 vWorld, vCol, vMesh;
       void main() {

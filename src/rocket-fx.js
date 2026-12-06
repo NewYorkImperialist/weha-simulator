@@ -147,7 +147,7 @@ const DECAL_VS = /* glsl */`
 attribute vec2 aUv; attribute vec4 aInfo; // birth, death (fade start), seed, -
 varying vec2 vUv; varying vec4 vInfo;
 ${FOG_VS}
-void main() { vUv = aUv; vInfo = aInfo; fogVertex(position); gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0); }`;
+void main() { vUv = aUv; vInfo = aInfo; fogVertex(position); gl_Position = projectionMatrix * (viewMatrix * vec4(position, 1.0)); }`;
 const DECAL_FS = /* glsl */`
 uniform float uTime;
 varying vec2 vUv; varying vec4 vInfo;
