@@ -320,7 +320,11 @@ function* lidarTrees(data, { own, inBuilding, clear, maskAt, spawnZone, denseAt,
 // A generator (yields between passes) so the streamed town can spread a tile over frames. opts.rect [x0, z0, x1, z1]:
 // keep only trees standing inside it (a streamed tile; the data handed in runs on past it into the neighbours).
 export function* placeTreesSteps(data, heightAt, buildings, ground, spawn = { x: 0, z: 0 }, seed = 42, opts = {}) {
-  const phone = mobile(), r = rng(seed), trees = [], rect = opts.rect;
+  const phone = mobile(), trees = [], rect = opts.rect;
+  // Random numbers come from a stream re-seeded from each candidate's position (and the pass), not one stream for the
+  // whole map: a data edit (new paving, a moved road) then changes only the trees where it lands.
+  let r = rng(seed);
+  const at = (x, z, salt) => { r = rng(Math.imul(Math.round(x * 4) | 0, 73856093) ^ Math.imul(Math.round(z * 4) | 0, 19349663) ^ Math.imul(salt + 1, 83492791) ^ seed); };
   const own = rect ? (x, z) => x >= rect[0] && x < rect[2] && z >= rect[1] && z < rect[3] : () => true;
   const protos = nearPrototypes(phone);
   const CROWN_R = protos.map(p => p.crownR * 0.85); // crown radius at scale 1 (litter, spacing)
@@ -373,10 +377,12 @@ export function* placeTreesSteps(data, heightAt, buildings, ground, spawn = { x:
   for (let i = 0; i < data.trees.length; i += 2) {
     const x = data.trees[i], z = data.trees[i + 1];
     if (inBuilding(x, z) || spawnZone(x, z)) continue;
+    at(x, z, 1);
     add(tree(x, z, pick(MIXED), 0.9 + r() * 0.45), true);
   }
   yield;
   // 2. parks and woods: jittered grid kept where a low-frequency noise field is high (groves and clearings)
+  at(0, 0, 0);
   const ph = [r() * 6.3, r() * 6.3, r() * 6.3, r() * 6.3];
   const grove = (x, z) => (Math.sin(x / 37 + ph[0]) + Math.sin(z / 29 + ph[1]) + Math.sin((x + z) / 53 + ph[2])) / 3;
   const scatter = function* (ring, step, keep, mix) {
@@ -385,6 +391,7 @@ export function* placeTreesSteps(data, heightAt, buildings, ground, spawn = { x:
     if (rect) { x0 = Math.max(x0, rect[0] - step); z0 = Math.max(z0, rect[1] - step); x1 = Math.min(x1, rect[2]); z1 = Math.min(z1, rect[3]); }
     for (let x = x0; x < x1; x += step) for (let z = z0; z < z1; z += step) {
       if (rect && z === z0) yield;
+      at(x, z, 2);
       const px = x + r() * step, pz = z + r() * step;
       if (grove(px, pz) + r() * 0.5 < keep || !inside(ring, px, pz) || maskAt(px, pz) || spawnZone(px, pz) || !clear(px, pz, 3) || crowded(px, pz, step * 0.6)) continue;
       add(tree(px, pz, pick(mix), 0.85 + r() * 0.5));
@@ -403,6 +410,7 @@ export function* placeTreesSteps(data, heightAt, buildings, ground, spawn = { x:
     if (p.k !== 'road' || p.w < 6) continue;
     if ((++np & 63) === 0) yield;
     const pts = toPts(p.p), w = p.w;
+    at(pts[0][0] + pts[pts.length - 1][0], pts[0][1] + pts[pts.length - 1][1], 3);
     // one species (and mostly one colour) down most of a street, as towns plant them
     const u0 = r(), main = u0 < 0.64 ? MAPLE : u0 < 0.88 ? OAK : LOCUST, mainCi = Math.floor(r() * protos[main].colors.length);
     const downtown = r() < 0.45 ? LOCUST : STREET, downCi = Math.floor(r() * protos[downtown].colors.length);
@@ -415,6 +423,7 @@ export function* placeTreesSteps(data, heightAt, buildings, ground, spawn = { x:
         let d = carry;
         while (d < L) {
           const cx = ax + tx * d, cz = az + tz * d, dense = denseAt(cx, cz);
+          at(cx, cz, side > 0 ? 6 : 7);
           d += dense ? 12 : 10 + r() * 6;
           if (dense ? r() < 0.25 : (gapNoise(cx, cz) < -0.75 || r() < 0.12)) continue; // gaps: missing trees, bare blocks
           for (const o of dense ? [w / 2 + 1.7, w / 2 + 2.6] : [w / 2 + 2.0 + r() * 0.6, w / 2 + 3.4, w / 2 + 5.5]) {
@@ -442,6 +451,7 @@ export function* placeTreesSteps(data, heightAt, buildings, ground, spawn = { x:
     const { x0, z0, W, D } = { x0: data.terrain.x0, z0: data.terrain.z0, W: data.terrain.dx * (data.terrain.nx - 1), D: data.terrain.dz * (data.terrain.nz - 1) };
     for (let x = x0; x < x0 + W; x += ystep) for (let z = z0; z < z0 + D; z += ystep) {
       if (opts.rect && z === z0 && ((x - x0) / ystep & 7) === 7) yield;
+      at(x, z, 4);
       const px = x + r() * ystep, pz = z + r() * ystep;
       if (grove(px * 0.8, pz * 0.8) + r() * 0.7 < 0.0) continue;
       if (maskAt(px, pz) || spawnZone(px, pz) || !nearHouse(px, pz) || denseAt(px, pz) || crowded(px, pz, 8)) continue;
@@ -459,6 +469,7 @@ export function* placeTreesSteps(data, heightAt, buildings, ground, spawn = { x:
   for (let i = 0; i < N; i++) {
     const t = trees[i];
     if (rect && (i & 511) === 511) yield;
+    at(t.x, t.z, 5);
     const s = t.s, sy = t.sy ?? s * (0.9 + r() * 0.22), P = protos[t.kind]; // (a measured tree brings its own height)
     pos.set(t.x, heightAt(t.x, t.z) - 0.15, t.z);
     q.setFromAxisAngle(up, r() * Math.PI * 2);
