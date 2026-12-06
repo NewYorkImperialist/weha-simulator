@@ -51,6 +51,7 @@ import { NMAIN, NMAIN_CENTER } from './town-nmain-index.js';
 import { hallMain as hsHallMain, hallStadium as hsHallStadium } from './town-hs-hall.js';
 import { conardMain as hsConardMain, conardStadium as hsConardStadium, conardTeamHouse as hsConardTeamHouse, conardDugout1B as hsConardDugout1B, conardDugout3B as hsConardDugout3B } from './town-hs-conard.js';
 import townHome from './town-home.js';
+import residence2, { residence2Shed } from './town-home2.js';
 
 export const LANDMARKS = {
   s4: exampleTower, // "Tower" in data/sample.json. Add yours: w123456789: myLibrary,
@@ -166,6 +167,8 @@ export const LANDMARKS = {
   'ct23/732563/0': hsConardDugout1B, // town: Conard baseball dugout, first-base side
   'ct23/732554/0': hsConardDugout3B, // town: Conard baseball dugout, third-base side
   'ct23/735092/0': townHome, // town: residence (hand-built)
+  w919005666: residence2, // town: residence 2 (hand-built)
+  'ct23/721352/0': residence2Shed, // town: residence 2 (hand-built)
 };
 
 // One draw call per landmark adds up (100+ in the Center). Every mesh on the shared material is baked into one merged
