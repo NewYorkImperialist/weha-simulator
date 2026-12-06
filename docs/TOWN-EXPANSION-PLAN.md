@@ -219,3 +219,8 @@ only as spatial input.
   areas and buildings; Center lots now read as asphalt. Credit "Parking outlines: CT ECO 2023 orthoimagery (CC0)".
   Then (next commit) trees.js seeds each candidate's random numbers from its position, so paving/road edits no longer
   reshuffle every generic tree (one-time reshuffle). Spawn desktop 5.8 / phone 4.8 ms; no errors, glError 0.
+- 2026-12-06, stage 4 South Main / Elmwood / Corbins Corner (see commit before this log, local): 39 builders in
+  town-smain-*.js / town-elmwood-*.js (makeSM kit; SMAIN registry), incl. Noah Webster House, Elmwood churches,
+  Fire Station 3, Faxon Library, Corbins Corner strips, WVIT. Facades of most shops/offices are guessed (documented
+  in the agent report). Clean worktree: no errors, glError 0; desktop 5.6-6.8 / phone 3.4-4.3 ms at S Main x NB Ave,
+  Elmwood, Corbins; default route unchanged (6.6 / 4.8).
