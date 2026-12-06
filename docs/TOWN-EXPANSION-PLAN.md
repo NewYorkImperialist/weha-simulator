@@ -103,3 +103,29 @@ only as spatial input.
   pill on desktop; far ground beyond loaded tiles is plain colour.
   - FOUND: index.html phone mini-credit reads "© OSM · USGS · Google" (follows the Google credit in data/weha.json);
     resolves with the user's Street View decision.
+
+- 2026-12-05, stage 3 (perf/seams close-out), commit 8a272e7. Per-tile landmark hook (`toolkit.town.landmarks()`),
+  Center landmark datum fix (town NAVD88 zero 46.63 vs Center 39.51: the floating buildings the user saw now sit on the
+  ground), litter / tree shade / lane dashes continue across tile seams, grass mask build chunked (~50 -> 15 ms step),
+  cheaper far tree blobs past 300/700 m (`?farlod=0`), near-tree LOD opt-in (`?treelod=1`), desktop credits on one line.
+  Default route diff vs before within run-to-run noise except far-blob outlines in the high overview.
+  Clean worktree, no errors, glError 0: default spawn desktop 5.5 / phone 4.9, residential 5.6 / 4.3; town spawn
+  7.4 / 3.9; town Center 5.5 / 3.6; town woods 8.3 (1.9M tris, was 10.5-11.3) / 4.5. Screenshots: scratchpad/town/s3c/,
+  agent set scratchpad/s3-perf/out/ (fin5461-* after, fin5462-* before, diffO-* default-route diffs).
+  Stage 3 still NOT ticked: desktop woods (8.3) and default Town Hall lawn (~8-9) over budget; build steps for surface,
+  trees and minimap still 27-34 ms. Agent's measurements: post-processing ~1.9 ms, sky ~0.8 ms at 1280x800; woods
+  are triangle-bound.
+  - Parking lots render as lawn behind Farmington Ave (user report): data gap, not renderer. OSM maps only the L-shaped
+    aisles (about half of each lot); same on both routes. Fix comes from stage 4a lot outlines as k:'paving' areas;
+    the default route's data/weha.json needs the same outlines afterwards.
+
+- 2026-12-05, stage 4 (part: Bishops Corner, Hall and Conard high schools), commit 5e22d7d. 18 Bishops Corner
+  buildings (town-bishops-*.js; the real intersection is town (851,-2564)), Hall main + stadium, Conard main + stadium +
+  team house + 2 dugouts (town-hs-*.js). Sources: OSM, CT 2023 3D Buildings, CT ECO Ortho_2023, Esri imagery tiles,
+  Commons/Flickr-via-Openverse photos, we-ha.com, Patch; no Google. All 25 builders verified built in a clean worktree,
+  no new warnings (only the existing Byline "Y is not defined"), glError 0. Bench: default spawn 5.5 / 4.4; Bishops
+  5.5 / 4.1; Hall 6.7 / 3.9; Conard 7.0 / 4.2 (desktop / phone ms). Screenshots: scratchpad/town/s4c/, agent sets
+  scratchpad/s4-bishops/shots/ and scratchpad/s4-schools/shots/ (f-* final). Guessed: facades without photos (post
+  office strip, gas stations, fire station, Crown, Staples, Conard walls and windows), pylon prices.
+  Open: Bishops and school lots render as grass (same data gap); running tracks are missing from the tile data; trees
+  stand on Conard's football field (tree placement should avoid pitches).
