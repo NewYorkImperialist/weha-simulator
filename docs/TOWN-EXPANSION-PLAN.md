@@ -200,3 +200,11 @@ only as spatial input.
   0.5 s. Default route: same 7,877 trees, agent frozen-frame diffs at noise; my check no errors, glError 0 (default
   spawn now 92 calls / 876k tris vs 90 / 872k before: small, from the near-tier cull reach; watch on a quiet bench).
   Screenshots scratchpad/s4a-trees/shots2/{base,new}-*, scratchpad/town/s4lt-*.
+
+- 2026-12-06, side feature (user request): rocket launcher, commit (see git log "Rocket launcher"). src/rocket.js +
+  rocket-fx.js, wiring in player.js/hud.css; gated like fly mode (localhost or ?boom). Buildings collapse into rubble
+  after 1-2 hits (both residences and a generic house tested, walk-in check passes). Clean worktree: no errors,
+  glError 0 on default and town routes; default spawn desktop 5.8 / phone 5.9 (machine busy). Agent screenshots
+  scratchpad/rocket/sheet-*.png. Collapse work ~25-50 ms spread over 5-13 frames (max step 7.4 ms desktop).
+- 2026-12-05/06, deploys approved by the user: main fast-forwarded to 0c7bace (stages 1-4 so far + Byline fix) and
+  then 50f08cd (residence 2). The user said the two residences may be public. Later work stays local until approved.
