@@ -242,3 +242,9 @@ only as spatial input.
   middle schools, heights from CT 3D 2023, layout from the ortho, facades guessed. Morley (Center OSM id) also on `/`.
   Whiting Lane's CT footprint merges 759 Farmington Ave (drawn as a plain office). A/B: +1 call, ms within noise.
   Desktop is 7-9 ms at several school spots with or without them (stage 3 perf still open); phone 3.3-5.2.
+- 2026-12-06, stage 3 perf pass (local): profiled per subsystem (frame is GPU-bound; ~2 ms floor; terrain 0.9-1.4,
+  buildings 0.2-1.0, far Center landmarks 0.8-1.1 ms at 1-2 km). Added src/lod.js far levels for landmark batches
+  and 16-texel shadow snapping. Desktop 8.2-9.1 -> 7.7-8.3 ms at Bugbee/Morley/Boulevard/Prospect; walking p90 down
+  ~1 ms; `/` unchanged; phone within budget. Desktop still over 6 ms on the town route: closing the gap needs look
+  changes (shorter far-tree range, cheaper post, lighter shaders, fewer-card tree shadows) -> ask the user. Stage 3
+  stays unticked.
