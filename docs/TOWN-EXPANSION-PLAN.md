@@ -234,3 +234,7 @@ only as spatial input.
   without warnings; default route unchanged. Agent benches desktop 5.1-8.1 / phone 3.6-5.1 ms.
   Known gap: Prospect Plaza (Kane St) parking reads as lawn on the town route; ortho paving missed it. Residence 2
   "possible spurious tree" checked against the owner's screenshot: it is the real Japanese maple, kept.
+- 2026-12-06, stage 4a pools + courts (local): 102 OSM + 462 ortho-detected pools (recall vs OSM 52%, precision
+  ~85% on a sample), 129 OSM courts; turquoise water with coping/deck, coloured courts with lines, nets, hoops and
+  tennis fences. Center gets 42 pools + 5 courts. Clean worktree: no errors, glError 0 on `/`, `?data=weha` and
+  town; default spawn 5.8 / 5.0 ms (+3 calls, +9k tris); town at residence 7.5 / 4.4 (+10 calls). No collision yet.
