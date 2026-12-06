@@ -21,6 +21,7 @@ import { createAvatar } from './avatar.js';
 
 const R = 0.35, WALK = 4.2, SPRINT = 9, DIST = 4.5, EYE = 1.55, SIDE = 0.45; // SIDE: you stand this far left of the bike
 const BIKE = { R: 0.45, front: 0.55, rFront: 0.3, cruise: 7, fast: 11, acc: 3.2, brake: 7.5, coast: 0.5, dist: 6, eye: 1.85 };
+const FLY_OK = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname) || new URLSearchParams(location.search).has('fly');
 const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
 const damp = (a, b, k, dt) => a + (b - a) * (1 - Math.exp(-k * dt));
 
@@ -42,8 +43,9 @@ export function createPlayer({ camera, dom, heightAt, buildings, canMove = () =>
   const jump = () => { if (st.ground) { st.vy = st.riding ? 3.2 : 5; st.ground = false; } };
   addEventListener('keydown', e => {
     keys.add(e.code);
-    if (e.code === 'Space') jump();
-    if (e.code === 'KeyB' && !e.repeat) toggleBike();
+    if (e.code === 'Space' && !st.fly) jump();
+    if (e.code === 'KeyB' && !e.repeat && !st.fly) toggleBike();
+    if (e.code === 'KeyF' && !e.repeat && FLY_OK) { st.fly = !st.fly; st.vy = 0; if (st.fly && st.riding) toggleBike(); }
   });
   addEventListener('keyup', e => keys.delete(e.code));
   addEventListener('blur', () => keys.clear());
@@ -180,14 +182,31 @@ export function createPlayer({ camera, dom, heightAt, buildings, canMove = () =>
   const avState = { riding: false, pos, yaw: 0, speed: 0, air: false, vy: 0, turn: 0, visible: true,
     bike: { x: 0, y: 0, z: 0, yaw: 0, pitch: 0, lean: 0, steer: 0, wheel: 0, crank: 0, stand: 0, visible: false, pop: 1 } };
 
+  // Fly (local testing only: localhost, or ?fly=1): F toggles. WASD flies where the camera looks, Space up, C or Ctrl
+  // down, Shift fast, Shift+Alt very fast. No collision; never below the ground.
+  function fly(dt) {
+    const f = (keys.has('KeyW') || keys.has('ArrowUp') ? 1 : 0) - (keys.has('KeyS') || keys.has('ArrowDown') ? 1 : 0);
+    const r = (keys.has('KeyD') || keys.has('ArrowRight') ? 1 : 0) - (keys.has('KeyA') || keys.has('ArrowLeft') ? 1 : 0);
+    const u = (keys.has('Space') ? 1 : 0) - (keys.has('KeyC') || keys.has('ControlLeft') ? 1 : 0);
+    const fast = keys.has('ShiftLeft') || keys.has('ShiftRight'), v = fast ? (keys.has('AltLeft') || keys.has('AltRight') ? 600 : 150) : 30;
+    const cy = Math.cos(st.camYaw), sy = Math.sin(st.camYaw), cp = Math.cos(st.camPitch), sp = Math.sin(st.camPitch);
+    pos.x += (-sy * cp * f + cy * r) * v * dt; pos.z += (-cy * cp * f - sy * r) * v * dt;
+    pos.y += (sp * f + u) * v * dt;
+    pos.y = Math.max(pos.y, heightAt(pos.x, pos.z)); st.vy = 0; st.ground = false;
+    if (f || r) st.yaw = st.camYaw;
+    lastSafe.set(pos.x, pos.z);
+  }
+
   function update(dt) {
     dt = Math.min(dt, 0.05);
     const x0 = pos.x, z0 = pos.z, yaw0 = st.yaw;
-    if (st.riding) ride(dt); else walk(dt);
+    if (st.fly) fly(dt); else if (st.riding) ride(dt); else walk(dt);
     const g = heightAt(pos.x, pos.z);
-    st.vy -= 14 * dt; pos.y += st.vy * dt;
-    if (pos.y <= g) { pos.y = g; st.vy = 0; st.ground = true; }
-    else if (st.ground && pos.y - g < 0.4 && st.vy <= 0) pos.y = g; // stick to downhill slopes
+    if (!st.fly) {
+      st.vy -= 14 * dt; pos.y += st.vy * dt;
+      if (pos.y <= g) { pos.y = g; st.vy = 0; st.ground = true; }
+      else if (st.ground && pos.y - g < 0.4 && st.vy <= 0) pos.y = g; // stick to downhill slopes
+    }
     const moved = Math.hypot(pos.x - x0, pos.z - z0);
 
     const b = avState.bike;
