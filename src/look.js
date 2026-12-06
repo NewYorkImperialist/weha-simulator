@@ -22,9 +22,10 @@ export const palette = {
   trim: '#efe2c8',        // limestone / painted cornice band
   base: '#a98f78',        // granite base course
   glass: '#4f5a6b',       // window glass (the sky side picks up some sky later)
-  // ground paint: grass dried toward olive-gold, leaf litter in parks
+  // ground paint: grass dried toward olive-gold, leaf litter in parks (water: a deep slate blue; the old pale #7d9aa8
+  // read as ice or concrete in the low sun)
   ground: '#a7a564', grass: '#9fa659', park: '#a89c55', wood: '#8a7a45', pitch: '#94a856',
-  water: '#7d9aa8', path: '#d8c9b0', road: '#8f8a86', steps: '#cdbfa8', paving: '#c9b9a0',
+  water: '#4d7a93', path: '#d8c9b0', road: '#8f8a86', steps: '#cdbfa8', paving: '#c9b9a0',
   // trees: maples in orange, red and gold, a few oaks still green-bronze
   crowns: ['#e0862f', '#c9452b', '#e8b33a', '#d76a2a', '#9c8a3c'], conifer: '#4f6a46', trunk: '#5e4a3c',
   // the player

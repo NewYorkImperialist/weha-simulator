@@ -210,18 +210,37 @@ export function buildTerrain(field, groundTex) {
   for (let j = 1; j <= sz; j++) ring.push(j * row + sx);
   for (let i = sx - 1; i >= 0; i--) ring.push(sz * row + i);
   for (let j = sz - 1; j >= 1; j--) ring.push(j * row);
-  const base = pos.length / 3, mx = x0 + W / 2, mz = z0 + D / 2;
-  ring.forEach(v => {
+  // Lit as it was, the low sun drew dark rays across the plain: every 8 km strip tilted with its own rim segment, carried
+  // its rim vertex's normal all the way out, and ran each bump on the rim on as a straight ridge. So the apron has its
+  // own copy of the rim (same heights: no gap) with the rim's normals blurred over ~B vertices each way, and its far edge
+  // takes the rim's heights blurred the same way, normals straight up.
+  const base = pos.length / 3, mx = x0 + W / 2, mz = z0 + D / 2, R = ring.length, B = 60;
+  const blur = f => { const out = []; for (let k = 0; k < R; k++) { let a = 0; for (let q = -B; q <= B; q++) a += f(ring[(k + q + R) % R]); out.push(a / (2 * B + 1)); } return out; };
+  const farY = blur(v => pos[v * 3 + 1]);
+  ring.forEach(v => pos.push(pos[v * 3], pos[v * 3 + 1], pos[v * 3 + 2]));
+  ring.forEach((v, k) => {
     const x = pos[v * 3], z = pos[v * 3 + 2];
     const ox = Math.abs(x - mx) > W / 2 - 0.01 ? Math.sign(x - mx) : 0, oz = Math.abs(z - mz) > D / 2 - 0.01 ? Math.sign(z - mz) : 0;
-    pos.push(x + ox * 8000, pos[v * 3 + 1], z + oz * 8000);
+    pos.push(x + ox * 8000, farY[k], z + oz * 8000);
   });
-  ring.forEach((v, k) => { const w = ring[(k + 1) % ring.length], s0 = base + k, s1 = base + (k + 1) % ring.length; idx.push(v, w, s0, w, s1, s0); });
+  const nGrid = idx.length;
+  for (let k = 0; k < R; k++) {
+    const k1 = (k + 1) % R, v = base + k, w = base + k1, s0 = base + R + k, s1 = base + R + k1;
+    idx.push(v, w, s0, w, s1, s0);
+  }
 
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  geo.setIndex(idx);
+  geo.setIndex(idx.slice(0, nGrid)); // normals from the grid alone
   geo.computeVertexNormals();
+  const nrm = geo.attributes.normal, n = new THREE.Vector3();
+  const [bx, by, bz] = [nrm.getX, nrm.getY, nrm.getZ].map(g => blur(v => g.call(nrm, v)));
+  for (let k = 0; k < R; k++) {
+    n.set(bx[k], by[k], bz[k]).normalize();
+    nrm.setXYZ(base + k, n.x, n.y, n.z);
+    nrm.setXYZ(base + R + k, 0, 1, 0);
+  }
+  geo.setIndex(idx);
   const mat = buildTerrainMaterial(groundTex, field);
   groundTex.userData.terrainMaterial = mat; // grass.js hands it the turf mask
   const mesh = new THREE.Mesh(geo, mat);
@@ -241,10 +260,21 @@ export function buildTerrain(field, groundTex) {
 // so the refined cells meet the plain lattice exactly (w = 0 there) and heightAt() follows the same 1 m triangles.
 export function makeLatticeField(t, cell = 10) {
   const { x0, z0, dx, dz, nx, nz, h } = t;
-  const grid = (x, z) => {
+  const inner = (x, z) => {
     const fx = Math.min(Math.max((x - x0) / dx, 0), nx - 1.0001), fz = Math.min(Math.max((z - z0) / dz, 0), nz - 1.0001);
     const i = fx | 0, j = fz | 0, u = fx - i, v = fz - j, k = j * nx + i;
     return (h[k] * (1 - u) + h[k + 1] * u) * (1 - v) + (h[k + nx] * (1 - u) + h[k + nx + 1] * u) * v;
+  };
+  // past the lattice (the outer tiles reach a few hundred metres beyond it) the clamped edge row would run on as
+  // straight ridges to the horizon; there the edge is blurred along itself, wider the further out
+  const xMax = x0 + dx * (nx - 1), zMax = z0 + dz * (nz - 1);
+  const grid = (x, z) => {
+    const ox = Math.max(x0 - x, 0, x - xMax), oz = Math.max(z0 - z, 0, z - zMax);
+    if (ox === 0 && oz === 0) return inner(x, z);
+    const d = Math.hypot(ox, oz), s = dx + d * 0.4, w = Math.min(d / 300, 1), ax = oz > 0 ? 1 : 0, az = ox > 0 ? 1 : 0;
+    let sum = 0;
+    for (let k = -6; k <= 6; k++) sum += inner(x + k * s * ax, z + k * s * az);
+    return inner(x, z) + (sum / 13 - inner(x, z)) * w * w * (3 - 2 * w);
   };
   const tri = (fx, fz, a, b, c, d) => { const u = fx - Math.floor(fx), v = fz - Math.floor(fz); return u + v <= 1 ? a + (b - a) * u + (c - a) * v : d + (c - d) * (1 - u) + (b - d) * (1 - v); };
   const coarseAt = (x, z) => {
@@ -333,6 +363,9 @@ export function buildTerrainTile(field, rect, groundTex, step = field.cell) {
 // The ground past the streamed tiles: the regional grid on a coarse lattice (aligned to the tiles), plus an apron to
 // the horizon, in the plain ground colour with the same light and fog. setHoles(rects) collapses the tiles a
 // detailed tile is drawing (one draw call; the vertex shader drops triangles whose tile is in the list).
+// the far ground's colour: a tile's painted lawn (patches, shade, litter, turf) reads about half as bright and less blue than
+// the plain ground colour, so the edge of the loaded tiles showed as a pale band; this matches it
+const FAR_GROUND = () => new THREE.Color(palette.ground).multiply(new THREE.Color(0.5, 0.47, 0.24));
 export function buildFarTerrain(field, tile = 1000, step = 50, maxHoles = 32) {
   const { grid } = field, x0 = Math.floor(field.x0 / tile) * tile, z0 = Math.floor(field.z0 / tile) * tile;
   const x1 = Math.ceil((field.x0 + field.W) / tile) * tile, z1 = Math.ceil((field.z0 + field.D) / tile) * tile;
@@ -359,13 +392,20 @@ export function buildFarTerrain(field, tile = 1000, step = 50, maxHoles = 32) {
   geo.setAttribute('aTile', new THREE.Float32BufferAttribute(T, 2));
   geo.computeVertexNormals();
   // flat-shaded triangles from the soup: smooth the normals by welding on position
-  { const p = geo.attributes.position, nrm = geo.attributes.normal, acc = new Map();
-    for (let i = 0; i < p.count; i++) { const k = `${p.getX(i)},${p.getZ(i)}`; const a = acc.get(k) || [0, 0, 0]; a[0] += nrm.getX(i); a[1] += nrm.getY(i); a[2] += nrm.getZ(i); acc.set(k, a); }
-    for (let i = 0; i < p.count; i++) { const a = acc.get(`${p.getX(i)},${p.getZ(i)}`), L = Math.hypot(...a) || 1; nrm.setXYZ(i, a[0] / L, a[1] / L, a[2] / L); } }
+  // (the apron's long thin strips are left out of the weld: each tilts with its rim edge's height step, which drew
+  // light and dark stripes out to the horizon; an apron vertex takes the welded normal of its rim point instead)
+  { const p = geo.attributes.position, nrm = geo.attributes.normal, acc = new Map(), nGrid = n * m * 6;
+    for (let i = 0; i < nGrid; i++) { const k = `${p.getX(i)},${p.getZ(i)}`; const a = acc.get(k) || [0, 0, 0]; a[0] += nrm.getX(i); a[1] += nrm.getY(i); a[2] += nrm.getZ(i); acc.set(k, a); }
+    const set = (i, k) => { const a = acc.get(k) || [0, 1, 0], L = Math.hypot(...a) || 1; nrm.setXYZ(i, a[0] / L, a[1] / L, a[2] / L); };
+    for (let i = 0; i < nGrid; i++) set(i, `${p.getX(i)},${p.getZ(i)}`);
+    for (let k = 0, i = nGrid; k + 1 < rim.length; k++, i += 6) {
+      const ka = `${rim[k][0]},${rim[k][1]}`, kb = `${rim[k + 1][0]},${rim[k + 1][1]}`;
+      [ka, ka, kb, kb, ka, kb].forEach((key, q) => set(i + q, key));
+    } }
   const holes = new Float32Array(maxHoles * 2).fill(1e8);
   const mat = new THREE.ShaderMaterial({
     side: THREE.DoubleSide,
-    uniforms: { ...U, uHoles: { value: holes }, uCol: { value: new THREE.Color(palette.ground) }, uTile: { value: tile / 2 } },
+    uniforms: { ...U, uHoles: { value: holes }, uCol: { value: FAR_GROUND() }, uTile: { value: tile / 2 } },
     vertexShader: /* glsl */`
       attribute vec2 aTile; uniform vec2 uHoles[${maxHoles}];
       varying vec3 vWorld, vN;
