@@ -44,6 +44,9 @@ import { e1001Farmington, eLunaGarage, e1010Farmington, eDale9, eDale10, eWalden
 import { brace14 as fBrace14, northMain21 as fNorthMain21, northMain29 as fNorthMain29, northMain35 as fNorthMain35, northMain41 as fNorthMain41, northMain24 as fNorthMain24, northMain28 as fNorthMain28 } from './center-f-north-main.js';
 import { mews42 as fMews42, mews38 as fMews38, condoNorthW as fCondoNorthW, condoNorthE as fCondoNorthE } from './center-f-mews.js';
 import { rear927 as fRear927, rearMaxA as fRearMaxA, rearMaxB as fRearMaxB, farm932 as fFarm932, beaconBank as fBeaconBank, farm921 as fFarm921, molloy as fMolloy, farm901 as fFarm901 } from './center-f-farmington.js';
+import { BISHOPS } from './town-bishops-index.js';
+import { hallMain as hsHallMain, hallStadium as hsHallStadium } from './town-hs-hall.js';
+import { conardMain as hsConardMain, conardStadium as hsConardStadium, conardTeamHouse as hsConardTeamHouse, conardDugout1B as hsConardDugout1B, conardDugout3B as hsConardDugout3B } from './town-hs-conard.js';
 
 export const LANDMARKS = {
   s4: exampleTower, // "Tower" in data/sample.json. Add yours: w123456789: myLibrary,
@@ -145,6 +148,14 @@ export const LANDMARKS = {
   w155558232: fFarm921, // Center F: 921 Farmington Ave, one storey
   w155549688: fMolloy, // Center F: Molloy Funeral Home, 906 Farmington Ave
   w183643573: fFarm901, // Center F: 901 Farmington Ave, 1966 three-storey office
+  ...BISHOPS, // town route: Bishops Corner (North Main St x Albany Ave), town-bishops-index.js
+  'ct23/856285/0': hsHallMain, // town: William H. Hall High School, 975 North Main St (town-hs-hall.js)
+  'ct23/724637/0': hsHallStadium, // town: Hall High home grandstand + stadium (press box, bleachers, lights, scoreboard, dugouts)
+  'ct23/856452/0': hsConardMain, // town: Conard High School, 110 Beechwood Rd (town-hs-conard.js; + Beechwood Rd sign, flagpole)
+  'ct23/732630/0': hsConardStadium, // town: Conard stadium press box + home/visitor bleachers, lights, scoreboard
+  w167456373: hsConardTeamHouse, // town: Conard gabled team house east of the track
+  'ct23/732563/0': hsConardDugout1B, // town: Conard baseball dugout, first-base side
+  'ct23/732554/0': hsConardDugout3B, // town: Conard baseball dugout, third-base side
 };
 
 // One draw call per landmark adds up (100+ in the Center). Every mesh on the shared material is baked into one merged
