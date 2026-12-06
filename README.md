@@ -9,7 +9,7 @@ Unofficial fan project; not affiliated with the Town of West Hartford.
 
 ```sh
 python3 tools/serve.py 5390
-# open http://127.0.0.1:5390/?data=weha
+# open http://127.0.0.1:5390/ (the whole town; /?data=weha is the Center-only map)
 ```
 
 Desktop: click to look around, WASD to walk, Shift to run, Space to jump, scroll to zoom.

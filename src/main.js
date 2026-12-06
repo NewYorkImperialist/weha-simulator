@@ -1,4 +1,4 @@
-// main.js: load one baked campus (data/<name>.json, pick it with ?data=<name>; default: the offline sample),
+// main.js: load one baked campus (data/<name>.json, pick it with ?data=<name>; default: weha-town, the streamed town around the Center),
 // build the world in stages while the HTML loading bar moves, then run the loop.
 //
 // The world, in drawing terms: sky dome, terrain (one mesh + far plane), building chunks (one draw call per 250 m),
@@ -46,7 +46,7 @@ async function load(name) { // streamed, so the bar moves while the file downloa
 async function main() {
   const canvas = $('view');
   if (!canvas.getContext('webgl2')) fail('This needs WebGL 2. Try a recent Chrome, Firefox or Safari.');
-  const name = new URLSearchParams(location.search).get('data') || 'weha';
+  const name = new URLSearchParams(location.search).get('data') || 'weha-town'; // default: the whole town around the Center (?data=weha = Center only)
   if (name === 'weha-town') { await runTownWorld({ canvas, bar }); return; }
   bar(0.02, `Loading ${name}`);
   const data = await load(name);
