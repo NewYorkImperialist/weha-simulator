@@ -405,6 +405,13 @@ export async function runTownWorld({ canvas, bar }) {
   } };
   const player = createPlayer({ camera, dom: canvas, heightAt, buildings: { grid: buildingIndex }, canMove: (x, z) => withinBoundary(x, z) && !!builtAt(x, z) });
   player.go(spawn.x, spawn.z); player.look(centerData.spawn.yaw || 0, centerData.spawn.pitch ?? -0.08); scene.add(player.rig);
+  { // ?at=x,z (town metres) starts there instead; &face=x,z turns to look at that point
+    const q = new URLSearchParams(location.search), at = q.get('at')?.split(',').map(Number), face = q.get('face')?.split(',').map(Number);
+    if (at?.length >= 2 && at.every(Number.isFinite)) {
+      player.go(at[0], at[1]);
+      if (face?.length >= 2 && face.every(Number.isFinite)) player.look(Math.atan2(-(face[0] - at[0]), -(face[1] - at[1])), -0.08);
+    }
+  }
   if (centerData.spawn.title) {
     $('arrive').innerHTML = '<b></b><i></i>'; $('arrive').firstChild.textContent = centerData.spawn.title;
     $('arrive').lastChild.textContent = centerData.spawn.sub || ''; setTimeout(() => $('arrive').classList.add('gone'), 4500);
