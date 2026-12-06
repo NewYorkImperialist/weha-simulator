@@ -35,7 +35,7 @@ export function sedgwick(ctx) {
     look: { wall: SC.brickRed, roof: SC.roofDark },
     kinds: [[32, 50, 'plain'], [62, 52, 'plain']],
     doors: [[47, 82, { w: 3.2, style: 'classic', lantern: true }], [0, 40, { w: 2.4, style: 'classic' }], [94, 40, { w: 2.4, style: 'classic' }]],
-    texts: [[47, 82, ['SEDGWICK SCHOOL'], { h: 0.55, y: 9.6, col: SC.cast }]],
+    texts: [[47, 82, ['SEDGWICK SCHOOL'], { h: 0.55, y: 9.6, col: SC.navy, board: 8.6, board_col: SC.cast, d: 0.16 }]],   // a cast name panel proud of the top windows (letters on the glass were lost behind the mullions)
     sign: { t: 16, s: 116, face: [0, 1], lines: ['SEDGWICK', 'MIDDLE SCHOOL'], panel: SC.green },
     flag: [47, 104],
     rtuEvery: 900,

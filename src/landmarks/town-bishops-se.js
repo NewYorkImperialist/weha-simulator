@@ -110,7 +110,7 @@ export function cvsBuilding(ctx) {
     if (E.len < 3) continue;
     B.shopfront(E, 0.5, E.len - 0.5, { h: 3.3 });
     E.box(0, E.len, 3.6, 5.2, -0.1, 0.12, BC.white);
-    if (B.facing(E, [0, 1]) > 0.7) { B.sign(E, E.len * 0.7, 3.8, 5.0, 'CVS PHARMACY', { board: null, col: BC.red, textH: 0.7 }); B.sign(E, E.len * 0.2, 3.8, 5.0, 'SANTANDER', { board: null, col: BC.red, textH: 0.6 }); }
+    if (B.facing(E, [0, 1]) > 0.7) { B.sign(E, E.len * 0.7, 3.8, 5.0, 'CVS PHARMACY', { board: null, col: BC.red, textH: 0.7, w: E.len * 0.46 }); B.sign(E, E.len * 0.2, 3.8, 5.0, 'SANTANDER', { board: null, col: BC.red, textH: 0.6, w: E.len * 0.46 }); }   // w: keep a gap between the two names
   }
   return B.mesh();
 }

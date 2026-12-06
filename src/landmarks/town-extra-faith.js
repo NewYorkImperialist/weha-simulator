@@ -187,8 +187,11 @@ export function emanuel(ctx) {
       if (e.len < 4) continue;
       K.slits(e, 1.0, e.len - 1.0, 2.4, 0.7, 1.4, 9.6, { glass: EX.stained });
       e.bays(1.0, e.len - 1.0, 2.4, (c, bw) => e.box(c + bw / 2 - 0.2, c + bw / 2 + 0.2, 0.4, 10.6, -0.05, 0.4, EX.precast));
-      if (K.facing(e, [-1, 0]) > 0.7) K.text(e, e.len / 2, 10.1, 'EMANUEL SYNAGOGUE', { h: 0.55, col: EX.gold, d: 0.45, w: e.len - 2 });
     }
+    // the name once, centred on the middle (longest) of the three near-straight west wall runs and carried over the
+    // others (they turn < 6 deg; d 0.45 clears the pilasters), in dark bronze: gold vanished on the pale precast
+    const wE = K.facingEdge(E, [-1, 0], 0.7, 4);
+    if (wE) K.text(wE, wE.len / 2, 10.0, 'EMANUEL SYNAGOGUE', { h: 0.6, col: '#5a4526', d: 0.45, w: 9 });
   }
   const hall = K.gableBlock(F, ...R(1853.5, -3942.4, 1897.5, -3918.2), 7.0, 11.2, { along: 't', wall: EX.brickTan, roof: EX.slate, ends: [false, true] });
   for (const E of hall.sides) K.ribbon(E, 1.5, E.len - 1.5, 3.6, 6.4, { step: 2.2, frame: EX.white });

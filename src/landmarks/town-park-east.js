@@ -164,7 +164,7 @@ export function igreja(ctx) {
     K.steps(E, c - 1.6, c + 1.6, 0.3, 4.0, PK.concrete);
     K.archWindow(E, c, 1.6, 4.2, 6.4, { glass: PK.stained, frame: trim, d: 0.03 });
     E.box(c - 0.1, c + 0.1, 9.4, 11.2, -0.1, 0.12, trim); E.box(c - 0.6, c + 0.6, 10.3, 10.5, -0.1, 0.12, trim);
-    K.sign(E, c, 3.3, 3.95, 'ASSEMBLEIA DE DEUS', { board: '#24406e', col: PK.white, w: 5.6, d: 2.75 });
+    K.sign(E, c, 3.3, 3.95, 'ASSEMBLEIA DE DEUS', { board: '#24406e', col: PK.white, w: 5.6, d: 2.95 });   // clear of the porch gable's barge (d 2.75 was cut by it)
   }
   if (wing) K.hall(wing, { eave: 4.2, ridge: 6.6, roof: 'hip', n: 1, wall, roofCol: roof, trim: PK.concrete, cornice: trim, others: [naveR], quoins: false, base: 0.5, bay: 3.0, w: 1.0 });
   return K.mesh();

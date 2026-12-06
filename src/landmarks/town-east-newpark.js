@@ -43,7 +43,8 @@ export function colt(ctx) {
   K.rtus(hi1, 12.2, 5, { seed: 31, inset: 4 }); K.rtus(south, 7.3, 4, { seed: 33, inset: 4 });
   // the name on the New Park Ave front of the east range, an office door, loading docks on the south wing
   for (const e of K.edges(east)) if (K.facing(e, [1, 0]) > 0.9 && e.len > 30) {
-    K.sign(e, e.len * 0.5, 6.9, 8.1, "COLT'S MANUFACTURING", { board: '#1d2a44', col: '#e9d9a6', w: 22 });
+    // a 1.5 m band with 1.05 m letters (was 0.72 m: broke up past ~35 m from New Park Ave)
+    K.sign(e, e.len * 0.5, 6.75, 8.25, "COLT'S MANUFACTURING", { board: '#1d2a44', col: '#e9d9a6', w: 22, textH: 1.05 });
     e.plane(e.len * 0.5 - 2, e.len * 0.5 + 2, 0.05, 2.8, 0.06, EA.glassDark); e.box(e.len * 0.5 - 3, e.len * 0.5 + 3, 2.9, 3.2, 0, 2.0, '#1d2a44');
   }
   for (const e of K.edges(south)) if (K.facing(e, [0, 1]) > 0.9 && e.len > 30) e.bays(4, e.len - 4, 8, c => { e.box(c - 1.6, c + 1.6, 0, 3.4, -0.1, 0.08, '#5d646b'); e.box(c - 2, c + 2, 3.5, 3.7, 0, 1.5, '#5d646b'); });

@@ -81,7 +81,7 @@ export const smith = school('smith', {
   style: 'colonial', seed: 28, look: { wall: SC.brickRed, roof: SC.roofGrey, fh: 3.7, winH: 2.3, sill: 0.9 },
   kinds: [[66, 32, 'gym']],
   doors: [[30, 62, { w: 2.8, style: 'classic' }], [75, 62, { w: 3.2 }], [0, 40, { w: 2.4 }]],
-  texts: [[30, 62, ['SMITH STEM SCHOOL'], { h: 0.4, y: 4.2, col: SC.cast }]],
+  texts: [[36.4, 62, ['SMITH STEM SCHOOL'], { h: 0.4, y: 4.2, col: SC.cast }]],   // east of the door: centred on it, the pediment hid the middle
   sign: { t: 52, s: 72, face: [0, 1], lines: ['FLORENCE E. SMITH', 'STEM SCHOOL'], panel: SC.navy },
   flag: [52, 67], play: [[-12, 37, 93, 1.0]],
 });

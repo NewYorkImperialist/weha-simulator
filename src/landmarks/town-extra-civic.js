@@ -62,7 +62,7 @@ export function mandellJCC(ctx) {
     const E = K.block(spine, 9.0, { wall: EX.precast, coping: EX.white, cap: EX.roofDark, windows: false });
     for (const e of E) if (e.len > 5) K.ribbon(e, 1, e.len - 1, 5.6, 8.2, { step: 1.5, glass: EX.glassTeal });
     const eE = K.facingEdge(E, [1, 0]);
-    if (eE) K.text(eE, eE.len * 0.5, 6.2, 'MANDELL JCC', { h: 0.9, col: EX.navy, d: 0.12, w: eE.len - 2 });
+    if (eE) K.text(eE, eE.len * 0.5, 6.2, 'MANDELL JCC', { h: 0.9, col: EX.white, d: 0.22, w: eE.len - 2, halo: EX.navy });   // light on the glass band (navy vanished into it)
   }
   K.rtus(K.ring, 5.2, 8, { seed: 17 });
   return K.mesh();

@@ -73,8 +73,11 @@ export function nb1030(ctx) {
   const main = K.wbox(null, null, 2788.4, 3558.6), raised = K.wbox(null, 3558.6, 2791.5, null);
   const east = K.wbox(2788.4, null, null, 3552), se = K.wbox(2791.5, 3561, null, null);
   if (main) K.block(main, 5.4, { wall, coping: trim, cap: EX.roofLight, windows: false, dress: e => { if (e.len > 8 && K.facing(e, front) < 0.5) K.backWall(e, 5.4, { col: wall }); } });
+  // one tenant sign per long front wall (both on each wall ran into each other)
+  const tenants = [['CRICKET WIRELESS', '#1b7f3b', EX.white], ['ATLAS DRIVING SCHOOL', EX.navy, EX.white]];
+  let tn = 0;
   if (raised) K.store(raised, { h: 9.2, front, wall: EX.blockTan, trim, shop: 3.4, bay: 3.2, sideShop: true, upper: true,
-    signs: [[0.25, 'CRICKET WIRELESS', '#1b7f3b', EX.white], [0.72, 'ATLAS DRIVING SCHOOL', EX.navy, EX.white]] });
+    signs: e => e.len > 12 && tn < tenants.length ? [[0.5, ...tenants[tn++]]] : [] });
   if (east) K.block(east, 4.2, { wall, coping: trim, cap: EX.roofLight, n: 1, bay: 3.2 });
   if (se) K.store(se, { h: 5.6, front, wall: EX.blockTan, trim, shop: 3.0, signs: [[0.5, '1030', EX.charcoal, EX.white]] });
   const rE = raised && K.facingEdge(K.edges(raised), front, 0.8, 8);
@@ -88,7 +91,7 @@ export function nb1030(ctx) {
 export function pepBoys(ctx) {
   const K = makeEX(ctx), front = [0.15, 0.99];
   const E = K.store(K.ring, { h: 6.6, front, parapet: 7.8, wall: EX.eifs, trim: EX.pepRed, shop: 3.4, bay: 3.2, rtu: 3, seed: 4,
-    signs: [[0.32, 'PEP BOYS', EX.pepRed, EX.white, 7]], dress: (e, kind) => { if (kind === 'back' && K.facing(e, [1, -0.15]) > 0.8) K.docks(e, 2, e.len - 2, 6, { sill: 0.05, canopy: false, h: 3.6 }); } });
+    signs: [[0.32, 'PEP BOYS', EX.pepRed, EX.white, 7]], signY: 4.95, signH: 1.2, dress: (e, kind) => { if (kind === 'back' && K.facing(e, [1, -0.15]) > 0.8) K.docks(e, 2, e.len - 2, 6, { sill: 0.05, canopy: false, h: 3.6 }); } });
   const fE = K.facingEdge(E, front);
   if (fE) fE.box(-0.2, fE.len + 0.2, 4.4, 4.75, -0.05, 0.2, EX.tftBlue);
   return K.mesh();

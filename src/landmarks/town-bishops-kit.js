@@ -84,22 +84,30 @@ export function makeBC(ctx) {
 
   // Name in block letters on edge frame E, centred at s = sc, letters of height h from y (bottom) at depth d.
   // (In an edge frame +s runs to the viewer's left, so the string is laid out towards -s.)
-  function text(E, sc, y, str, { h = 0.8, col = BC.white, d = 0.2, w = null } = {}) {
-    const px = h / 7, adv = px * 6, chars = [...str.toUpperCase()];
-    let width = chars.length * adv - px, k = 1;
+  // Legibility at distance: every pixel run is grown by `bold` px on all sides (stems 1.36 px = 0.19 of the letter
+  // height; the growth is not squeezed with `w`, so a long name keeps its stroke weight), and letters sit `gap` px
+  // apart (1.6: 1.24 px clear after the growth). halo: a contrasting outline `haloGrow` px wide just behind the
+  // letters, for letters painted straight on a wall or glass of a similar tone.
+  const GAP = 1.6, ADV = 5 + GAP;
+  function text(E, sc, y, str, { h = 0.8, col = BC.white, d = 0.2, w = null, bold = 0.18, gap = GAP, halo = null, haloGrow = 0.55 } = {}) {
+    const px = h / 7, adv = px * (5 + gap), chars = [...str.toUpperCase()];
+    let width = chars.length * adv - gap * px, k = 1;
     if (w && width > w) { k = w / width; width = w; }
-    const pw = px * k, aw = adv * k;
+    const pw = px * k, aw = adv * k, g = bold * px, hg = g + haloGrow * px;
     chars.forEach((ch, i) => {
       const runs = RUNS[ch]; if (!runs) return;
       const left = sc + width / 2 - i * aw;           // the letter's left edge as seen from outside (largest s)
-      for (const [r, c0, c1] of runs) E.plane(left - c1 * pw, left - c0 * pw, y + (6 - r) * px, y + (7 - r) * px, d, col);
+      for (const [r, c0, c1] of runs) {
+        E.plane(left - c1 * pw - g, left - c0 * pw + g, y + (6 - r) * px - g, y + (7 - r) * px + g, d, col);
+        if (halo) E.plane(left - c1 * pw - hg, left - c0 * pw + hg, y + (6 - r) * px - hg, y + (7 - r) * px + hg, d - 0.03, halo);
+      }
     });
     return width;
   }
   // A sign board (box proud of the wall) with a name on it.
   function sign(E, sc, y0, y1, str, { board = BC.navy, col = BC.white, w = null, d = 0.18, pad = 0.35, textH = null } = {}) {
     const th = textH ?? (y1 - y0) * 0.6;
-    const tw = Math.min(w ? w - 2 * pad : 1e9, [...str].length * th / 7 * 6);
+    const tw = Math.min(w ? w - 2 * pad : 1e9, [...str].length * th / 7 * ADV);
     const bw = w ?? tw + 2 * pad;
     if (board) E.box(sc - bw / 2, sc + bw / 2, y0, y1, -0.1, d, board);
     if (str) text(E, sc, (y0 + y1) / 2 - th / 2, str, { h: th, col, d: d + 0.02, w: bw - 2 * pad });

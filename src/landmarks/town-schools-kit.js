@@ -183,7 +183,7 @@ export function makeSchool(ctx, spec) {
     // entrances and lettering on this wall
     const myDoors = [], cuts = [];
     for (const d of doors) { if (d.done) continue; const s = onEdge(E, d.p); if (s !== null && top.some(([a, c]) => s > a - 0.5 && s < c + 0.5)) { d.done = true; myDoors.push([s, d]); cuts.push([s - d.w / 2 - (d.style === 'classic' ? 1.6 : 1.2), s + d.w / 2 + (d.style === 'classic' ? 1.6 : 1.2)]); } }
-    for (const tx of texts) { if (tx.done) continue; const s = onEdge(E, tx.p); if (s !== null) { tx.done = true; const g = gAt(E, s); tx.lines.forEach((ln, i) => letters(E, ln, s, g + (tx.y ?? b.h - 1.1 - (S.copH ?? 0.6)) - i * tx.h * 1.45, tx.h, tx.col ?? SC.white, 0.03)); if (tx.board) E.plane(s - tx.board / 2, s + tx.board / 2, g + (tx.y ?? b.h - 1.7) - (tx.lines.length - 1) * tx.h * 1.45 - 0.3, g + (tx.y ?? b.h - 1.7) + tx.h + 0.3, 0.02, tx.board_col ?? SC.navy); } }
+    for (const tx of texts) { if (tx.done) continue; const s = onEdge(E, tx.p); if (s !== null) { tx.done = true; const g = gAt(E, s); tx.lines.forEach((ln, i) => letters(E, ln, s, g + (tx.y ?? b.h - 1.1 - (S.copH ?? 0.6)) - i * tx.h * 1.45, tx.h, tx.col ?? SC.white, tx.d ?? 0.03)); if (tx.board) E.plane(s - tx.board / 2, s + tx.board / 2, g + (tx.y ?? b.h - 1.7) - (tx.lines.length - 1) * tx.h * 1.45 - 0.3, g + (tx.y ?? b.h - 1.7) + tx.h + 0.3, (tx.d ?? 0.03) - 0.01, tx.board_col ?? SC.navy); } }
     for (const [r0, r1] of top) {
       if (r1 - r0 < 1.5) continue;
       const mid = (r0 + r1) / 2, g = Math.min(gAt(E, mid), b.h - 2.6), vh = b.h - g;
