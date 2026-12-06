@@ -8,7 +8,8 @@
 //             (shared edge samples) with the terrain shader; grass.js turf mask (stripes, litter) and blades.
 //   buildings buildings.js over the tile's own footprints (CT 2023, or the Center's OSM footprints inside the Center
 //             bbox, with the hand-built landmarks), one shared material, 250 m chunks, collision records.
-//   trees     trees.js placement inside the rect; one tree renderer (near tier, far cells) for every tile.
+//   trees     trees.js placement inside the rect: the tile's 2023 LiDAR tree tops (trees_lidar: real positions, heights,
+//             crowns), procedural only for a tile without them; one tree renderer (near tier, far cells) for every tile.
 //   streets   streets.js furniture, crosswalks, curbs and lane lines from the tile's streets data plus the margin;
 //             each thing is drawn only by the tile that owns its position (Markings and curbs clip to the rect).
 // A tile is built only once its eight neighbours' data have arrived (the data ring is one tile wider than the build
@@ -150,7 +151,7 @@ export async function runTownWorld({ canvas, bar }) {
 
   // prepare a fetched tile: bounding boxes for the margin queries, footprints chosen and normalised
   const prepare = (T, raw) => {
-    const d = { paths: raw.paths || [], areas: raw.areas || [], trees: raw.trees || [], streets: raw.streets || {}, rawBuildings: raw.buildings_2023 || [] };
+    const d = { paths: raw.paths || [], areas: raw.areas || [], trees: raw.trees || [], lidar: raw.trees_lidar?.d?.length ? raw.trees_lidar : null, streets: raw.streets || {}, rawBuildings: raw.buildings_2023 || [] };
     for (const p of d.paths) p.box = flatBox(p.p);
     for (const a of d.areas) a.box = flatBox(a.rings[0]);
     const s = d.streets;
@@ -175,7 +176,7 @@ export async function runTownWorld({ canvas, bar }) {
       const pitch = ct3d && b.roof ? b.roof_pitch : undefined;
       const lv = b.lv ?? b.levels ?? (b.osm_id ? (b.osm_lv || osm?.lv) : undefined);
       out.push({ id: b.osm_id || b.id, h: Math.max(2.5, h || 6), rings: b.rings, name: b.osm_id ? (b.osm_name || osm?.name) : undefined,
-        kind: b.osm_id ? (b.osm_kind || osm?.kind) : undefined, lv, roof, pitch, height_source: b.height_source });
+        kind: b.osm_id ? (b.osm_kind || osm?.kind) : undefined, lv, roof, pitch, height_source: b.height_source, ct: b }); // (ct: assessor and imagery fields for buildings.js)
     }
     for (const b of centerBuildings.get(T.id) || []) out.push(b);
     return out;
@@ -211,7 +212,9 @@ export async function runTownWorld({ canvas, bar }) {
       for (let i = 0; i + 1 < flat.length; i += 2) if (flat[i] >= ex[0] && flat[i] <= ex[2] && flat[i + 1] >= ex[1] && flat[i + 1] <= ex[3]) o.push(flat[i], flat[i + 1]);
     }
     streets.roads = streets.roads.map(r => ({ ...r, p: r.p })); streets.crossings = streets.crossings.map(r => r.p); streets.sidewalks = streets.sidewalks.map(r => r.p);
-    return { paths, areas, own, maskB, trees: D.trees, streets };
+    // measured trees (2023 LiDAR tops): the tile's own, then the neighbours' (trees.js matches OSM trees across the seam)
+    const lidar = D.lidar ? [D.lidar, ...near.map(n => n.data.lidar).filter(Boolean)] : null;
+    return { paths, areas, own, maskB, trees: D.trees, lidar, streets };
   };
 
   // ---- one tile, as a generator: every yield is a point where the frame may end
@@ -262,7 +265,7 @@ export async function runTownWorld({ canvas, bar }) {
     // fields (pitches, paving) that keep trees off: also the neighbours' within reach of a stadium track (~110 m)
     const fieldAreas = A.areas.slice(), reach = grow(rect, 110);
     for (const N of neighbours(T)) for (const a of N.data?.areas || []) if ((a.k === 'pitch' || a.k === 'paving') && !fieldAreas.includes(a) && hits(a.box, reach)) fieldAreas.push(a);
-    const place = yield* placeTreesSteps({ trees: A.trees, areas: A.areas, fields: fieldAreas, paths: A.paths, terrain: { x0, z0, dx: x1 - x0, dz: z1 - z0, nx: 2, nz: 2 } },
+    const place = yield* placeTreesSteps({ trees: A.trees, lidar: A.lidar, areas: A.areas, fields: fieldAreas, paths: A.paths, terrain: { x0, z0, dx: x1 - x0, dz: z1 - z0, nx: 2, nz: 2 } },
       heightAt, masks, groundL, spawn, seed, { rect });
     ground.release();
     phase = 'streets';

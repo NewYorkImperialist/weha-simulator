@@ -17,6 +17,7 @@
 // sparser in the dense downtown blocks, pears or honey locusts); and big old yard trees behind the houses. Nothing lands
 // on roads, paths, water, pitches, running tracks or in buildings, and nothing within a few metres of the spawn point
 // (see "sports fields" below: real trees only leave pitch and paving interiors).
+// The streamed town instead plants its tiles' 2023 LiDAR tree tops (data.lidar; see "measured trees" below).
 //
 // Drawing: two tiers. Near (within R of the camera): one InstancedMesh per species (wood + leaf cards in one mesh,
 // one draw): candidates picked every ~20 m of travel, then culled each frame to the view and to the trees whose
@@ -251,6 +252,70 @@ function fieldsOf(areas) {
   };
 }
 
+// ---------------------------------------------------------------- measured trees (the streamed town)
+// data.lidar: the tiles' trees_lidar records ({ stride, fields [x, z, h, r, conifer], d }), the tile's own first, then
+// its neighbours' (only for matching OSM trees across a seam; a tree is placed by the tile that holds its top).
+// Every tree stands where the 2023 LiDAR saw its top, at its height (h above bare earth) and crown radius (r). Poles,
+// wires and roof edges were dropped when the tops were picked (tools/town_trees.py: crown solidity). A top over a road,
+// water or a building (crowns overhang them) moves to the nearest clear spot within 3 m, else it is left out; tops
+// well inside pitches, paved lots or on a running track go (fieldsOf().real, as for OSM trees).
+// OSM natural=tree points do not add trees here: one within 3 m of a top marks that tree as a planted street tree (the
+// LiDAR position wins); the others are not in the 2023 canopy (gone, or saplings under 4 m) and are dropped.
+// Species from the conifer flag (white pine or spruce) and the crown's shape (broad and low: oak; small: pear, locust or a
+// half-bare maple; tall and narrow: maple); each prototype is scaled to the measured height and crown, the crown kept
+// within 0.65-1.4 of the height's scale so a skeleton never looks squashed.
+const NUDGE = [];
+for (const d of [0.75, 1.5, 2.25, 3]) for (let k = 0; k < 12; k++) NUDGE.push([d * Math.cos(k * Math.PI / 6), d * Math.sin(k * Math.PI / 6)]);
+function* lidarTrees(data, { own, inBuilding, clear, maskAt, spawnZone, denseAt, add, r, protos }) {
+  const stat = { tops: 0, placed: 0, moved: 0, blocked: 0, osmMatched: 0, osmDropped: 0 };
+  // the tops near this tile in a 6 m hash (for the OSM match)
+  const H = 6, hash = new Map(), hk = (i, k) => i * 100003 + k, tops = [];
+  data.lidar.forEach((L, li) => {
+    const st = L.stride || 5, d = L.d || [];
+    for (let i = 0; i + st <= d.length; i += st) {
+      const t = { x: d[i], z: d[i + 1], h: d[i + 2], r: d[i + 3], con: d[i + 4] === 1, own: li === 0 && own(d[i], d[i + 1]), osm: false };
+      const k = hk(Math.floor(t.x / H), Math.floor(t.z / H));
+      (hash.get(k) || hash.set(k, []).get(k)).push(t);
+      if (t.own) tops.push(t);
+    }
+  });
+  for (let i = 0; i + 1 < data.trees.length; i += 2) {
+    const x = data.trees[i], z = data.trees[i + 1];
+    if (!own(x, z)) continue;
+    let best = null, bd = 9; // within 3 m
+    const i0 = Math.floor(x / H), k0 = Math.floor(z / H);
+    for (let a = i0 - 1; a <= i0 + 1; a++) for (let b = k0 - 1; b <= k0 + 1; b++) for (const t of hash.get(hk(a, b)) || []) { const dd = (t.x - x) ** 2 + (t.z - z) ** 2; if (dd < bd) { bd = dd; best = t; } }
+    if (best) { best.osm = true; stat.osmMatched++; } else stat.osmDropped++;
+  }
+  yield;
+  const pick = mix => { let u = r() * mix.reduce((s, m) => s + m[1], 0); for (const [k, w] of mix) if ((u -= w) <= 0) return k; return mix[0][0]; };
+  const bad = (x, z) => (maskAt(x, z) & 5) !== 0 || !clear(x, z, 0.8); // road or pitch/water bits; in or against a building
+  let n = 0;
+  for (const t of tops) {
+    if ((++n & 511) === 0) yield;
+    stat.tops++;
+    let { x, z } = t;
+    if (spawnZone(x, z)) continue;
+    if (bad(x, z)) {
+      const ok = NUDGE.find(([a, b]) => !bad(x + a, z + b));
+      if (!ok) { stat.blocked++; continue; }
+      x += ok[0]; z += ok[1]; stat.moved++;
+    }
+    const h = Math.max(t.h, 4), cr = Math.max(t.r, 1.5), q = cr / h, dense = denseAt(x, z);
+    const kind = t.con ? (h >= 17 ? pick([[PINE, 0.75], [SPRUCE, 0.25]]) : pick([[SPRUCE, 0.7], [PINE, 0.3]]))
+      : (dense || t.osm) && h < 14 ? pick([[STREET, 0.55], [LOCUST, 0.45]])
+      : h < 9 ? pick([[STREET, 0.3], [MAPLE, 0.3], [SPARSE, 0.2], [LOCUST, 0.2]])
+      : q > 0.42 ? pick([[OAK, 0.5], [MAPLE, 0.35], [LOCUST, 0.15]])
+      : pick([[MAPLE, 0.55], [OAK, 0.25], [SPARSE, 0.12], [LOCUST, 0.08]]);
+    const P = protos[kind], sy = h / P.top;
+    // leaf-off crowns read a little narrow (the watershed stops at the bare twigs): +10 %
+    const s = Math.min(1.4 * sy, Math.max(0.65 * sy, cr * 1.1 / P.crownR));
+    add({ x, z, kind, s, sy, ci: -1 }, true);
+    stat.placed++;
+  }
+  return stat;
+}
+
 // ---------------------------------------------------------------- placement
 // A generator (yields between passes) so the streamed town can spread a tile over frames. opts.rect [x0, z0, x1, z1]:
 // keep only trees standing inside it (a streamed tile; the data handed in runs on past it into the neighbours).
@@ -300,6 +365,10 @@ export function* placeTreesSteps(data, heightAt, buildings, ground, spawn = { x:
   const YARD = [[MAPLE, 0.42], [OAK, 0.28], [PINE, 0.08], [SPRUCE, 0.07], [SPARSE, 0.1], [LOCUST, 0.05]];
   const tree = (x, z, kind, s, colorIndex = -1) => ({ x, z, kind, s, ci: colorIndex });
 
+  // Measured trees (the streamed town: tile trees_lidar, the 2023 LiDAR tree tops) replace all four passes below.
+  let measured = null;
+  if (data.lidar?.length) measured = yield* lidarTrees(data, { own, inBuilding, clear, maskAt, spawnZone, denseAt, add, r, protos });
+  else {
   // 1. OSM trees
   for (let i = 0; i < data.trees.length; i += 2) {
     const x = data.trees[i], z = data.trees[i + 1];
@@ -381,6 +450,7 @@ export function* placeTreesSteps(data, heightAt, buildings, ground, spawn = { x:
       add(tree(px, pz, kind, s));
     }
   }
+  }
 
   // ---------------------------------------------------------------- per-tree matrix and colour, once
   const N = trees.length, mats = new Float32Array(N * 16), cols = new Float32Array(N * 3), farMats = new Float32Array(N * 16);
@@ -389,7 +459,7 @@ export function* placeTreesSteps(data, heightAt, buildings, ground, spawn = { x:
   for (let i = 0; i < N; i++) {
     const t = trees[i];
     if (rect && (i & 511) === 511) yield;
-    const s = t.s, sy = s * (0.9 + r() * 0.22), P = protos[t.kind];
+    const s = t.s, sy = t.sy ?? s * (0.9 + r() * 0.22), P = protos[t.kind]; // (a measured tree brings its own height)
     pos.set(t.x, heightAt(t.x, t.z) - 0.15, t.z);
     q.setFromAxisAngle(up, r() * Math.PI * 2);
     m4.compose(pos, q, sc.set(s, sy, s)).toArray(mats, i * 16);
@@ -417,7 +487,8 @@ export function* placeTreesSteps(data, heightAt, buildings, ground, spawn = { x:
   if (ground.litterSteps) yield* ground.litterSteps(litter); else ground.litter?.(litter);
   const sphY = new Float32Array(n), sphR = new Float32Array(n), kinds = new Uint8Array(n);
   trees.forEach((t, i) => { const g = protos[t.kind].geo.boundingSphere, sy = new THREE.Vector3().setFromMatrixColumn(m4.fromArray(mats, i * 16), 1).length(); sphY[i] = g.center.y * sy; sphR[i] = g.radius * Math.max(t.s, sy); kinds[i] = t.kind; });
-  return { N: n, trees, mats: mats.subarray(0, n * 16), cols: cols.subarray(0, n * 3), farMats: farMats.subarray(0, n * 16), sphY, sphR, kinds, counts, phone, litter, offFields: ghosts, tracks: fields.ovals.length };
+  return { N: n, trees, mats: mats.subarray(0, n * 16), cols: cols.subarray(0, n * 3), farMats: farMats.subarray(0, n * 16), sphY, sphR, kinds, counts, phone, litter, offFields: ghosts, tracks: fields.ovals.length,
+    ...(data.lidar?.length ? { tall: true, lidar: measured } : {}) };
 }
 
 
@@ -528,7 +599,8 @@ export function createTreeRenderer({ caps = null, farCell = FAR_CELL, far: FAR_D
         sph.center.set(mats[i * 16 + 12], mats[i * 16 + 13] + P.sphY[i], mats[i * 16 + 14]); sph.radius = P.sphR[i];
         let ok = frustum.intersectsSphere(sph);
         sph.radius += 11;
-        for (let k = 1; k <= 3 && !ok; k++) { sph.center.addScaledVector(sd, 22); ok = frustum.intersectsSphere(sph); }
+        const step = P.tall ? Math.max(22, P.sphY[i] * 3) : 22; // (measured trees run to 30 m: their golden-hour shadows reach ~4.5 h)
+        for (let k = 1; k <= 3 && !ok; k++) { sph.center.addScaledVector(sd, step); ok = frustum.intersectsSphere(sph); }
         if (ok) vis[n++] = c;
       }
     }
