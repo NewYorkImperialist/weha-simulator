@@ -68,6 +68,7 @@ function* litterSpots(c, items, world) {
     if ((++nl & 255) === 0) yield 'g-litter';
     const lr = world ? rng((Math.imul(Math.round(t.x * 10), 73856093) ^ Math.imul(Math.round(t.z * 10), 19349663) ^ 0x7a11) >>> 0) : shared;
     const r = t.r * (t.conifer ? 0.9 : 1.35), k = t.conifer ? 0.25 : 0.55 + 0.3 * lr(), x = t.x + 0.6 * lr(), z = t.z + 0.3 * lr();
+    if (t.ghost) continue; // (trees.js: a tree taken off a sports field; its random numbers drawn all the same)
     const g = c.createRadialGradient(x, z, 0, x, z, r);
     g.addColorStop(0, `rgba(255,255,255,${k})`); g.addColorStop(0.55, `rgba(255,255,255,${k * 0.6})`); g.addColorStop(1, 'rgba(255,255,255,0)');
     c.fillStyle = g; c.fillRect(x - r, z - r, 2 * r, 2 * r);

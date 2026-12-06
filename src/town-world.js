@@ -132,7 +132,10 @@ export async function runTownWorld({ canvas, bar }) {
   };
 
   // ---- shared drawing state
-  const treeR = createTreeRenderer({ farCell: 1000 / 3, far: tier.trees }); scene.add(treeR.group);
+  // trees: near-tier card LOD on (?treelod=0 turns it off), and far cells of 1/6 tile with nearer blob levels, so a cell
+  // switches to fewer lumps close to where its trees do (town woods: 2.0M -> 1.2M triangles, -1.2 ms GPU on desktop)
+  const tq = new URLSearchParams(location.search).get('treelod');
+  const treeR = createTreeRenderer({ farCell: 1000 / 6, far: tier.trees, lod: tq !== '0', farLod: [220, 450] }); scene.add(treeR.group);
   const streetMat = solidMaterial(), grassClock = { value: 0 };
   const styleTransform = townToCenter;
 
@@ -256,7 +259,10 @@ export async function runTownWorld({ canvas, bar }) {
     const painted = new Set(), extra = [];
     for (const N of neighbours(T)) if (N.built) { painted.add(N.id); for (const t of N.built.place.litter) if (distToRect(t.x, t.z, rect) < LITTER_REACH(t.r)) extra.push(t); }
     const groundL = Object.assign(Object.create(ground), { litterSteps: items => ground.litterSteps(extra.length ? items.concat(extra) : items) });
-    const place = yield* placeTreesSteps({ trees: A.trees, areas: A.areas, paths: A.paths, terrain: { x0, z0, dx: x1 - x0, dz: z1 - z0, nx: 2, nz: 2 } },
+    // fields (pitches, paving) that keep trees off: also the neighbours' within reach of a stadium track (~110 m)
+    const fieldAreas = A.areas.slice(), reach = grow(rect, 110);
+    for (const N of neighbours(T)) for (const a of N.data?.areas || []) if ((a.k === 'pitch' || a.k === 'paving') && !fieldAreas.includes(a) && hits(a.box, reach)) fieldAreas.push(a);
+    const place = yield* placeTreesSteps({ trees: A.trees, areas: A.areas, fields: fieldAreas, paths: A.paths, terrain: { x0, z0, dx: x1 - x0, dz: z1 - z0, nx: 2, nz: 2 } },
       heightAt, masks, groundL, spawn, seed, { rect });
     ground.release();
     phase = 'streets';

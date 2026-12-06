@@ -15,7 +15,8 @@
 // Where they come from: OSM natural=tree points; parks and woods (clustered scatter); street trees down both sides of
 // every road in the tree lawn (10-16 m apart with gaps, one species per street most of the way; small, regular and
 // sparser in the dense downtown blocks, pears or honey locusts); and big old yard trees behind the houses. Nothing lands
-// on roads, paths, water, pitches or in buildings, and nothing within a few metres of the spawn point.
+// on roads, paths, water, pitches, running tracks or in buildings, and nothing within a few metres of the spawn point
+// (see "sports fields" below: real trees only leave pitch and paving interiors).
 //
 // Drawing: two tiers. Near (within R of the camera): one InstancedMesh per species (wood + leaf cards in one mesh,
 // one draw): candidates picked every ~20 m of travel, then culled each frame to the view and to the trees whose
@@ -195,6 +196,61 @@ export function buildTrees(data, heightAt, buildings, ground, spawn = { x: 0, z:
 }
 const drain = g => { for (;;) { const r = g.next(); if (r.done) return r.value; } };
 
+// ---------------------------------------------------------------- sports fields
+// Trees stand off pitches (fields, courts, diamonds), off the running track round a stadium field, and real trees off
+// pitch and paving interiors. OSM maps the track (leisure=track) but the bakes leave it out, so a field the size of an
+// American football field (100-125 x 44-60 m, end zones included) gets a standard 400 m track round it: straights of
+// 84.4 m, outer lane radius 46.3 m, plus 2 m. (The two high-school stadiums are exactly that: 110 x 49 m inside a track.)
+// A practice field of that size gets the same clear oval: open grass, which is what is there.
+// Along the straights the clear band runs on to `stands` m from the axis: the bleachers and press box beside the track.
+const TRACK = { half: 42.2, R: 48.3, stands: 64 };
+function orientedRect(ring) { // the smallest box along one of the ring's edges: [cx, cz, ux, uz, L, W] (u along L)
+  let best = null;
+  for (let i = 0; i + 1 < ring.length; i++) {
+    const [ax, az] = ring[i], [bx, bz] = ring[i + 1], L = Math.hypot(bx - ax, bz - az);
+    if (L < 1) continue;
+    const ux = (bx - ax) / L, uz = (bz - az) / L;
+    let u0 = Infinity, u1 = -Infinity, v0 = Infinity, v1 = -Infinity;
+    for (const [x, z] of ring) { const u = x * ux + z * uz, v = -x * uz + z * ux; u0 = Math.min(u0, u); u1 = Math.max(u1, u); v0 = Math.min(v0, v); v1 = Math.max(v1, v); }
+    const A = (u1 - u0) * (v1 - v0);
+    if (!best || A < best.A) best = { A, ux, uz, u: (u0 + u1) / 2, v: (v0 + v1) / 2, du: u1 - u0, dv: v1 - v0 };
+  }
+  if (!best) return null;
+  const { ux, uz, u, v, du, dv } = best, cx = u * ux - v * uz, cz = u * uz + v * ux;
+  return du >= dv ? [cx, cz, ux, uz, du, dv] : [cx, cz, -uz, ux, dv, du];
+}
+const segDist2 = (x, z, ax, az, bx, bz) => {
+  const dx = bx - ax, dz = bz - az, L = dx * dx + dz * dz, t = L ? Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / L)) : 0;
+  return (ax + dx * t - x) ** 2 + (az + dz * t - z) ** 2;
+};
+const ringDist2 = (ring, x, z) => { let d = Infinity; for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) d = Math.min(d, segDist2(x, z, ...ring[j], ...ring[i])); return d; };
+function fieldsOf(areas) {
+  const pitches = [], paving = [], ovals = [];
+  for (const a of areas) {
+    if (a.k !== 'pitch' && a.k !== 'paving') continue;
+    const rings = a.rings.map(toPts), box = [Infinity, Infinity, -Infinity, -Infinity];
+    for (const [x, z] of rings[0]) { box[0] = Math.min(box[0], x); box[1] = Math.min(box[1], z); box[2] = Math.max(box[2], x); box[3] = Math.max(box[3], z); }
+    (a.k === 'pitch' ? pitches : paving).push({ rings, box });
+    if (a.k !== 'pitch') continue;
+    const o = orientedRect(rings[0]);
+    if (o && o[4] >= 100 && o[4] <= 125 && o[5] >= 44 && o[5] <= 60) ovals.push(o);
+  }
+  const near = (list, x, z, pad) => list.some(p => x > p.box[0] - pad && x < p.box[2] + pad && z > p.box[1] - pad && z < p.box[3] + pad &&
+    (inside(p.rings, x, z) || ringDist2(p.rings[0], x, z) < pad * pad));
+  const deep = (list, x, z, d) => list.some(p => x > p.box[0] && x < p.box[2] && z > p.box[1] && z < p.box[3] && inside(p.rings, x, z) && ringDist2(p.rings[0], x, z) > d * d);
+  const onTrack = (x, z) => ovals.some(([cx, cz, ux, uz]) => {
+    const u = (x - cx) * ux + (z - cz) * uz, v = -(x - cx) * uz + (z - cz) * ux, a = Math.max(Math.abs(u) - TRACK.half, 0);
+    return a * a + v * v < TRACK.R * TRACK.R || (Math.abs(u) < TRACK.half + 6 && Math.abs(v) < TRACK.stands);
+  });
+  return {
+    ovals,
+    // a planted tree: its trunk at least pad m from any pitch, and not on a track
+    planted: (x, z, pad) => onTrack(x, z) || near(pitches, x, z, pad),
+    // a real (mapped or measured) tree: dropped only well inside a pitch or a paved area, or on a track
+    real: (x, z) => onTrack(x, z) || deep(pitches, x, z, 1) || deep(paving, x, z, 1.5),
+  };
+}
+
 // ---------------------------------------------------------------- placement
 // A generator (yields between passes) so the streamed town can spread a tile over frames. opts.rect [x0, z0, x1, z1]:
 // keep only trees standing inside it (a streamed tile; the data handed in runs on past it into the neighbours).
@@ -215,7 +271,15 @@ export function* placeTreesSteps(data, heightAt, buildings, ground, spawn = { x:
     for (let i = i0 - 1; i <= i0 + 1; i++) for (let k = k0 - 1; k <= k0 + 1; k++) for (const t of hash.get(hk(i, k)) || []) if ((t.x - x) ** 2 + (t.z - z) ** 2 < d * d) return true;
     return false;
   };
-  const add = t => { if (!own(t.x, t.z)) return t; trees.push(t); const k = hk(Math.floor(t.x / HC), Math.floor(t.z / HC)); (hash.get(k) || hash.set(k, []).get(k)).push(t); return t; };
+  // A tree on a field is kept as a ghost: it still spaces its neighbours and draws its random numbers, so every other
+  // tree comes out exactly as before; it is dropped after the per-tree pass (no mesh, no shade, no litter).
+  const fields = fieldsOf(data.fields || data.areas || []); // (data.fields: the streamed town adds its neighbours' pitches)
+  const onField = (t, real) => real ? fields.real(t.x, t.z) : fields.planted(t.x, t.z, 2.5 + 0.6 * CROWN_R[t.kind] * t.s);
+  const add = (t, real = false) => {
+    if (!own(t.x, t.z)) return t;
+    if (onField(t, real)) t.ghost = true;
+    trees.push(t); const k = hk(Math.floor(t.x / HC), Math.floor(t.z / HC)); (hash.get(k) || hash.set(k, []).get(k)).push(t); return t;
+  };
 
   // dense downtown blocks: building cover over a 120 m window above ~28%
   const CC = 40, cover = new Map();
@@ -240,7 +304,7 @@ export function* placeTreesSteps(data, heightAt, buildings, ground, spawn = { x:
   for (let i = 0; i < data.trees.length; i += 2) {
     const x = data.trees[i], z = data.trees[i + 1];
     if (inBuilding(x, z) || spawnZone(x, z)) continue;
-    add(tree(x, z, pick(MIXED), 0.9 + r() * 0.45));
+    add(tree(x, z, pick(MIXED), 0.9 + r() * 0.45), true);
   }
   yield;
   // 2. parks and woods: jittered grid kept where a low-frequency noise field is high (groves and clearings)
@@ -339,12 +403,21 @@ export function* placeTreesSteps(data, heightAt, buildings, ground, spawn = { x:
     if (t.kind === SPARSE) col.lerp(bare, 0.08);
     col.toArray(cols, i * 3);
     counts[t.kind]++;
-    litter.push({ x: t.x, z: t.z, r: CROWN_R[t.kind] * s, c: col.clone(), conifer: CONIFER(t.kind) });
+    litter.push({ x: t.x, z: t.z, r: CROWN_R[t.kind] * s, c: col.clone(), conifer: CONIFER(t.kind), ...(t.ghost ? { ghost: true } : {}) }); // (a ghost paints nothing but keeps the litter's random stream in step)
   }
+  // drop the ghosts (trees on fields), keeping the others' matrices and colours as drawn above
+  let n = 0;
+  for (let i = 0; i < N; i++) {
+    const t = trees[i];
+    if (t.ghost) { counts[t.kind]--; continue; }
+    if (n !== i) { trees[n] = t; mats.copyWithin(n * 16, i * 16, i * 16 + 16); farMats.copyWithin(n * 16, i * 16, i * 16 + 16); cols.copyWithin(n * 3, i * 3, i * 3 + 3); }
+    n++;
+  }
+  const ghosts = N - n; trees.length = n;
   if (ground.litterSteps) yield* ground.litterSteps(litter); else ground.litter?.(litter);
-  const sphY = new Float32Array(N), sphR = new Float32Array(N), kinds = new Uint8Array(N);
+  const sphY = new Float32Array(n), sphR = new Float32Array(n), kinds = new Uint8Array(n);
   trees.forEach((t, i) => { const g = protos[t.kind].geo.boundingSphere, sy = new THREE.Vector3().setFromMatrixColumn(m4.fromArray(mats, i * 16), 1).length(); sphY[i] = g.center.y * sy; sphR[i] = g.radius * Math.max(t.s, sy); kinds[i] = t.kind; });
-  return { N, trees, mats, cols, farMats, sphY, sphR, kinds, counts, phone, litter };
+  return { N: n, trees, mats: mats.subarray(0, n * 16), cols: cols.subarray(0, n * 3), farMats: farMats.subarray(0, n * 16), sphY, sphR, kinds, counts, phone, litter, offFields: ghosts, tracks: fields.ovals.length };
 }
 
 
@@ -352,9 +425,15 @@ export function* placeTreesSteps(data, heightAt, buildings, ground, spawn = { x:
 // The two tiers over any number of placements (the streamed town adds one per tile and removes it when the tile goes):
 // one near InstancedMesh per species for all of them, far cells per placement. caps: near instances per species;
 // farCell: the far tier's cell size (m).
-export function createTreeRenderer({ caps = null, farCell = FAR_CELL, far: FAR_D = FAR } = {}) {
+// near: the near tier's radius (m); lod: true turns the near-tier card LOD on whatever ?treelod says (false: off,
+// undefined: ?treelod); farLod: the far-blob level distances (FAR_LOD) for this renderer.
+export function createTreeRenderer({ caps = null, farCell = FAR_CELL, far: FAR_D = FAR, near: nearR = null, lod: lodOn, farLod = FAR_LOD } = {}) {
   const phone = mobile(), protos = nearPrototypes(phone);
-  const NEAR = phone ? 115 : 150, REFILL = 20;
+  const NEAR = nearR ?? (phone ? 115 : 150), REFILL = 20, DENSE = 150; // DENSE: near crowns in view past which they draw first
+  if (lodOn !== undefined) { // (the prototypes and their lod uniforms are shared: one tree renderer per page)
+    const L = LOD_TIERS[phone ? 'phone' : 'desk'], l = protos[0].lod;
+    l.band.value.set(...(lodOn ? L.band : [1e6, 2e6])); l.far = lodOn ? L.band[1] : 1e6;
+  }
   const group = new THREE.Group();
   group.name = 'trees';
   // two meshes per species: [0] the full trees (morphing across the LOD band), [1] past the band, the LOD prefix only
@@ -366,7 +445,7 @@ export function createTreeRenderer({ caps = null, farCell = FAR_CELL, far: FAR_D
     m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(cap * 3), 3).setUsage(THREE.DynamicDrawUsage);
     m.count = 0; m.frustumCulled = false; m.name = `trees-near${tier ? '-lod' : ''}-${KINDS[k]}`; m.castShadow = true;
     m.userData.shadowMaterial = p.depth; // shadows.js: leaf cards turned to the sun, cut by their alpha
-    m.renderOrder = 2; // alpha-tested: after the opaque world, so what stands in front of a crown rejects its cards
+    m.renderOrder = 2; // alpha-tested: after the opaque world, so what stands in front of a crown rejects its cards (cull(): before it in the woods)
     group.add(m);
     return m;
   };
@@ -376,7 +455,7 @@ export function createTreeRenderer({ caps = null, farCell = FAR_CELL, far: FAR_D
   const farMat = farMaterial(uNear, phone, FAR_D < FAR ? [FAR_D * 0.8, FAR_D] : undefined), farMatCone = farMat.clone(); // (same program; uCone picks the conifer leaf ratios)
   farMatCone.uniforms = { ...farMat.uniforms, uCone: { value: 1 } };
   const far = [], col = new THREE.Color();
-  const stats = { trees: 0, ...Object.fromEntries(KINDS.map(k => [k, 0])), phone, nearRadius: NEAR, nearCandidates: 0, nearDrawn: 0,
+  const stats = { trees: 0, offFields: 0, ...Object.fromEntries(KINDS.map(k => [k, 0])), phone, nearRadius: NEAR, nearCandidates: 0, nearDrawn: 0,
     nearTrisPerTree: protos.map(p => Math.round(p.geo.index.count / 3)), cardsPerTree: protos.map(p => p.cards), farCells: 0, farTriangles: 0 };
   const sources = []; // slots (null when removed); a candidate is slot << 22 | tree index
   const at = V(0, -1e5, 0), fill = new Int32Array(2 * KINDS.length);
@@ -404,13 +483,13 @@ export function createTreeRenderer({ caps = null, farCell = FAR_CELL, far: FAR_D
     let slot = sources.indexOf(null); if (slot < 0) slot = sources.push(null) - 1;
     const src = { P, far: mine, farTris };
     sources[slot] = src;
-    stats.trees += N; KINDS.forEach((k, i) => { stats[k] += P.counts[i]; }); stats.farCells = far.length; stats.farTriangles = Math.round(stats.farTriangles + farTris);
+    stats.trees += N; stats.offFields += P.offFields || 0; KINDS.forEach((k, i) => { stats[k] += P.counts[i]; }); stats.farCells = far.length; stats.farTriangles = Math.round(stats.farTriangles + farTris);
     at.set(0, -1e5, 0); // refill on the next update
     return { remove() {
       if (sources[slot] !== src) return;
       sources[slot] = null;
       for (const m of mine) { group.remove(m); m.dispose(); far.splice(far.indexOf(m), 1); } // (prototypes and materials are shared)
-      stats.trees -= N; KINDS.forEach((k, i) => { stats[k] -= P.counts[i]; }); stats.farCells = far.length; stats.farTriangles = Math.round(stats.farTriangles - farTris);
+      stats.trees -= N; stats.offFields -= P.offFields || 0; KINDS.forEach((k, i) => { stats[k] -= P.counts[i]; }); stats.farCells = far.length; stats.farTriangles = Math.round(stats.farTriangles - farTris);
       at.set(0, -1e5, 0); cand = new Int32Array(0); dirty = true;
     } };
   };
@@ -466,12 +545,18 @@ export function createTreeRenderer({ caps = null, farCell = FAR_CELL, far: FAR_D
       fill[kind]++;
     }
     let drawn = 0;
+    for (const f of fill) drawn += f;
+    // Draw order only (the frame is the same either way: everything is opaque and depth-tested). With a few crowns in
+    // view they go after the world, so walls and ground in front reject their cards; in the woods (hundreds of crowns
+    // filling the view) they go first and hide the ground and far blobs behind them from those shaders instead
+    // (M1 GPU time in the town woods: -0.6 ms; on the default route's streets the other order wins by ~0.25 ms).
+    const order = drawn > DENSE ? -2 : 2;
     near.forEach((m, k) => {
-      m.count = fill[k]; m.visible = fill[k] > 0; drawn += fill[k];
+      m.count = fill[k]; m.visible = fill[k] > 0; m.renderOrder = order;
       m.instanceMatrix.clearUpdateRanges(); m.instanceMatrix.addUpdateRange(0, fill[k] * 16); m.instanceMatrix.needsUpdate = true;
       m.instanceColor.clearUpdateRanges(); m.instanceColor.addUpdateRange(0, fill[k] * 3); m.instanceColor.needsUpdate = true;
     });
-    stats.nearDrawn = drawn;
+    stats.nearDrawn = drawn; stats.nearFirst = order < 0;
   };
   const update = cam => {
     if (at.distanceToSquared(cam) > REFILL * REFILL) refill(cam);
@@ -481,7 +566,7 @@ export function createTreeRenderer({ caps = null, farCell = FAR_CELL, far: FAR_D
     for (const m of far) {
       const d = m.boundingSphere.center.distanceTo(cam) - m.boundingSphere.radius;
       m.visible = d < FAR_D;
-      const g = d > FAR_LOD[1] ? farLow[1][m.userData.kind] : d > FAR_LOD[0] && !phone ? farLow[0][m.userData.kind] : farProtos[m.userData.kind];
+      const g = d > farLod[1] ? farLow[1][m.userData.kind] : d > farLod[0] && !phone ? farLow[0][m.userData.kind] : farProtos[m.userData.kind];
       if (m.geometry !== g) m.geometry = g;
     }
   };

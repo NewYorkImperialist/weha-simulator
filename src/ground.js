@@ -62,6 +62,7 @@ export function* paintLitterSteps(ctx, x0, z0, s, items, onRoad, world = false) 
   let cnt = 0;
   for (const t of items) {
     if ((++cnt & 255) === 0) yield;
+    if (t.ghost) continue; // (trees.js: a tree taken off a sports field)
     const R = t.r * s;
     ctx.setTransform(Math.cos(ang) * 1.9, Math.sin(ang) * 1.9, -Math.sin(ang), Math.cos(ang), X(t.x) + dx * t.r * 0.9 * s, Z(t.z) + dz * t.r * 0.9 * s);
     const g = ctx.createRadialGradient(0, 0, 0, 0, 0, R * 1.1);
@@ -74,9 +75,9 @@ export function* paintLitterSteps(ctx, x0, z0, s, items, onRoad, world = false) 
   for (const t of items) {
     if ((++cnt & 127) === 0) yield;
     const lr = world ? rng((Math.imul(Math.round(t.x * 10), 73856093) ^ Math.imul(Math.round(t.z * 10), 19349663) ^ 0x1eaf) >>> 0) : shared;
-    const x = X(t.x), y = Z(t.z), R = t.r * 1.25 * s;
+    const x = X(t.x), y = Z(t.z), R = t.r * 1.25 * s, draw = !t.ghost; // a ghost draws its random numbers, paints nothing
     tmp.copy(t.c).convertLinearToSRGB();
-    if (!t.conifer) {
+    if (!t.conifer && draw) {
       const g = ctx.createRadialGradient(x, y, 0, x, y, R);
       g.addColorStop(0, rgba(tmp, 0.34)); g.addColorStop(0.7, rgba(tmp, 0.16)); g.addColorStop(1, rgba(tmp, 0));
       ctx.fillStyle = g; ctx.fillRect(x - R, y - R, R * 2, R * 2);
@@ -88,8 +89,8 @@ export function* paintLitterSteps(ctx, x0, z0, s, items, onRoad, world = false) 
       if (onRoad(wx, wz) && lr() < 0.85) continue; // the road keeps only a few
       const c = t.conifer ? leaves[leaves.length - 1] : lr() < 0.6 ? tmp : leaves[Math.floor(lr() * leaves.length)];
       ctx.fillStyle = rgba(c, 0.45 + lr() * 0.45);
-      const w = (0.35 + lr() * 0.5) * s;
-      ctx.fillRect(X(wx) - w / 2, Z(wz) - w / 2, w, w * (0.6 + lr() * 0.6));
+      const w = (0.35 + lr() * 0.5) * s, hh = w * (0.6 + lr() * 0.6);
+      if (draw) ctx.fillRect(X(wx) - w / 2, Z(wz) - w / 2, w, hh);
     }
   }
 }
