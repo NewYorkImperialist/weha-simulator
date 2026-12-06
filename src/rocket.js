@@ -72,9 +72,12 @@ const layoutOf = g => {
   return out.length && out[0] && g.attributes.position ? { list: out, stride: off, pos: out.find(l => l[0] === 'position')[2], nrm: out.find(l => l[0] === 'normal')?.[2] ?? -1 } : null;
 };
 
+// a mesh with far levels (lod.js) keeps its full geometry in userData.lodFull: carve that one, and once carved it stays
+// on the full geometry (lodLock), so the hole is drawn at every distance
+const fullGeo = mesh => mesh.userData.lodFull || mesh.geometry;
 class Carvable {
   constructor(mesh, layout, owner = null) {
-    const g = mesh.geometry;
+    const g = fullGeo(mesh);
     this.id = carvSeq++; this.mesh = mesh; this.owner = owner; this.layout = layout;
     this.attrs = Object.fromEntries(layout.list.map(([n]) => [n, g.attributes[n].array]));
     this.P = g.attributes.position.array; this.I = g.index ? g.index.array : null;
@@ -93,7 +96,7 @@ class Carvable {
     return out;
   }
   *build() {
-    const g = this.mesh.geometry; if (!g.boundingBox) g.computeBoundingBox();
+    const g = fullGeo(this.mesh); if (!g.boundingBox) g.computeBoundingBox();
     const bb = g.boundingBox, w = Math.max(1e-3, bb.max.x - bb.min.x), d = Math.max(1e-3, bb.max.z - bb.min.z);
     const cs = Math.max(2.5, Math.sqrt(w * d / 40000)), nx = Math.ceil(w / cs) + 1, nz = Math.ceil(d / cs) + 1;
     Object.assign(this, { cs, x0: bb.min.x, z0: bb.min.z, nx, nz });
@@ -185,7 +188,9 @@ class Carvable {
   }
   flush() { // upload only the touched ranges
     if (!this.dirty.length) return;
-    const ids = this.dirty.sort((a, b) => a - b), g = this.mesh.geometry, attr = this.I ? g.index : g.attributes.position, per = this.I ? 3 : 9;
+    const ids = this.dirty.sort((a, b) => a - b), g = fullGeo(this.mesh);
+    this.mesh.userData.lodLock = true; if (this.mesh.geometry !== g) this.mesh.geometry = g;
+    const attr = this.I ? g.index : g.attributes.position, per = this.I ? 3 : 9;
     let s = ids[0], e = ids[0];
     const push = () => attr.addUpdateRange(s * per, (e - s + 1) * per);
     for (let k = 1; k < ids.length; k++) { if (ids[k] - e > 64) { push(); s = ids[k]; } e = ids[k]; }
@@ -614,7 +619,7 @@ export function createRocket({ camera, dom, heightAt, buildings, rig, st, pos })
   };
   const carvOf = mesh => {
     let c = carvs.get(mesh);
-    if (c === undefined) { const L = layoutOf(mesh.geometry); c = L ? new Carvable(mesh, L) : false; carvs.set(mesh, c); }
+    if (c === undefined) { const L = layoutOf(fullGeo(mesh)); c = L ? new Carvable(mesh, L) : false; carvs.set(mesh, c); }
     return c;
   };
   const sph = new THREE.Sphere(), inv = new THREE.Matrix4(), lo = new THREE.Vector3(), ld = new THREE.Vector3();

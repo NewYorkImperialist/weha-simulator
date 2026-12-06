@@ -39,6 +39,7 @@ import { createMinimap } from './minimap.js';
 import { setPlace } from './hud.js';
 import { LANDMARKS, buildLandmarks } from './landmarks/index.js';
 import { Grid, inside, toPts, area } from './geom.js';
+import { farLevels } from './lod.js';
 
 const TILE = 1000, MARGIN = 40, MAX_FETCHES = 4, EDGE = 30; // EDGE: the ground rim (m) a neighbour's litter may reach into
 // on the road? from a tile's surface field bytes (roads.js: r = distance to the carriageway, -6..10 m in 8 bits)
@@ -118,6 +119,10 @@ export async function runTownWorld({ canvas, bar }) {
   landmarkRoot.scale.x = 1 / centerScaleX; landmarkRoot.add(landmarkBuilt.group); scene.add(landmarkRoot);
   landmarkBuilt.group.traverse(o => { if (o.isMesh) o.castShadow = true; });
   const lowTris = landmarkLowTris(landmarkRoot, heightAt); // grass stays off plinths, porches and steps
+  // far levels for the landmark batches (lod.js): from 1-2 km away most of the Center's ~490k landmark triangles are
+  // sub-pixel (Bugbee, Morley, the Boulevard, Prospect Ave: 0.3-0.4M fewer drawn, 0.5-1 ms on an M1); ?lod=0 turns them off
+  const lodQ = { on: params.get('lod') !== '0' }, lmLods = new Set(), landmarkLod = farLevels(landmarkBuilt.group.children); lmLods.add(landmarkLod);
+  let lodJob = landmarkLod.steps(); // (built in slices while the first tiles load, ~300 ms in all on an M1)
 
   // ---- the municipal boundary: where tiles exist and where the player may walk
   const boundaryFeature = boundaryData.features?.[0]?.geometry;
@@ -243,6 +248,7 @@ export async function runTownWorld({ canvas, bar }) {
       tileLm = buildLandmarks(recs, heightAt, { batch: true });
       tileLm.group.name = `landmarks:${T.id}`;
       tileLm.group.traverse(o => { if (o.isMesh) o.castShadow = true; });
+      tileLm.lod = farLevels(tileLm.group.children); yield; yield* tileLm.lod.steps(); // (far levels, a mesh a step)
       const failed = [...lmSrc.keys()].filter(id => !tileLm.stats.landmarks.includes(id));
       if (failed.length) {
         console.warn('town: landmark builders failed, generic extrusion instead:', failed.join(', '));
@@ -321,6 +327,7 @@ export async function runTownWorld({ canvas, bar }) {
     if (B.pools.group.children.length) group.add(B.pools.group);
     scene.add(group);
     B.group = group; B.trees = treeR.add(B.place);
+    if (B.landmarks) { B.lod = B.landmarks.lod; lmLods.add(B.lod); }
     T.built = B; T.state = 'built';
     let bytes = 0; group.traverse(o => { if (o.geometry) for (const a of Object.values(o.geometry.attributes)) bytes += a.array?.byteLength || 0; });
     B.geoBytes = bytes;
@@ -330,6 +337,7 @@ export async function runTownWorld({ canvas, bar }) {
   };
   const detach = T => {
     const B = T.built; if (!B) return;
+    if (B.lod) { lmLods.delete(B.lod); B.lod.dispose(); } // (full geometry back on the meshes, levels freed)
     scene.remove(B.group);
     B.group.traverse(o => { if (o.geometry && !o.geometry.userData.shared) o.geometry.dispose(); });
     B.terrain.material.dispose();
@@ -481,6 +489,8 @@ export async function runTownWorld({ canvas, bar }) {
     for (const T of tiles.values()) if (T.built) { T.built.streets.update?.(camera.position); T.built.grass.update(dt, player.pos, camera); }
     P.push(performance.now());
     landmarkRoot.visible = [...tiles.values()].some(T => T.built && hits(centerBox, T.rect));
+    if (lodJob && !loaded) { const t0 = performance.now(); while (performance.now() - t0 < 12) if (lodJob.next().done) { lodJob = null; break; } } // (during the loading screen)
+    for (const L of lmLods) L.update(camera, lodQ.on ? renderer.domElement.height : 0); // (toolkit.town.lodQ.on = false: full meshes)
     updatePlace(now);
     if (loaded) { refreshMapData(); minimap.update(); }
     P.push(performance.now());
@@ -493,7 +503,7 @@ export async function runTownWorld({ canvas, bar }) {
       if (!initial.size) for (const id of desired) initial.add(id);
       const done = [...initial].filter(id => tiles.get(id)?.built || ['none', 'error'].includes(tiles.get(id)?.state)).length;
       bar(0.1 + 0.9 * done / Math.max(1, initial.size), `Building West Hartford: ${done} of ${initial.size} tiles`);
-      if (done === initial.size) {
+      if (done === initial.size && !lodJob) {
         loaded = true; refreshMapData();
         $('credit').textContent = [...new Set(manifest.credits || [])].join(' · ');
         bar(1, ''); $('loading').classList.add('done');
@@ -516,7 +526,7 @@ export async function runTownWorld({ canvas, bar }) {
   installDebug({ renderer, frame, player, heightAt, info });
   const tk = globalThis.toolkit;
   tk.map = minimap; tk.shadows = shadows; tk.townStats = tileStats;
-  tk.town = { tiles, stats, tileStats,
+  tk.town = { tiles, stats, tileStats, lod: () => [...lmLods].map(L => L.stats), lodQ,
     landmarks: () => [...tiles.values()].filter(T => T.built?.landmarks).flatMap(T => T.built.landmarks.stats.landmarks), resetFrames: () => { stats.frames.length = 0; worst = 0; stats.maxStep = 0; },
     // resolves once every tile in the window is built (the frame loop must be running)
     ready: (timeout = 60000) => new Promise(res => { const t0 = performance.now(); const poll = () => { const ok = [...desired].every(id => tiles.get(id)?.built || ['none', 'error'].includes(tiles.get(id)?.state)); if (ok || performance.now() - t0 > timeout) res(ok); else setTimeout(poll, 50); }; poll(); }) };

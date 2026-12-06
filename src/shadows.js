@@ -7,11 +7,12 @@
 //                 space would cover ~5x more ground along the sun's azimuth than across it and waste most texels.
 //                 Instead the box is cut "ground-square": +-A metres of ground across the light and +-A along it,
 //                 plus ~35 m of wall above the ground (the frustum's light-space height is A*sin(e)*2 + 35*cos(e)),
-//                 so texels land near-square on the ground. The camera moves in whole steps of 8
+//                 so texels land near-square on the ground. The camera moves in whole steps of 16
 //                 texels along its own axes, so texels never slide over the world (no shimmer), and the picture
-//                 is only redrawn when it steps, the light turns, the tier changes, or every Nth frame. Shadows fade
-//                 out toward the box rim, measured from the unsnapped middle in ground metres, so long shadows
-//                 dissolve instead of ending on a line.
+//                 is only redrawn when it steps (16, not 8: half the redraws while walking, each up to ~5 ms in
+//                 the woods; the fade rim stays well inside the map either way), the light turns, the tier changes,
+//                 or every Nth frame. Shadows fade out toward the box rim, measured from the unsnapped middle in
+//                 ground metres, so long shadows dissolve instead of ending on a line.
 //   the char map  6 x 4.5 m of light space round the player's feet, ~1 cm texels, redrawn every frame: the player and
 //                 the bike (anything with castShadow under the dynamic roots, e.g. player.rig, or userData.avatar).
 //                 In light space a person's shadow is just their own silhouette, so this small box holds a shadow of
@@ -74,8 +75,8 @@ float sunShadow(vec3 wp, vec3 n) {
 }`;
 
 const TIERS = {
-  high: { size: 4096, A: 130, tent: 1e4, every: 1, step: 8, char: 512 },
-  low: { size: 2048, A: 95, tent: 40, every: 2, step: 8, char: 256 },
+  high: { size: 4096, A: 130, tent: 1e4, every: 1, step: 16, char: 512 },
+  low: { size: 2048, A: 95, tent: 40, every: 2, step: 16, char: 256 },
 };
 const HMAX = 35, LOW = 6; // metres of wall above the box middle it covers, and of ground below it
 
