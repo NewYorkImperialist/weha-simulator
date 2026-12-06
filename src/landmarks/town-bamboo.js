@@ -35,11 +35,24 @@ const C = {
   stair: '#8b4a3a', meter: '#9fa3a6', door: '#f2f0ea', blueSign: '#2456a6',
 };
 
+// House frame: t runs east along the house front (and the avenue), s runs north (back); origin the front-west
+// corner of the 2023 footprint. The box is s -6..0, the lot reaches the sidewalk at s ~ -11.7 (west) .. -12.8 (east).
+const ORIGIN = [2650.4, -291.1], ALONG = [9.3, -1.6];
+const BX0 = -0.55, BX1 = 10.9, BS0 = -6.0, BS1 = 0.0;   // the box, t and s extents
+const SW = t => -11.67 + (t + 4.24) * (-1.12 / 20.71);    // the sidewalk's back edge (s) along t
+const tW = -5.3, tE = 16.8;                               // the lot's west (drive) and east (Vanderbilt Rd) ends
+
+// No trees on the 2024 lot and apron, nor on the strip out to the kerb in front of it (the 2023 LiDAR still has a
+// tree by the corner pylon; it is gone in the 2024 photos). World-frame ring for trees.js (landmarks/index.js).
+blackBamboo.clearTrees = (() => {
+  const l = Math.hypot(...ALONG), u = [ALONG[0] / l, ALONG[1] / l], v = [u[1], -u[0]];
+  const xz = ([t, s]) => [ORIGIN[0] + u[0] * t + v[0] * s, ORIGIN[1] + u[1] * t + v[1] * s];
+  return [[[tW, 1.2], [BX0 - 0.6, 1.2], [BX0 - 0.6, BS0], [BX1 + 0.8, BS0], [BX1 + 0.8, -1.3], [tE, -1.3], [tE, SW(tE) - 3], [tW, SW(tW) - 3]].map(xz)];
+})();
+
 export default function blackBamboo(ctx) {
   const K = makeFA(ctx), { THREE } = ctx;
-  // House frame: t runs east along the house front (and the avenue), s runs north (back); origin the front-west
-  // corner of the 2023 footprint. The box is s -6..0, the lot reaches the sidewalk at s ~ -11.7 (west) .. -12.8 (east).
-  const F = K.axes([2650.4, -291.1], [9.3, -1.6]);
+  const F = K.axes(ORIGIN, ALONG);
   const W = (t, s) => F.xz(t, s);
   const gyTS = (t, s) => { const [x, z] = W(t, s); return K.gy(x, z); };
   const RY = Math.atan2(-F.u[1], F.u[0]);                      // a box's local x along t
@@ -161,7 +174,6 @@ export default function blackBamboo(ctx) {
   const yG = gyTS(5.2, -6.6);                 // ground at the middle of the box front
   const yH = gyTS(5.0, 3.0);                  // ground at the house front
   const TOP = yG + 4.45, LED = yG + 3.55, HEAD = yG + 2.8, SILL = yG + 0.7, FL = yG + 0.12;
-  const BX0 = -0.55, BX1 = 10.9, BS0 = -6.0, BS1 = 0.0;   // the box, t and s extents
   const WALL = 0.38;                                      // front wall thickness: windows sit back in it
 
   // ---- the house: walls, hipped roof, dormers, chimney -------------------------------------------------------------------
@@ -447,7 +459,6 @@ export default function blackBamboo(ctx) {
   }
 
   // ---- outside: pavers, planters, the lot, railing, pylon --------------------------------------------------------------
-  const SW = t => -11.67 + (t + 4.24) * (-1.12 / 20.71);    // the sidewalk's back edge (s) along t
   // paver apron along the front and down the east side to the wood section, with joints
   const PV = BS0 - 1.45;
   drape([[BX0 - 0.6, PV], [BX1 + 1.35, PV], [BX1 + 1.35, BS0], [BX0 - 0.6, BS0]], C.paver, 0.06, 2);   // (convex pieces: drape fans each cell)
@@ -473,7 +484,6 @@ export default function blackBamboo(ctx) {
   for (const t of [0.55, 2.95, 5.6, 8.1]) planter(t, BS0 - 0.42);
   planter(BX1 + 0.42 + 0.75, -5.85, 1.1, 0.5, 0.62, false);
   // the lot: new asphalt from the drive by the shop row round the front to Vanderbilt Rd
-  const tW = -5.3, tE = 16.8;
   drape([[tW, 1.2], [BX0 - 0.6, 1.2], [BX0 - 0.6, PV], [tW, PV]], C.asphalt, 0.045, 2);
   drape([[tW, PV], [tE, PV], [tE, SW(tE)], [tW, SW(tW)]], C.asphalt, 0.045, 2);
   drape([[BX1 + 1.35, -1.3], [tE, -1.3], [tE, PV], [BX1 + 1.35, PV]], C.asphalt, 0.045, 2);

@@ -17,7 +17,7 @@ import { buildStreets } from './streets.js';
 import { createPost } from './post.js';
 import { createShadows } from './shadows.js';
 import { U } from './look.js';
-import { LANDMARKS, buildLandmarks } from './landmarks/index.js';
+import { LANDMARKS, buildLandmarks, clearTreesOf } from './landmarks/index.js';
 import { toPts, inside, area } from './geom.js';
 import { createMinimap } from './minimap.js';
 import { runTownWorld } from './town-world.js';
@@ -73,7 +73,7 @@ async function main() {
   scene.add(pools.group);
 
   bar(0.8, 'Trees and sky'); await tick();
-  const trees = buildTrees(data, heightAt, buildings, ground);
+  const trees = buildTrees(data, heightAt, buildings, ground, undefined, undefined, { clearTrees: clearTreesOf(buildings.records) }); // (landmark keep-outs)
   const sky = buildSky();
   scene.add(trees.group, sky.mesh);
   const grass = buildGrass({ data, field, ground, landmarks: landmarks.group, mobile }); // blades and leaves near the player

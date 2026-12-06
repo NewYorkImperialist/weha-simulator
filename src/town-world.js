@@ -37,7 +37,7 @@ import { U, solidMaterial } from './look.js';
 import { createShadows } from './shadows.js';
 import { createMinimap } from './minimap.js';
 import { setPlace } from './hud.js';
-import { LANDMARKS, buildLandmarks } from './landmarks/index.js';
+import { LANDMARKS, buildLandmarks, clearTreesOf } from './landmarks/index.js';
 import { Grid, inside, toPts, area } from './geom.js';
 import { farLevels } from './lod.js';
 
@@ -272,8 +272,11 @@ export async function runTownWorld({ canvas, bar }) {
     // fields (pitches, paving) that keep trees off: also the neighbours' within reach of a stadium track (~110 m)
     const fieldAreas = A.areas.slice(), reach = grow(rect, 110);
     for (const N of neighbours(T)) for (const a of N.data?.areas || []) if ((a.k === 'pitch' || a.k === 'paving') && !fieldAreas.includes(a) && hits(a.box, reach)) fieldAreas.push(a);
+    // landmark keep-outs (clearTrees) of this tile's and its neighbours' landmarks (A.maskB), whichever is built first;
+    // the Center's builders give theirs in Center metres
+    const clearTrees = [...clearTreesOf(A.maskB.filter(b => !centerIds.has(b.id))), ...clearTreesOf(A.maskB.filter(b => centerIds.has(b.id)), centerToTown)];
     const place = yield* placeTreesSteps({ trees: A.trees, lidar: A.lidar, areas: A.areas, fields: fieldAreas, paths: A.paths, terrain: { x0, z0, dx: x1 - x0, dz: z1 - z0, nx: 2, nz: 2 } },
-      heightAt, masks, groundL, spawn, seed, { rect });
+      heightAt, masks, groundL, spawn, seed, { rect, clearTrees });
     ground.release();
     phase = 'streets';
     const streets = yield* streetsSteps({ data: { paths: A.paths }, heightAt, buildings: masks, mobile, streetData: A.streets, surface, rect, origin: centerOrigin, quiet: true, material: streetMat });

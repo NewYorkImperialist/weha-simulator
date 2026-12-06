@@ -188,8 +188,8 @@ function farDepthMaterial(uNear) {
 }
 
 // ---------------------------------------------------------------- the whole thing, for one map
-export function buildTrees(data, heightAt, buildings, ground, spawn = { x: 0, z: 0 }, seed = 42) {
-  const P = drain(placeTreesSteps(data, heightAt, buildings, ground, spawn, seed));
+export function buildTrees(data, heightAt, buildings, ground, spawn = { x: 0, z: 0 }, seed = 42, opts = {}) {
+  const P = drain(placeTreesSteps(data, heightAt, buildings, ground, spawn, seed, opts));
   const R = createTreeRenderer({ caps: P.counts.map(c => Math.max(1, Math.min(c, P.phone ? 1500 : 3000))) });
   R.add(P);
   window.__trees = { group: R.group, near: R.near, far: R.far, stats: R.stats, list: P.trees }; // debug handle (bench with/without a tier)
@@ -320,6 +320,7 @@ function* lidarTrees(data, { own, inBuilding, clear, maskAt, spawnZone, denseAt,
 // ---------------------------------------------------------------- placement
 // A generator (yields between passes) so the streamed town can spread a tile over frames. opts.rect [x0, z0, x1, z1]:
 // keep only trees standing inside it (a streamed tile; the data handed in runs on past it into the neighbours).
+// opts.clearTrees: rings [[x, z], ...] where no tree stands (landmark keep-outs, landmarks/index.js clearTreesOf).
 export function* placeTreesSteps(data, heightAt, buildings, ground, spawn = { x: 0, z: 0 }, seed = 42, opts = {}) {
   const phone = mobile(), trees = [], rect = opts.rect;
   // Random numbers come from a stream re-seeded from each candidate's position (and the pass), not one stream for the
@@ -344,7 +345,9 @@ export function* placeTreesSteps(data, heightAt, buildings, ground, spawn = { x:
   // A tree on a field is kept as a ghost: it still spaces its neighbours and draws its random numbers, so every other
   // tree comes out exactly as before; it is dropped after the per-tree pass (no mesh, no shade, no litter).
   const fields = fieldsOf(data.fields || data.areas || []); // (data.fields: the streamed town adds its neighbours' pitches)
-  const onField = (t, real) => real ? fields.real(t.x, t.z) : fields.planted(t.x, t.z, 2.5 + 0.6 * CROWN_R[t.kind] * t.s);
+  const keepOut = (opts.clearTrees || []).map(ring => ({ rings: [ring], box: [Math.min(...ring.map(p => p[0])), Math.min(...ring.map(p => p[1])), Math.max(...ring.map(p => p[0])), Math.max(...ring.map(p => p[1]))] }));
+  const kept = (x, z) => keepOut.some(k => x > k.box[0] && x < k.box[2] && z > k.box[1] && z < k.box[3] && inside(k.rings, x, z));
+  const onField = (t, real) => kept(t.x, t.z) || (real ? fields.real(t.x, t.z) : fields.planted(t.x, t.z, 2.5 + 0.6 * CROWN_R[t.kind] * t.s));
   const add = (t, real = false) => {
     if (!own(t.x, t.z)) return t;
     if (onField(t, real)) t.ghost = true;

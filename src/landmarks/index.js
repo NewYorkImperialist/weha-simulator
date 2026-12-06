@@ -219,6 +219,20 @@ function batchByCell(group, material, cell) {
   }
 }
 
+// Tree keep-outs: a builder may carry `clearTrees`, rings [[x, z], ...] in the frame it builds in (or a function of the
+// building record returning them), where no tree should stand (a new lot, a cleared yard). trees.js drops trees inside
+// them the way it drops trees on pools and courts, so no other tree moves. map: frame -> the caller's (town route).
+export function clearTreesOf(records, map = null) {
+  const out = [];
+  for (const b of records) {
+    const c = LANDMARKS[b.id]?.clearTrees;
+    if (!c) continue;
+    try { for (const ring of typeof c === 'function' ? c(b) : c) out.push(map ? ring.map(([x, z]) => map(x, z)) : ring); }
+    catch (e) { console.warn(`landmark ${b.id}: clearTrees failed:`, e); }
+  }
+  return out;
+}
+
 export function buildLandmarks(records, heightAt, { batch = true } = {}) {
   const material = solidMaterial(), group = new THREE.Group(), built = [];
   for (const rec of records) {
