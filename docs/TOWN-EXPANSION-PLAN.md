@@ -27,7 +27,10 @@ only as spatial input.
 3. [ ] Expansion architecture: extend the production pipeline (fetch_campus.py + LiDAR heights + streets + roads shader
        + buildings/trees/landmarks) to districts beyond the Center bbox, streamed in chunks near the player, in the
        Center's coordinate frame. Opt-in route (e.g. `?data=weha&town=1`) until it matches the default.
-4. [ ] Ring 1 outward, corridor by corridor: Farmington Ave west to Mountain Rd and east to Prospect; North Main to
+4a. [ ] Town-wide data enrichment (user approved 2026-12-05): CT parcel/CAMA assessor data (style, year built,
+       stories, exterior wall, roof cover), CT ECO 2023 3-inch orthoimagery (roof colour, parking lots, driveways, pools,
+       courts, lawns vs pavement), 2023 LiDAR tree positions/heights; then the renderer reads them.
+4. [ ] Landmarks outward (user priorities first: Bishops Corner, Hall and Conard high schools), corridor by corridor: Farmington Ave west to Mountain Rd and east to Prospect; North Main to
        Bishops Corner; South Main to Elmwood/New Britain Ave; Park Rd. Hand-build landmarks per corridor.
 5. [ ] Ring 2: Bishops Corner, Elmwood, Park Road, Corbins Corner, Elizabeth Park, University of Saint Joseph, etc.
 6. [ ] Make the expanded world the default only after the user approves.
