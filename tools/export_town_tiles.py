@@ -17,7 +17,7 @@ TILE_SIZE = 1000.0
 # keys written into the tiles / manifest by the stage-4a enrichment tools (tools/town_trees.py, tools/town_ortho.py);
 # a re-export keeps them from the previous files, so the enrichment does not have to be re-run after an export
 ENRICH_TILE_KEYS = ('trees_lidar', 'landcover_2023')
-ENRICH_MANIFEST_KEYS = ('trees_lidar', 'landcover_2023')
+ENRICH_MANIFEST_KEYS = ('trees_lidar', 'landcover_2023', 'sidewalks_2023')
 ENRICH_CREDITS = ('CT ECO / UConn (2023 orthoimagery and lidar surface, CC0 1.0)',)
 SOURCES = {
     'osm': os.path.join(ROOT, 'data', 'weha-town.json'),
@@ -178,7 +178,12 @@ def main():
 
     os.makedirs(OUT,exist_ok=True)
     terrain_path=os.path.join(OUT,'terrain.json')
-    with open(terrain_path,'w') as f: json.dump({'v':1,'center':osm['center'],'credits':osm['credits'],'terrain':osm['terrain']},f,separators=(',',':'))
+    terrain_out={'v':1,'center':osm['center'],'credits':osm['credits'],'terrain':osm['terrain']}
+    if os.path.exists(terrain_path):  # keep the 1 m DEM patches written by town_terrain_detail.py
+        old_t=json.load(open(terrain_path))
+        if 'detail' in old_t.get('terrain',{}): terrain_out['terrain']=dict(terrain_out['terrain'],detail=old_t['terrain']['detail'])
+        if 'detail_source' in old_t: terrain_out['detail_source']=old_t['detail_source']
+    with open(terrain_path,'w') as f: json.dump(terrain_out,f,separators=(',',':'))
     rows=[]
     for (ix,iz),tile in sorted(tiles.items()):
         # Omit empty nested node buckets to keep compact.
@@ -188,6 +193,10 @@ def main():
             old=json.load(open(path))
             for k in ENRICH_TILE_KEYS:
                 if k in old: tile[k]=old[k]
+            # sidewalk-side decisions written by town_sidewalks.py
+            for k in ('walk_yes','walk_no'):
+                v=old.get('streets',{}).get('nodes',{}).get(k)
+                if v: tile['streets']['nodes'][k]=v
             # imagery-derived areas (k:'paving' parking lots etc., src 'ortho-2023') are appended after the OSM areas
             tile['areas']+= [a for a in old.get('areas',[]) if a.get('src')=='ortho-2023']
             for c in old.get('credits',[]):

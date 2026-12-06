@@ -230,6 +230,41 @@ export function* surfaceFieldSteps(data, field, renderer, styleTransform = null,
   return out;
 }
 
+// ---- which side of a residential street has a walk --------------------------------------------------------------------
+// The terrain shader draws a 1.4 m walk behind a 2 m tree lawn on both sides of every residential (class 1) street that
+// OSM maps no footway beside. The streamed town knows better per side: tools/town_sidewalks.py puts points on that walk's
+// centre line, `yes` where OSM tags or the 2023 imagery show a walk, `no` where they show lawn to the curb. Every texel of
+// a class-1 walk band takes the nearest point within REACH m; a `no` lowers its footway distance (G) to NO_WALK, where
+// the shader's residential walk (smoothstep 3.0..4.5 of it) and grass.js's walk mask are both off. No points: no change
+// (the Center route's data has none). Runs before the field's texture is uploaded (and grass reads the same bytes).
+const WALK_REACH = 8, NO_WALK = 3.0;
+export function* walkSidesSteps(S, yes, no) {
+  if (!S?.road || !S.tex?.image?.data || !no?.length) return 0;
+  const cell = WALK_REACH, grid = new Map(), key = (i, j) => i * 65536 + j;
+  const add = (flat, v) => { for (let i = 0; i + 1 < flat.length; i += 2) { const k = key(Math.floor(flat[i] / cell), Math.floor(flat[i + 1] / cell)); if (!grid.has(k)) grid.set(k, []); grid.get(k).push(flat[i], flat[i + 1], v); } };
+  add(yes || [], 1); add(no, 0);
+  const { road, cls, nx, nz, x0, z0, RES } = S, d8 = S.tex.image.data;
+  const lim = Math.round((NO_WALK - ENC_LO) / ENC_SPAN * 255), R2 = WALK_REACH * WALK_REACH;
+  let n = 0;
+  for (let j = 0; j < nz; j++) {
+    if ((j & 63) === 63) yield;
+    const z = z0 + (j + 0.5) * RES, gj = Math.floor(z / cell);
+    for (let i = 0; i < nx; i++) {
+      const k = j * nx + i, d = road[k];
+      if (cls[k] !== 1 || d < 0.9 || d > 4.8 || d8[k * 4 + 1] <= lim) continue;
+      const x = x0 + (i + 0.5) * RES, gi = Math.floor(x / cell);
+      let best = R2, v = 1;
+      for (let a = gi - 1; a <= gi + 1; a++) for (let b = gj - 1; b <= gj + 1; b++) {
+        const L = grid.get(key(a, b)); if (!L) continue;
+        for (let q = 0; q < L.length; q += 3) { const e = (L[q] - x) ** 2 + (L[q + 1] - z) ** 2; if (e < best) { best = e; v = L[q + 2]; } }
+      }
+      if (best < R2 && v === 0) { d8[k * 4 + 1] = lim; n++; }
+    }
+  }
+  if (n) S.tex.needsUpdate = true;
+  return n;
+}
+
 // ---- curbs ------------------------------------------------------------------------------------------------------------
 const CURB_CELL = 1e5; // one mesh: ~100k triangles cost less than the draw calls a finer split would add
 // cross-section from the road outward: [offset m, height m]: gutter foot, face top (slight batter), back of the top, then

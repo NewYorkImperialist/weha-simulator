@@ -7,6 +7,8 @@
 //   the walking direction; crossing nodes without a way use the normal of the nearest road segment (data.paths).
 //   Signalised junctions also get a stop bar before each crosswalk, across the lanes heading in.
 // - Curbs (with ramps at the crosswalks) and lane lines come from roads.js and are added to this group.
+// - Walk sides (streamed town only): walk_yes / walk_no nodes turn the residential default walk off per side of a street
+//   in the surface field (roads.js walkSidesSteps), before anything below reads it.
 // - Signals: traffic_signals nodes are clustered into intersections; each road leg gets a black mast-arm pole on its
 //   far-right corner with yellow (Connecticut) heads hanging over the approach lanes, facing the drivers.
 // - Lamps: mapped street_lamp nodes, plus black acorn lamps every ~25 m along both sidewalks of the downtown streets
@@ -21,7 +23,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { solidMaterial } from './look.js';
 import { inside, closest, hash } from './geom.js';
 import { prototypes, signal, COL } from './streets/props.js';
-import { Markings, laneMarkings, buildCurbsSteps, surface, roadChains, PAINT } from './roads.js';
+import { Markings, laneMarkings, buildCurbsSteps, surface, roadChains, PAINT, walkSidesSteps } from './roads.js';
 
 const CELL = 300, FAR_CELL = 450; // near props per 300 m cell, lamps + signals per 450 m
 const LAMP_ROADS = new Set(['Farmington Avenue', 'LaSalle Road', 'South Main Street', 'North Main Street', 'Isham Road', 'Raymond Road', 'Memorial Road']);
@@ -154,6 +156,9 @@ export function* streetsSteps({ data, heightAt, buildings, mobile, streetData, s
   const free = (x, z, r) => !taken.some(([a, b, rr]) => (a - x) ** 2 + (b - z) ** 2 < (r + rr) ** 2);
   const pts = flat => { const o = []; for (let i = 0; i + 1 < (flat?.length || 0); i += 2) o.push([flat[i], flat[i + 1]]); return o; };
   const N = S.nodes || {}, placed = []; // placed: debug list of tall things
+  // the streamed town's per-side walk decisions (tools/town_sidewalks.py: walk_yes / walk_no nodes) into the surface
+  // field before its texture is uploaded; the Center's street data has none, so the default route is untouched
+  if (N.walk_no?.length) { counts.walkNoTexels = yield* walkSidesSteps(SF, N.walk_yes, N.walk_no); yield 's-walks'; }
 
   // ---- crosswalks -------------------------------------------------------------------------------------------------
   // Painted on the road surface as marking strips (roads.js): ladder bars along the road between two rails.
