@@ -46,6 +46,8 @@ import { mews42 as fMews42, mews38 as fMews38, condoNorthW as fCondoNorthW, cond
 import { rear927 as fRear927, rearMaxA as fRearMaxA, rearMaxB as fRearMaxB, farm932 as fFarm932, beaconBank as fBeaconBank, farm921 as fFarm921, molloy as fMolloy, farm901 as fFarm901 } from './center-f-farmington.js';
 import { BISHOPS } from './town-bishops-index.js';
 import { FARM, FARM_CENTER } from './town-farm-index.js';
+import { USJ } from './town-usj-index.js';
+import { NMAIN, NMAIN_CENTER } from './town-nmain-index.js';
 import { hallMain as hsHallMain, hallStadium as hsHallStadium } from './town-hs-hall.js';
 import { conardMain as hsConardMain, conardStadium as hsConardStadium, conardTeamHouse as hsConardTeamHouse, conardDugout1B as hsConardDugout1B, conardDugout3B as hsConardDugout3B } from './town-hs-conard.js';
 
@@ -152,6 +154,9 @@ export const LANDMARKS = {
   ...BISHOPS, // town route: Bishops Corner (North Main St x Albany Ave), town-bishops-index.js
   ...FARM, // town route: Farmington Ave, Mountain Rd to Prospect Ave (town-farm-index.js)
   ...FARM_CENTER, // Farmington Ave landmarks inside the Center bbox (Center OSM ids; built on both routes)
+  ...USJ, // town route: University of Saint Joseph + Asylum Ave, Trout Brook Dr to Prospect Ave (town-usj-index.js)
+  ...NMAIN, // town route: North Main St, Center to Bishops Corner (American School for the Deaf; town-nmain-index.js)
+  ...NMAIN_CENTER, // North Main / Fern St churches inside the Center bbox (Center OSM ids; built on both routes)
   'ct23/856285/0': hsHallMain, // town: William H. Hall High School, 975 North Main St (town-hs-hall.js)
   'ct23/724637/0': hsHallStadium, // town: Hall High home grandstand + stadium (press box, bleachers, lights, scoreboard, dugouts)
   'ct23/856452/0': hsConardMain, // town: Conard High School, 110 Beechwood Rd (town-hs-conard.js; + Beechwood Rd sign, flagpole)
