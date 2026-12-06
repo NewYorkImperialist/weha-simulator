@@ -57,6 +57,7 @@ import { SCHOOLS } from './town-schools-index.js';
 import { PARKS2 } from './town-parks2-index.js';
 import { PARKRD } from './town-parkrd-index.js';
 import { TROUTBROOK } from './town-troutbrook-index.js';
+import { EXTRA } from './town-extra-index.js';
 import townHome from './town-home.js';
 import residence2, { residence2Shed } from './town-home2.js';
 
@@ -182,6 +183,7 @@ export const LANDMARKS = {
   ...PARKS2, // town route: Westmoor Park farm + education centre, Beachland / Fernridge / Wolcott Parks, Elizabeth Park yard (town-parks2-index.js)
   ...PARKRD, // town route: the Park Rd commercial strip, Quaker Lane South to Prospect Ave (town-parkrd-index.js)
   ...TROUTBROOK, // Farmington Ave at Trout Brook Dr + Park Rd, Butler's to Quaker Lane South, inside the Center bbox (Center OSM ids; both routes)
+  ...EXTRA, // the most visible remaining generic non-residential buildings town-wide: churches, institutions, Elmwood commercial (town-extra-index.js)
   'ct23/735092/0': townHome, // town: residence (hand-built)
   w919005666: residence2, // town: residence 2 (hand-built)
   'ct23/721352/0': residence2Shed, // town: residence 2 (hand-built)
