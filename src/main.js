@@ -31,7 +31,9 @@ const tick = () => new Promise(r => setTimeout(r, 0)); // let the bar paint betw
 const fail = msg => { $('status').textContent = msg; $('loading').classList.add('error'); throw new Error(msg); };
 
 async function load(name) { // streamed, so the bar moves while the file downloads
-  const res = await fetch(`data/${encodeURIComponent(name)}.json`).catch(() => null);
+  const url = `data/${encodeURIComponent(name)}.json`, pre = window.__prefetch?.[url]; // (index.html starts it before the modules load)
+  if (pre) delete window.__prefetch[url];
+  const res = await (pre || fetch(url)).catch(() => null);
   if (!res || !res.ok) fail(`Could not load data/${name}.json. Run tools/fetch_campus.py first (see README).`);
   const total = +res.headers.get('Content-Length') || 0, reader = res.body.getReader(), parts = [];
   for (let got = 0; ;) {

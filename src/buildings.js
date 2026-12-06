@@ -362,7 +362,7 @@ export function* buildingsSteps(data, heightAt, skip = new Set(), styleTransform
     }
   }
   for (const b of data.buildings) {
-    if ((++nb & 63) === 0) yield;
+    if ((++nb & 31) === 0) yield;
     const rings = b.rings.map(toPts), outer = rings[0];
     // level pad: median ground along the outline (sampled every ~4 m)
     const g = [];

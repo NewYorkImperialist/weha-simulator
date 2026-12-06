@@ -40,22 +40,35 @@ const FLOATS = 8; // per instance: root x, y, z, h (m; < 0 = a fallen leaf, -siz
 // turf mask to keep grass off. The streamed town scans its landmarks once and hands each tile this list.
 export function landmarkLowTris(landmarks, heightAt) {
   const out = [];
+  lowTrisOf(landmarks, heightAt, (ax, az, bx, bz, dx, dz) => out.push(ax, az, bx, bz, dx, dz));
+  return Float32Array.from(out);
+}
+// every flat-ish landmark triangle within ~1.3 m of the ground: cb(ax, az, bx, bz, dx, dz) in world metres. The same
+// arithmetic, in the same order, as Vector3 fromBufferAttribute / applyMatrix4 / subVectors / cross / length, on the raw
+// arrays (the Center's ~0.5M triangles: ~0.6 s through Vector3 methods, a fraction of that here)
+function lowTrisOf(landmarks, heightAt, cb) {
   landmarks.updateMatrixWorld(true);
-  const a = new THREE.Vector3(), b = new THREE.Vector3(), d = new THREE.Vector3(), e1 = new THREE.Vector3(), e2 = new THREE.Vector3();
+  const P = new Float64Array(9);
   landmarks.traverse(o => {
     if (!o.isMesh || o.isInstancedMesh || !o.geometry?.attributes?.position) return;
-    const pos = o.geometry.attributes.position, idx = o.geometry.index, n = idx ? idx.count : pos.count, M = o.matrixWorld;
+    const pos = o.geometry.attributes.position, idx = o.geometry.index, n = idx ? idx.count : pos.count, r = o.matrixWorld.elements;
+    const raw = !pos.isInterleavedBufferAttribute && !pos.normalized && pos.itemSize === 3 ? pos.array : null, I = idx?.array;
+    const put = (i, q) => {
+      let x, y, z;
+      if (raw) { x = raw[i * 3]; y = raw[i * 3 + 1]; z = raw[i * 3 + 2]; } else { x = pos.getX(i); y = pos.getY(i); z = pos.getZ(i); }
+      const s = 1 / (r[3] * x + r[7] * y + r[11] * z + r[15]);
+      P[q] = (r[0] * x + r[4] * y + r[8] * z + r[12]) * s; P[q + 1] = (r[1] * x + r[5] * y + r[9] * z + r[13]) * s; P[q + 2] = (r[2] * x + r[6] * y + r[10] * z + r[14]) * s;
+    };
     for (let k = 0; k + 2 < n; k += 3) {
-      const i0 = idx ? idx.getX(k) : k, i1 = idx ? idx.getX(k + 1) : k + 1, i2 = idx ? idx.getX(k + 2) : k + 2;
-      a.fromBufferAttribute(pos, i0).applyMatrix4(M); b.fromBufferAttribute(pos, i1).applyMatrix4(M); d.fromBufferAttribute(pos, i2).applyMatrix4(M);
-      e1.subVectors(b, a); e2.subVectors(d, a); e1.cross(e2);
-      const L = e1.length(); if (L < 1e-6 || Math.abs(e1.y) / L < 0.6) continue; // flat-ish faces only
-      const cx = (a.x + b.x + d.x) / 3, cz = (a.z + b.z + d.z) / 3, y = (a.y + b.y + d.y) / 3 - heightAt(cx, cz);
+      put(idx ? I[k] : k, 0); put(idx ? I[k + 1] : k + 1, 3); put(idx ? I[k + 2] : k + 2, 6);
+      const e1x = P[3] - P[0], e1y = P[4] - P[1], e1z = P[5] - P[2], e2x = P[6] - P[0], e2y = P[7] - P[1], e2z = P[8] - P[2];
+      const nx = e1y * e2z - e1z * e2y, ny = e1z * e2x - e1x * e2z, nz = e1x * e2y - e1y * e2x;
+      const L = Math.sqrt(nx * nx + ny * ny + nz * nz); if (L < 1e-6 || Math.abs(ny) / L < 0.6) continue; // flat-ish faces only
+      const cx = (P[0] + P[3] + P[6]) / 3, cz = (P[2] + P[5] + P[8]) / 3, y = (P[1] + P[4] + P[7]) / 3 - heightAt(cx, cz);
       if (y < -0.25 || y > 1.3) continue; // buried, or clear of the blades
-      out.push(a.x, a.z, b.x, b.z, d.x, d.z);
+      cb(P[0], P[2], P[3], P[5], P[6], P[8]);
     }
   });
-  return Float32Array.from(out);
 }
 
 // The litter channel's soft spots, one per tree, into a context in world metres ('lighter': they add up). world: each
@@ -90,7 +103,7 @@ function* turfMaskSteps({ data, field, ground, landmarks, lowTris, heightAt, wor
   // r: grass may grow
   clear('#fff');
   c.fillStyle = c.strokeStyle = '#000'; c.lineWidth = 0.7; c.lineJoin = 'round';
-  { let n = 0; for (const b of data.buildings || []) { path(b.rings); c.fill('evenodd'); c.stroke(); if ((++n & 511) === 0) yield 'g-houses'; } }
+  { let n = 0; for (const b of data.buildings || []) { path(b.rings); c.fill('evenodd'); c.stroke(); if ((++n & 127) === 0) yield 'g-houses'; } }
   for (const a of data.areas || []) if (a.k === 'water' || a.k === 'paving') { path(a.rings); c.fill('evenodd'); }
   for (const a of data.areas || []) if (a.k === 'pool' || a.k === 'court') { path(a.rings); c.fill('evenodd'); c.stroke(); } // (pools-courts.js; the stroke: the coping)
   // low landmark surfaces: anything facing up within ~1.3 m of the ground (plinths, porches, steps, plaza decks)
@@ -110,22 +123,8 @@ function* turfMaskSteps({ data, field, ground, landmarks, lowTris, heightAt, wor
       c.fill(); c.stroke();
     }
   } else if (landmarks) {
-    landmarks.updateMatrixWorld(true);
-    const a = new THREE.Vector3(), b = new THREE.Vector3(), d = new THREE.Vector3(), e1 = new THREE.Vector3(), e2 = new THREE.Vector3();
     c.lineWidth = 0.35; c.beginPath();
-    landmarks.traverse(o => {
-      if (!o.isMesh || o.isInstancedMesh || !o.geometry?.attributes?.position) return;
-      const pos = o.geometry.attributes.position, idx = o.geometry.index, n = idx ? idx.count : pos.count, M = o.matrixWorld;
-      for (let k = 0; k + 2 < n; k += 3) {
-        const i0 = idx ? idx.getX(k) : k, i1 = idx ? idx.getX(k + 1) : k + 1, i2 = idx ? idx.getX(k + 2) : k + 2;
-        a.fromBufferAttribute(pos, i0).applyMatrix4(M); b.fromBufferAttribute(pos, i1).applyMatrix4(M); d.fromBufferAttribute(pos, i2).applyMatrix4(M);
-        e1.subVectors(b, a); e2.subVectors(d, a); e1.cross(e2);
-        const L = e1.length(); if (L < 1e-6 || Math.abs(e1.y) / L < 0.6) continue; // flat-ish faces only
-        const cx = (a.x + b.x + d.x) / 3, cz = (a.z + b.z + d.z) / 3, y = (a.y + b.y + d.y) / 3 - heightAt(cx, cz);
-        if (y < -0.25 || y > 1.3) continue; // buried, or clear of the blades
-        c.moveTo(a.x, a.z); c.lineTo(b.x, b.z); c.lineTo(d.x, d.z); c.closePath(); stamped++;
-      }
-    });
+    lowTrisOf(landmarks, heightAt, (ax, az, bx, bz, dx, dz) => { c.moveTo(ax, az); c.lineTo(bx, bz); c.lineTo(dx, dz); c.closePath(); stamped++; });
     c.fill(); c.stroke();
   }
   yield 'g-r-paint';

@@ -127,9 +127,12 @@ export function* surfaceFieldSteps(data, field, renderer, styleTransform = null,
   const t0 = performance.now(), RES = 1;
   const x0 = field.x0, z0 = field.z0, nx = Math.ceil(field.W / RES), nz = Math.ceil(field.D / RES), N = nx * nz;
   const chains = roadChains(data.paths || [], styleTransform, opts);
+  yield 'r-roads';
   let nc = 0;
-  const road = new Float32Array(N).fill(99), cls = new Uint8Array(N), walk = new Float32Array(N).fill(99), pave = new Float32Array(N).fill(99);
-  const scratch = new Float32Array(N).fill(99), touched = [];
+  const road = new Float32Array(N).fill(99), cls = new Uint8Array(N), walk = new Float32Array(N).fill(99);
+  yield 'r-alloc';
+  const pave = new Float32Array(N).fill(99), scratch = new Float32Array(N).fill(99), touched = [];
+  yield 'r-alloc';
   // stamp distance-to-capsule minus half width into `dst` for texels within `band` of the segment
   const stamp = (dst, ax, az, bx, bz, hw, band, onNew) => {
     const r = hw + band;
@@ -159,11 +162,15 @@ export function* surfaceFieldSteps(data, field, renderer, styleTransform = null,
       road[k] = Math.min(d, g) - h * h * K / 4;
     }
     touched.length = 0;
-    if ((++nc & 7) === 0) yield;
+    if ((++nc & 7) === 0) yield 'r-chains';
   }
-  yield;
-  for (const p of data.paths || []) if (p.k === 'path' || p.k === 'steps')
+  yield 'r-chains';
+  let np = 0;
+  for (const p of data.paths || []) if (p.k === 'path' || p.k === 'steps') {
     for (let i = 0; i + 3 < p.p.length; i += 2) stamp(walk, p.p[i], p.p[i + 1], p.p[i + 2], p.p[i + 3], p.w / 2, 5);
+    if ((++np & 31) === 0) yield 'r-paths';
+  }
+  yield 'r-paths';
   // paved areas: inside from a 1 px/m fill, distance from the outline segments
   const cv = document.createElement('canvas'); cv.width = nx; cv.height = nz;
   const cx = cv.getContext('2d', { willReadFrequently: true });
@@ -175,7 +182,9 @@ export function* surfaceFieldSteps(data, field, renderer, styleTransform = null,
     for (const r of a.rings) for (let i = 0; i + 1 < r.length; i += 2) {
       const j = (i + 2) % r.length; stamp(pave, r[i], r[i + 1], r[j], r[j + 1], 0, 5);
     }
+    if ((++np & 15) === 0) yield 'r-paving';
   }
+  yield 'r-paving';
   // swimming pools (pools-courts.js): a DECK m concrete deck round the coping, painted as footway (the water sheet
   // covers the inside); none round an above-ground pool (ag)
   const DECK = 1.1;
@@ -183,7 +192,7 @@ export function* surfaceFieldSteps(data, field, renderer, styleTransform = null,
     const r = a.rings[0];
     for (let i = 0; i + 1 < r.length; i += 2) { const j = (i + 2) % r.length; stamp(walk, r[i], r[i + 1], r[j], r[j + 1], DECK, 5); }
   }
-  yield;
+  yield 'r-pools';
   const inPave = cx.getImageData(0, 0, nx, nz).data;
   // downtown frontage: between a downtown street's sidewalk and the shopfronts behind it is all paving (the Center has
   // no lawn strips there). A texel past the sidewalk band is paved when a building stands within ~12 m straight out
@@ -193,11 +202,11 @@ export function* surfaceFieldSteps(data, field, renderer, styleTransform = null,
     const r = b.rings[0]; if (!r || r.length < 6) continue;
     cx.beginPath(); cx.moveTo(r[0], r[1]); for (let i = 2; i + 1 < r.length; i += 2) cx.lineTo(r[i], r[i + 1]); cx.closePath(); cx.fill();
   }
-  yield;
+  yield 'r-bfill';
   const bld = cx.getImageData(0, 0, nx, nz).data, inB = (i, j) => i >= 0 && j >= 0 && i < nx && j < nz && bld[(j * nx + i) * 4 + 3] > 127;
   const front = new Uint8Array(N);
   for (let j = 1; j < nz - 1; j++) for (let i = 1; i < nx - 1; i++) {
-    if (i === 1 && (j & 63) === 0) yield;
+    if (i === 1 && (j & 63) === 0) yield 'r-front';
     const k = j * nx + i, d = road[k];
     if (cls[k] < 2 || d < SIDEWALK[cls[k]] - 1 || d > 22 || walk[k] < 0 || inB(i, j)) continue;
     let gx = road[k + 1] - road[k - 1], gz = road[k + nx] - road[k - nx]; const L = Math.hypot(gx, gz); if (L < 0.5) continue;
@@ -208,13 +217,15 @@ export function* surfaceFieldSteps(data, field, renderer, styleTransform = null,
     }
   }
   for (let j = 1; j < nz - 1; j++) for (let i = 1; i < nx - 1; i++) {
+    if (i === 1 && (j & 255) === 0) yield 'r-front2';
     const k = j * nx + i;
     if (front[k]) walk[k] = Math.min(walk[k], -0.7);
     else if (front[k - 1] || front[k + 1] || front[k - nx] || front[k + nx]) walk[k] = Math.min(walk[k], 0.7);
   }
-  yield;
+  yield 'r-front2';
   const u8 = new Uint8Array(N * 4), enc = d => Math.max(0, Math.min(255, Math.round((d - ENC_LO) / ENC_SPAN * 255)));
   for (let k = 0; k < N; k++) {
+    if (k % (nx * 192) === 0) yield 'r-encode';
     const ins = inPave[k * 4 + 3] > 127;
     if (ins) pave[k] = -Math.min(pave[k], 5);
     u8[k * 4] = enc(road[k]); u8[k * 4 + 1] = enc(walk[k]); u8[k * 4 + 2] = enc(pave[k]); u8[k * 4 + 3] = cls[k] * 85;
@@ -302,7 +313,7 @@ export function* buildCurbsSteps({ heightAt, material, ramp = () => false, surfa
   };
   const seg = (a, b) => { (adj.get(a) ?? adj.set(a, []).get(a)).push(b); (adj.get(b) ?? adj.set(b, []).get(b)).push(a); };
   for (let j = cj0; j < cj1; j++) for (let i = ci0; i < ci1; i++) {
-    if (i === ci0 && (j & 255) === 0) yield;
+    if (i === ci0 && (j & 63) === 0) yield;
     const k = j * nx + i, a = road[k], b = road[k + 1], d = road[k + nx + 1], e = road[k + nx];
     const code = (a < 0) | (b < 0) << 1 | (d < 0) << 2 | (e < 0) << 3;
     if (code === 0 || code === 15) continue;

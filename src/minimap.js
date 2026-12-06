@@ -40,11 +40,13 @@ const BEYOND = [['Hartford', 41.7637, -72.6851], ['Elizabeth Park', 41.7790, -72
   ['Farmington', 41.7198, -72.8320], ['Elmwood', 41.7365, -72.7395]];
 
 // ---- the town, once, as Path2D shapes in world metres (+x east, +z south)
-function shapes(data) {
+const shapes = data => { const g = shapesSteps(data); for (;;) { const r = g.next(); if (r.done) return r.value; } };
+function* shapesSteps(data) { // (a generator: yields every few hundred shapes, for the streamed town's tile layers)
   const ring = (P, a) => { P.moveTo(a[0], a[1]); for (let i = 2; i < a.length; i += 2) P.lineTo(a[i], a[i + 1]); P.closePath(); };
   const line = (P, a) => { P.moveTo(a[0], a[1]); for (let i = 2; i < a.length; i += 2) P.lineTo(a[i], a[i + 1]); };
   const areas = {};
-  for (const a of data.areas) { const P = (areas[a.k] ??= new Path2D()); for (const r of a.rings) ring(P, r); }
+  let n = 0;
+  for (const a of data.areas) { const P = (areas[a.k] ??= new Path2D()); for (const r of a.rings) ring(P, r); if ((++n & 255) === 0) yield 'm-shapes'; }
   const roads = new Map(), paths = new Path2D(), steps = new Path2D();
   for (const p of data.paths) {
     if (p.k === 'road') {
@@ -52,6 +54,7 @@ function shapes(data) {
       if (!roads.has(key)) roads.set(key, { w: p.w, major, P: new Path2D() });
       line(roads.get(key).P, p.p);
     } else line(p.k === 'steps' ? steps : paths, p.p);
+    if ((++n & 255) === 0) yield 'm-shapes';
   }
   const LM = new Set(['w88854468', 'w138368403', 'w88854462', 'w88854463', 'w146536151', 'w146536144']);
   const house = new Path2D(), block = new Path2D(), landmark = new Path2D(), all = new Path2D();
@@ -60,6 +63,7 @@ function shapes(data) {
     for (let i = 0, j = o.length - 2; i < o.length; j = i, i += 2) A += o[j] * o[i + 1] - o[i] * o[j + 1];
     const P = LM.has(b.id) ? landmark : Math.abs(A / 2) > 650 || b.name || /commercial|retail|office|apartments|school|church|public|parking/.test(b.kind || '') ? block : house;
     for (const r of b.rings) { ring(P, r); ring(all, r); }
+    if ((++n & 255) === 0) yield 'm-shapes';
   }
   return { areas, roads: [...roads.values()].sort((a, b) => a.major - b.major || a.w - b.w), paths, steps, house, block, landmark, all };
 }
@@ -192,9 +196,9 @@ export function createMinimap({ data, player, camera, mobile, tiles = false, lab
   // a generator: yields between the shapes and the three paint passes
   const addLayer = function* (key, d, [x0, z0, x1, z1]) { // ~0.9 m per px (phones ~1.3), like the single bitmap
     const K = mobile ? 0.75 : 1.1, b = document.createElement('canvas'); b.width = Math.ceil((x1 - x0) * K); b.height = Math.ceil((z1 - z0) * K);
-    const Sd = shapes(d); yield;
+    const Sd = yield* shapesSteps(d); yield 'm-shapes';
     const c = b.getContext('2d'); c.fillStyle = PAL.ground; c.fillRect(0, 0, b.width, b.height); c.setTransform(K, 0, 0, K, -x0 * K, -z0 * K);
-    for (const part of [0, 1, 2]) { paintWorld(c, Sd, K, part); yield; }
+    for (const part of [0, 1, 2]) { paintWorld(c, Sd, K, part); yield `m-paint${part}`; }
     layers.set(key, { bmp: b, X0: x0, Z0: z0, K }); dirty = true;
   };
   const removeLayer = key => { const L = layers.get(key); if (L) { L.bmp.width = L.bmp.height = 0; layers.delete(key); dirty = true; } };

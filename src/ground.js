@@ -61,7 +61,7 @@ export function* paintLitterSteps(ctx, x0, z0, s, items, onRoad, world = false) 
   // pass 1: shade pools, an ellipse stretched away from the low sun
   let cnt = 0;
   for (const t of items) {
-    if ((++cnt & 255) === 0) yield;
+    if ((++cnt & 63) === 0) yield 'p-litter';
     if (t.ghost) continue; // (trees.js: a tree taken off a sports field)
     const R = t.r * s;
     ctx.setTransform(Math.cos(ang) * 1.9, Math.sin(ang) * 1.9, -Math.sin(ang), Math.cos(ang), X(t.x) + dx * t.r * 0.9 * s, Z(t.z) + dz * t.r * 0.9 * s);
@@ -71,9 +71,9 @@ export function* paintLitterSteps(ctx, x0, z0, s, items, onRoad, world = false) 
   }
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   // pass 2: a wash of the tree's own leaf colour round the trunk, then loose leaves
-  yield;
+  yield 'p-litter';
   for (const t of items) {
-    if ((++cnt & 127) === 0) yield;
+    if ((++cnt & 31) === 0) yield 'p-litter';
     const lr = world ? rng((Math.imul(Math.round(t.x * 10), 73856093) ^ Math.imul(Math.round(t.z * 10), 19349663) ^ 0x1eaf) >>> 0) : shared;
     const x = X(t.x), y = Z(t.z), R = t.r * 1.25 * s, draw = !t.ghost; // a ghost draws its random numbers, paints nothing
     tmp.copy(t.c).convertLinearToSRGB();
@@ -108,7 +108,7 @@ function* worldPatches(field, cell, perCell, reach, seed, draw) {
       const r = rng((Math.imul(i, 73856093) ^ Math.imul(j, 19349663) ^ seed) >>> 0);
       for (let k = 0; k < perCell; k++) draw(r, (i + r()) * cell, (j + r()) * cell);
     }
-    yield;
+    yield 'p-wp';
   }
 }
 
@@ -128,7 +128,7 @@ export function* paintGroundSteps(data, field0, renderer, opts = {}) {
   ctx.fillStyle = palette.ground; ctx.fillRect(0, 0, Wpx, Hpx);
   const p = painter(ctx, data, field, s);
   p.areas(SOFT_AREAS, false);
-  yield;
+  yield 'p-areas';
 
   // big soft lawn patches, 40-170 m across: dried gold, greener, tan
   const r = rng(opts.seed ?? 1), lawn = palette.lawnPatches || [palette.grass];
@@ -149,7 +149,7 @@ export function* paintGroundSteps(data, field0, renderer, opts = {}) {
     ctx.fillStyle = g; ctx.fillRect(x - rad, y - rad, rad * 2, rad * 2);
   }
   p.areas(PAINTED_HARD, false);
-  yield;
+  yield 'p-hard';
 
   // variation: medium soft patches, then small dabs, both faint so the palette still reads
   if (opts.world) {
@@ -166,9 +166,9 @@ export function* paintGroundSteps(data, field0, renderer, opts = {}) {
     g.addColorStop(0, r() < 0.5 ? 'rgba(40,40,10,0.09)' : 'rgba(255,250,220,0.08)'); g.addColorStop(1, 'rgba(0,0,0,0)');
     ctx.fillStyle = g; ctx.fillRect(x - rad, y - rad, rad * 2, rad * 2);
   }
-  yield;
+  yield 'p-var';
   for (let i = 0; i < Wpx * Hpx / 120; i++) {
-    if (opts.world && (i & 4095) === 4095) yield;
+    if (opts.world && (i & 4095) === 4095) yield 'p-dabs';
     ctx.fillStyle = r() < 0.5 ? 'rgba(0,0,0,0.035)' : 'rgba(255,255,255,0.035)';
     ctx.fillRect(r() * Wpx, r() * Hpx, 1 + r() * 2 * s, 1 + r() * 2 * s);
   }
@@ -178,7 +178,7 @@ export function* paintGroundSteps(data, field0, renderer, opts = {}) {
   if (pad) tex.userData.rect = new THREE.Vector4(field.x0, field.z0, Wpx / s, Hpx / s);
   // crisp roads, curbs, sidewalks, footways and lots: a signed-distance texture the terrain shader reads beside the paint
   tex.userData.surface = opts.surface || surfaceField(data, field0, renderer, field.styleTransform);
-  yield;
+  yield 'p-tex';
 
   // tree mask, 1 px per metre, one channel per kind (additive, so overlaps keep every kind)
   const m = document.createElement('canvas');
@@ -187,7 +187,7 @@ export function* paintGroundSteps(data, field0, renderer, opts = {}) {
   mc.globalCompositeOperation = 'lighter';
   const mp = painter(mc, data, field0, 1);
   mp.areas(HARD_AREAS, true); mp.strokes(true);
-  yield;
+  yield 'p-mask';
   let px = mc.getImageData(0, 0, m.width, m.height).data;
   const maskAt = (x, z) => {
     const i = Math.floor(x - field0.x0), j = Math.floor(z - field0.z0);

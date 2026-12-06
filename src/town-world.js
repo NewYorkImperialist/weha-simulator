@@ -19,6 +19,10 @@
 // Tiers: desktop keeps tiles within 1000 m of the player (the 3x3 around you), 10 m terrain lattice, 1.5 px/m ground
 // paint, 5 ms of build work a frame; phones 650 m (4-6 tiles), 20 m lattice, 1 px/m, 3 ms, canvas scale <= 1.5.
 // ?tiles=<metres> overrides the window, ?scale=<x> the canvas scale.
+// Loading: index.html starts the manifest, terrain, Center and boundary downloads before the modules load; tile data is
+// fetched in the order the builds need it (the nearest tile's ring first). The title waits only for the tiles within
+// tier.first (500 m) of the start (fetching only their rings until then); the rest of the window builds behind the title
+// (10 ms a frame) and then at the tier's budget once you play.
 import * as THREE from 'three';
 import { makeLatticeField, buildTerrainTile, buildFarTerrain } from './terrain.js';
 import { paintGroundSteps, LITTER_REACH } from './ground.js';
@@ -37,7 +41,7 @@ import { U, solidMaterial } from './look.js';
 import { createShadows } from './shadows.js';
 import { createMinimap } from './minimap.js';
 import { setPlace } from './hud.js';
-import { LANDMARKS, buildLandmarks, clearTreesOf } from './landmarks/index.js';
+import { LANDMARKS, buildLandmarks, buildLandmarksSteps, clearTreesOf } from './landmarks/index.js';
 import { Grid, inside, toPts, area } from './geom.js';
 import { farLevels } from './lod.js';
 
@@ -48,8 +52,8 @@ const roadAt = sf => {
   return (x, z) => { const i = Math.floor((x - fx) / fw * nx), j = Math.floor((z - fz) / fd * nz); return i >= 0 && j >= 0 && i < nx && j < nz && d[(j * nx + i) * 4] / 255 * 16 - 6 < 1; };
 };
 const TIERS = {
-  desk: { load: 1000, keep: 1200, lattice: 20, paint: 1.5, budget: 5, scale: 2, trees: 800 },
-  phone: { load: 650, keep: 850, lattice: 25, paint: 1, budget: 3, scale: 1.5, trees: 600 },
+  desk: { load: 1000, keep: 1200, first: 500, lattice: 20, paint: 1.5, budget: 5, scale: 2, trees: 800 },
+  phone: { load: 650, keep: 850, first: 500, lattice: 25, paint: 1, budget: 3, scale: 1.5, trees: 600 },
 };
 const $ = id => document.getElementById(id);
 const idFor = (x, z) => `x${x >= 0 ? '+' : '-'}${String(Math.abs(x)).padStart(3, '0')}_z${z >= 0 ? '+' : '-'}${String(Math.abs(z)).padStart(3, '0')}`;
@@ -69,9 +73,10 @@ export async function runTownWorld({ canvas, bar }) {
   const params = new URLSearchParams(location.search), mobile = isMobile(), tier = { ...TIERS[mobile ? 'phone' : 'desk'] };
   if (params.get('tiles')) { tier.load = +params.get('tiles'); tier.keep = tier.load + 200; }
   bar(0.03, 'Loading West Hartford');
+  const pre = window.__prefetch || {}, get = u => { const r = pre[u]; delete pre[u]; return r || fetch(u); }; // (index.html starts these before the modules load)
   const [manifestRes, terrainRes, centerRes, boundaryRes] = await Promise.all([
-    fetch('data/tiles/weha-town/manifest.json'), fetch('data/tiles/weha-town/terrain.json'),
-    fetch('data/weha.json'), fetch('data/west-hartford-boundary.geojson'),
+    get('data/tiles/weha-town/manifest.json'), get('data/tiles/weha-town/terrain.json'),
+    get('data/weha.json'), get('data/west-hartford-boundary.geojson'),
   ]);
   if (!manifestRes.ok || !terrainRes.ok || !centerRes.ok || !boundaryRes.ok) fail('Could not load town tiles, Center source, or municipal boundary.');
   const [manifest, terrainData, centerData, boundaryData] = await Promise.all([manifestRes.json(), terrainRes.json(), centerRes.json(), boundaryRes.json()]);
@@ -112,18 +117,6 @@ export async function runTownWorld({ canvas, bar }) {
   const DY = (manifest.building_heights?.terrain_zero_navd88_m ?? 46.63) - CENTER_ZERO_NAVD88;
   const heightAtCenter = (x, z) => heightAt(...centerToTown(x, z)) + DY;
   const landmarkSource = { buildings: centerData.buildings.filter(b => landmarkIds.has(b.id)), paths: centerData.paths, areas: [] };
-  const landmarkRecords = (() => { const g = buildingsSteps(landmarkSource, heightAtCenter, landmarkIds); for (;;) { const r = g.next(); if (r.done) return r.value.records; } })();
-  const landmarkBuilt = buildLandmarks(landmarkRecords, heightAtCenter);
-  const landmarkRoot = new THREE.Group();
-  landmarkRoot.position.set(-centerOffsetX / centerScaleX, -DY, -centerOffsetZ);
-  landmarkRoot.scale.x = 1 / centerScaleX; landmarkRoot.add(landmarkBuilt.group); scene.add(landmarkRoot);
-  landmarkBuilt.group.traverse(o => { if (o.isMesh) o.castShadow = true; });
-  const lowTris = landmarkLowTris(landmarkRoot, heightAt); // grass stays off plinths, porches and steps
-  // far levels for the landmark batches (lod.js): from 1-2 km away most of the Center's ~490k landmark triangles are
-  // sub-pixel (Bugbee, Morley, the Boulevard, Prospect Ave: 0.3-0.4M fewer drawn, 0.5-1 ms on an M1); ?lod=0 turns them off
-  const lodQ = { on: params.get('lod') !== '0' }, lmLods = new Set(), landmarkLod = farLevels(landmarkBuilt.group.children); lmLods.add(landmarkLod);
-  let lodJob = landmarkLod.steps(); // (built in slices while the first tiles load, ~300 ms in all on an M1)
-
   // ---- the municipal boundary: where tiles exist and where the player may walk
   const boundaryFeature = boundaryData.features?.[0]?.geometry;
   const boundaryLL = boundaryFeature?.type === 'Polygon' ? boundaryFeature.coordinates[0] : boundaryFeature?.coordinates?.[0]?.[0];
@@ -149,7 +142,7 @@ export async function runTownWorld({ canvas, bar }) {
   // ---- tiles
   // T: { id, ix, iz, rect, state: fetching | data | none | error | queued | building | built, data, built, ms }
   const tiles = new Map(), semanticByOsm = new Map();
-  let fetching = 0, building = null;
+  let fetching = 0, building = null, loaded = false; // (loaded: the title's tiles are built)
   const stats = { built: 0, disposed: 0, builds: [], phase: {}, maxStep: 0, maxStepAt: '', frames: [], fetchMs: [] };
   const tileAt = id => { let T = tiles.get(id); if (!T) { const [ix, iz] = id.match(/x([+-]\d+)_z([+-]\d+)/).slice(1).map(Number); tiles.set(id, T = { id, ix, iz, rect: rectOf(ix, iz), state: 'new' }); } return T; };
   const neighbours = T => { const out = []; for (let dx = -1; dx <= 1; dx++) for (let dz = -1; dz <= 1; dz++) if (dx || dz) out.push(tileAt(idFor(T.ix + dx, T.iz + dz))); return out; };
@@ -245,7 +238,7 @@ export async function runTownWorld({ canvas, bar }) {
     let tileLm = null;
     if (lmSrc.size) {
       const recs = buildings.records.filter(r => lmSrc.has(r.id)).map(r => { const b = lmSrc.get(r.id); return { kind: b.kind, lv: b.lv, roof: b.roof, pitch: b.pitch, height_source: b.height_source, ...r }; });
-      tileLm = buildLandmarks(recs, heightAt, { batch: true });
+      tileLm = yield* buildLandmarksSteps(recs, heightAt, { batch: true }); // (a landmark a step)
       tileLm.group.name = `landmarks:${T.id}`;
       tileLm.group.traverse(o => { if (o.isMesh) o.castShadow = true; });
       tileLm.lod = farLevels(tileLm.group.children); yield; yield* tileLm.lod.steps(); // (far levels, a mesh a step)
@@ -366,10 +359,14 @@ export async function runTownWorld({ canvas, bar }) {
     desired = next;
     for (const T of tiles.values()) if (T.built && !desired.has(T.id)) detach(T);
     if (building && !desired.has(building.T.id)) { building = null; } // (its half-built objects are dropped: nothing was added yet)
-    // data ring: the desired tiles and their neighbours
-    const need = new Set();
-    for (const id of desired) { const T = tileAt(id); need.add(T); for (const n of neighbours(T)) need.add(n); }
-    for (const T of need) if (T.state === 'new' && fetching < MAX_FETCHES) fetchTile(T);
+    // data ring: the desired tiles and their neighbours, in the order they are needed: the nearest tile's ring first (a tile
+    // builds once its ring has arrived), then the next one's; until the title's tiles are built, only their rings
+    const need = new Set(), near = T => distToRect(x, z, T.rect);
+    for (const T of [...desired].map(tileAt).sort((a, b) => near(a) - near(b))) {
+      if (!loaded && near(T) > tier.first) continue;
+      need.add(T); for (const n of neighbours(T).sort((a, b) => near(a) - near(b))) need.add(n);
+    }
+    for (const T of need) { if (fetching >= MAX_FETCHES) break; if (T.state === 'new') fetchTile(T); }
     // forget the data of tiles far outside the ring
     for (const T of tiles.values()) if (!need.has(T) && hasData(T) && !T.built && distToRect(x, z, T.rect) > tier.keep + 2 * TILE) {
       for (const b of T.osm || []) if (semanticByOsm.get(b.id) === b) semanticByOsm.delete(b.id);
@@ -387,7 +384,7 @@ export async function runTownWorld({ canvas, bar }) {
   };
   // run build work for up to `ms` this frame
   const pump = ms => {
-    const t0 = performance.now();
+    const t0 = performance.now(), log = stats.trace ? (stats.pumpLog = []) : null; // (debug: toolkit.town.stats.trace = [] records every frame's parts and build steps)
     for (;;) {
       if (!building) {
         const T = nextBuild(player.pos.x, player.pos.z); if (!T) return;
@@ -400,9 +397,11 @@ export async function runTownWorld({ canvas, bar }) {
       building.cpu += dt; building.steps++; if (dt > building.max) { building.max = dt; building.maxPhase = phase; }
       const ph = typeof r.value === 'string' && !r.done ? `${phase}:${r.value}` : phase;
       stats.phase[ph] = Math.max(stats.phase[ph] || 0, +dt.toFixed(1));
+      if (log && dt > 1) log.push(`${ph} ${dt.toFixed(1)}`);
       if (dt > stats.maxStep && loaded) { stats.maxStep = dt; stats.maxStepAt = building.T.id; }
       if (r.done) {
         const a0 = performance.now(); attach(building.T, r.value); const at = performance.now() - a0;
+        if (log) log.push(`attach ${at.toFixed(1)}`);
         stats.builds.push({ id: building.T.id, cpuMs: Math.round(building.cpu + at), wallMs: Math.round(performance.now() - building.t0), steps: building.steps, maxStepMs: +Math.max(building.max, at).toFixed(1), maxPhase: building.maxPhase, attachMs: +at.toFixed(1) });
         building = null;
       }
@@ -410,9 +409,26 @@ export async function runTownWorld({ canvas, bar }) {
     }
   };
 
-  // ---- the player, camera, shadows, post
+  // start the first tiles' downloads now (nearest first), before the Center's landmarks are built below
   const [spawnX, spawnZ] = centerToTown(centerData.spawn.x, centerData.spawn.z);
   const spawn = { x: spawnX, z: spawnZ };
+  const atQ = params.get('at')?.split(',').map(Number), start = atQ?.length >= 2 && atQ.every(Number.isFinite) ? atQ : [spawnX, spawnZ];
+  plan(...start);
+
+  // ---- the Center's hand-built landmarks (one group, in the Center's frame)
+  const landmarkRecords = (() => { const g = buildingsSteps(landmarkSource, heightAtCenter, landmarkIds); for (;;) { const r = g.next(); if (r.done) return r.value.records; } })();
+  const landmarkBuilt = buildLandmarks(landmarkRecords, heightAtCenter);
+  const landmarkRoot = new THREE.Group();
+  landmarkRoot.position.set(-centerOffsetX / centerScaleX, -DY, -centerOffsetZ);
+  landmarkRoot.scale.x = 1 / centerScaleX; landmarkRoot.add(landmarkBuilt.group); scene.add(landmarkRoot);
+  landmarkBuilt.group.traverse(o => { if (o.isMesh) o.castShadow = true; });
+  const lowTris = landmarkLowTris(landmarkRoot, heightAt); // grass stays off plinths, porches and steps
+  // far levels for the landmark batches (lod.js): from 1-2 km away most of the Center's ~490k landmark triangles are
+  // sub-pixel (Bugbee, Morley, the Boulevard, Prospect Ave: 0.3-0.4M fewer drawn, 0.5-1 ms on an M1); ?lod=0 turns them off
+  const lodQ = { on: params.get('lod') !== '0' }, lmLods = new Set(), landmarkLod = farLevels(landmarkBuilt.group.children); lmLods.add(landmarkLod);
+  let lodJob = landmarkLod.steps(); // (built in slices while the first tiles load, ~300 ms in all on an M1)
+
+  // ---- the player, camera, shadows, post
   const builtAt = (x, z) => tiles.get(idFor(...tileCoord(x, z)))?.built;
   const buildingIndex = { at(x, z) {
     const out = [];
@@ -482,7 +498,7 @@ export async function runTownWorld({ canvas, bar }) {
 
   // ---- the frame
   let forceShadow = false;
-  let loaded = false, lastT = performance.now(), worst = 0;
+  let lastT = performance.now(), worst = 0;
   const initial = new Set();
   const frame = dt => {
     const now = performance.now(), gap = now - lastT; lastT = now;
@@ -492,7 +508,7 @@ export async function runTownWorld({ canvas, bar }) {
     if (fc) { camera.position.set(...fc.pos); camera.lookAt(...fc.at); }
     const P = [performance.now()]; // per-part times of the slowest frame (debug: toolkit.town.stats.slow)
     plan(player.pos.x, player.pos.z); P.push(performance.now());
-    pump(loaded ? tier.budget : 45); P.push(performance.now());
+    pump(!loaded ? 45 : document.body.classList.contains('in-game') ? tier.budget : 10); P.push(performance.now()); // (behind the title: more a frame)
     grassClock.value += dt; poolClock.value += dt;
     sky.update(camera.position); treeR.update(camera.position); P.push(performance.now());
     for (const T of tiles.values()) if (T.built) { T.built.streets.update?.(camera.position); T.built.grass.update(dt, player.pos, camera); }
@@ -507,9 +523,12 @@ export async function runTownWorld({ canvas, bar }) {
     if (forceShadow) shadows.info.force = true; // a tile came or went: redraw the sun map with it
     post.render(dt); P.push(performance.now());
     if (loaded && P[6] - P[0] > 30) (stats.slow ||= []).push(['plan', 'pump', 'trees', 'tiles', 'hud', 'render'].map((k, i) => `${k} ${(P[i + 1] - P[i]).toFixed(1)}`).join(' ') + ` @${Math.round(player.pos.x)},${Math.round(player.pos.z)}`);
+    if (stats.trace && loaded) stats.trace.push({ gap: +gap.toFixed(1), parts: P.slice(1).map((p, i) => +(p - P[i]).toFixed(1)), log: stats.pumpLog?.join(', ') || '', // (plan, pump, trees, tiles, hud, render; steps > 1 ms)
+      prog: renderer.info.programs?.length, tex: renderer.info.memory.textures, x: Math.round(player.pos.x), z: Math.round(player.pos.z), bld: building?.T.id || '' });
     if (forceShadow) { shadows.info.force = false; forceShadow = false; }
     if (!loaded) {
-      if (!initial.size) for (const id of desired) initial.add(id);
+      // the title waits for the tiles within tier.first of the start (the rest build behind the title and as you go)
+      if (!initial.size) for (const id of desired) if (distToRect(player.pos.x, player.pos.z, tileAt(id).rect) <= tier.first) initial.add(id);
       const done = [...initial].filter(id => tiles.get(id)?.built || ['none', 'error'].includes(tiles.get(id)?.state)).length;
       bar(0.1 + 0.9 * done / Math.max(1, initial.size), `Building West Hartford: ${done} of ${initial.size} tiles`);
       if (done === initial.size && !lodJob) {

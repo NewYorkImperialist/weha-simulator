@@ -84,14 +84,14 @@ export function makeSchool(ctx, spec) {
   }
   for (const [t, s, kind, opt] of spec.kinds || []) {
     const [x, z] = at(t, s); let best = null;
-    for (const b of K.blocks) if (K.inside(x, z, b.ring) && (!best || b.h > best.h)) best = b;
+    for (const b of K.blocks) if (K.inBlock(x, z, b) && (!best || b.h > best.h)) best = b;
     if (best) { best.kind = kind; if (opt) Object.assign(best.opts, opt); }
   }
   for (const b of K.blocks) {   // per-kind colours
     if (b.kind === 'gym' && S.gymWall) b.opts.wall = S.gymWall;
     if (b.kind === 'office' && S.officeWall) b.opts.wall = S.officeWall;
   }
-  const topAt = (x, z) => { let h = null; for (const b of K.blocks) if (K.inside(x, z, b.ring) && (h === null || b.h > h)) h = b.h; return h; };
+  const topAt = (x, z) => { let h = null; for (const b of K.blocks) if (K.inBlock(x, z, b) && (h === null || b.h > h)) h = b.h; return h; };
 
   // ---- entrances, wall lettering (found by the wall that passes within reach of their point)
   const doors = (spec.doors || []).map(([t, s, o = {}]) => ({ p: at(t, s), w: 3.2, ...o, done: false }));
@@ -109,7 +109,7 @@ export function makeSchool(ctx, spec) {
     if (!best || best[0] > (d.reach ?? 14)) continue;
     // then out along the wall normal to the outermost face (a taller level's wall can stand a little proud)
     const [, q, , ex, ez, ob] = best, l = Math.hypot(ex, ez); let nx = ez / l, nz = -ex / l;
-    const cov = (x, z) => K.blocks.some(b => K.inside(x, z, b.ring));
+    const cov = (x, z) => K.blocks.some(b => K.inBlock(x, z, b));
     if (K.inside(q[0] + nx * 0.15, q[1] + nz * 0.15, ob.ring)) { nx = -nx; nz = -nz; }
     let k = 0; while (k < 12 && cov(q[0] + nx * 0.1 * (k + 1), q[1] + nz * 0.1 * (k + 1))) k++;
     d.p = [q[0] + nx * 0.1 * k, q[1] + nz * 0.1 * k];
@@ -117,7 +117,7 @@ export function makeSchool(ctx, spec) {
   const onEdge = (E, p, reach = 0.35) => {
     const dx = p[0] - E.ax, dz = p[1] - E.az, s = dx * E.ux + dz * E.uz, d = dx * E.nx + dz * E.nz;
     if (!(s > 0.5 && s < E.len - 0.5 && Math.abs(d) < reach)) return null;
-    const [ox, oz] = E.at(s, 0.25); return K.blocks.some(b => K.inside(ox, oz, b.ring)) ? null : s;
+    const [ox, oz] = E.at(s, 0.25); return K.blocks.some(b => K.inBlock(ox, oz, b)) ? null : s;
   };
   const gAt = (E, s) => { const [x, z] = E.at(s, 1.2); return gy(x, z); };
 

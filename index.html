@@ -88,6 +88,11 @@
   </div>
   <div class="title-keys">Enter to play</div>
 </div>
+<script>
+// the first downloads start now, while the modules load (main.js and town-world.js take them from window.__prefetch)
+{ const d = new URLSearchParams(location.search).get('data') || 'weha-town', f = u => { const p = fetch(u); p.catch(() => {}); return [u, p]; };
+  window.__prefetch = Object.fromEntries((d === 'weha-town' ? ['data/tiles/weha-town/manifest.json', 'data/tiles/weha-town/terrain.json', 'data/weha.json', 'data/west-hartford-boundary.geojson'] : [`data/${encodeURIComponent(d)}.json`]).map(f)); }
+</script>
 <script type="module" src="src/main.js"></script>
 </body>
 </html>

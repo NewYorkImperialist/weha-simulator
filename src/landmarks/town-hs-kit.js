@@ -63,7 +63,29 @@ export function makeHS(ctx) {
   // ---- massing: every block registers itself so walls know what stands against them
   const blocks = [];
   // height of the tallest other block covering (x, z) (0 if none)
-  const coverAt = (x, z, self) => { let h = 0; for (const b of blocks) if (b !== self && b.h > h && inside(x, z, b.ring)) h = b.h; return h; };
+  // inBlock(x, z, b) = inside(x, z, b.ring), faster: a ring's box and its edges binned by z (2 m rows), cached per ring
+  // (an edge can only flip the crossing parity at z if it spans z, so testing that row's edges gives the same answer)
+  const fastOf = b => {
+    if (b.fastRing !== b.ring) {
+      const r = b.ring, n = r.length; let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
+      for (const [x, z] of r) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (z < z0) z0 = z; if (z > z1) z1 = z; }
+      const zb0 = Math.floor(z0 / 2), bins = Array.from({ length: Math.floor(z1 / 2) - zb0 + 1 }, () => []);
+      for (let i = 0, j = n - 1; i < n; j = i++) {
+        const lo = Math.min(r[i][1], r[j][1]), hi = Math.max(r[i][1], r[j][1]);
+        for (let k = Math.floor(lo / 2) - zb0, k1 = Math.floor(hi / 2) - zb0; k <= k1; k++) bins[k].push(i, j);
+      }
+      b.fast = { box: [x0, z0, x1, z1], bins, zb0 }; b.fastRing = r;
+    }
+    return b.fast;
+  };
+  const inBlock = (x, z, b) => {
+    const F = fastOf(b), q = F.box;
+    if (!(x >= q[0] && x <= q[2] && z >= q[1] && z <= q[3])) return false;
+    const L = F.bins[Math.floor(z / 2) - F.zb0], r = b.ring; let c = false;
+    for (let k = 0; k < L.length; k += 2) { const [xi, zi] = r[L[k]], [xj, zj] = r[L[k + 1]]; if ((zi > z) !== (zj > z) && x < (xj - xi) * (z - zi) / (zj - zi) + xi) c = !c; }
+    return c;
+  };
+  const coverAt = (x, z, self) => { let h = 0; for (const b of blocks) if (b !== self && b.h > h && inBlock(x, z, b)) h = b.h; return h; };
   // runs along an edge (s0..s1) where the neighbour outside is lower than y
   function openRuns(E, y, self, step = 1.5) {
     const runs = []; let cur = null;
@@ -256,5 +278,5 @@ export function makeHS(ctx) {
   // a rooftop unit (packaged HVAC) on a roof at kit y
   function rtu(x, z, y, w = 2.4, d = 1.6, h = 1.2, ang = 0) { K.box(x, y, z, w, h, d, HS.rtu, ang); K.box(x, y + h, z, w * 0.4, 0.15, d * 0.6, '#8d8a84', ang); }
 
-  return { ...K, K, HS, gy, frame, pos, inside, blocks, block, buildBlocks, openRuns, coverAt, ribbon, punched, letters, bleachers, lightPole, scoreboard, flagpole, dugout, rtu };
+  return { ...K, K, HS, gy, frame, pos, inside, inBlock, blocks, block, buildBlocks, openRuns, coverAt, ribbon, punched, letters, bleachers, lightPole, scoreboard, flagpole, dugout, rtu };
 }

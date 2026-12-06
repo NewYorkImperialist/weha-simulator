@@ -271,15 +271,16 @@ function* lidarTrees(data, { own, inBuilding, clear, maskAt, spawnZone, denseAt,
   const stat = { tops: 0, placed: 0, moved: 0, blocked: 0, osmMatched: 0, osmDropped: 0 };
   // the tops near this tile in a 6 m hash (for the OSM match)
   const H = 6, hash = new Map(), hk = (i, k) => i * 100003 + k, tops = [];
-  data.lidar.forEach((L, li) => {
-    const st = L.stride || 5, d = L.d || [];
+  for (let li = 0; li < data.lidar.length; li++) { // (a tile's tops a step)
+    const L = data.lidar[li], st = L.stride || 5, d = L.d || [];
     for (let i = 0; i + st <= d.length; i += st) {
       const t = { x: d[i], z: d[i + 1], h: d[i + 2], r: d[i + 3], con: d[i + 4] === 1, own: li === 0 && own(d[i], d[i + 1]), osm: false };
       const k = hk(Math.floor(t.x / H), Math.floor(t.z / H));
       (hash.get(k) || hash.set(k, []).get(k)).push(t);
       if (t.own) tops.push(t);
     }
-  });
+    yield;
+  }
   for (let i = 0; i + 1 < data.trees.length; i += 2) {
     const x = data.trees[i], z = data.trees[i + 1];
     if (!own(x, z)) continue;
@@ -293,7 +294,7 @@ function* lidarTrees(data, { own, inBuilding, clear, maskAt, spawnZone, denseAt,
   const bad = (x, z) => (maskAt(x, z) & 5) !== 0 || !clear(x, z, 0.8); // road or pitch/water bits; in or against a building
   let n = 0;
   for (const t of tops) {
-    if ((++n & 511) === 0) yield;
+    if ((++n & 255) === 0) yield;
     stat.tops++;
     let { x, z } = t;
     if (spawnZone(x, z)) continue;
