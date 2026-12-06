@@ -238,3 +238,7 @@ only as spatial input.
   ~85% on a sample), 129 OSM courts; turquoise water with coping/deck, coloured courts with lines, nets, hoops and
   tennis fences. Center gets 42 pools + 5 courts. Clean worktree: no errors, glError 0 on `/`, `?data=weha` and
   town; default spawn 5.8 / 5.0 ms (+3 calls, +9k tris); town at residence 7.5 / 4.4 (+10 calls). No collision yet.
+- 2026-12-06, stage 4/5 schools (local): town-schools-*.js (makeSchool kit; SCHOOLS), all 14 public elementary and
+  middle schools, heights from CT 3D 2023, layout from the ortho, facades guessed. Morley (Center OSM id) also on `/`.
+  Whiting Lane's CT footprint merges 759 Farmington Ave (drawn as a plain office). A/B: +1 call, ms within noise.
+  Desktop is 7-9 ms at several school spots with or without them (stage 3 perf still open); phone 3.3-5.2.
