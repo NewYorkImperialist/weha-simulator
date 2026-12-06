@@ -188,7 +188,7 @@ export function createPlayer({ camera, dom, heightAt, buildings, canMove = () =>
     const f = (keys.has('KeyW') || keys.has('ArrowUp') ? 1 : 0) - (keys.has('KeyS') || keys.has('ArrowDown') ? 1 : 0);
     const r = (keys.has('KeyD') || keys.has('ArrowRight') ? 1 : 0) - (keys.has('KeyA') || keys.has('ArrowLeft') ? 1 : 0);
     const u = (keys.has('Space') ? 1 : 0) - (keys.has('KeyC') || keys.has('ControlLeft') ? 1 : 0);
-    const fast = keys.has('ShiftLeft') || keys.has('ShiftRight'), v = fast ? (keys.has('AltLeft') || keys.has('AltRight') ? 600 : 150) : 30;
+    const fast = keys.has('ShiftLeft') || keys.has('ShiftRight'), v = fast ? (keys.has('AltLeft') || keys.has('AltRight') ? 2000 : 400) : 80;
     const cy = Math.cos(st.camYaw), sy = Math.sin(st.camYaw), cp = Math.cos(st.camPitch), sp = Math.sin(st.camPitch);
     pos.x += (-sy * cp * f + cy * r) * v * dt; pos.z += (-cy * cp * f - sy * r) * v * dt;
     pos.y += (sp * f + u) * v * dt;
