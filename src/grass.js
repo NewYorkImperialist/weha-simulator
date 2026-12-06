@@ -219,12 +219,12 @@ function bladeMaterial(groundTex, mask, tier) {
   return new THREE.ShaderMaterial({
     side: THREE.DoubleSide,
     uniforms: {
-      ...U, uMap: { value: groundTex }, uRect: { value: mask.rect }, uTurf: { value: mask.tex }, uLeaf: { value: leaves },
+      ...U, uMap: { value: groundTex }, uRect: { value: mask.rect }, uMapRect: { value: groundTex.userData.rect || mask.rect }, uTurf: { value: mask.tex }, uLeaf: { value: leaves },
       uTime: { value: 0 }, uFocus: { value: new THREE.Vector3() }, uFade: { value: tier.fade }, uHeight: { value: tier.height }, uWidth: { value: tier.width },
       uBack: { value: 0.7 },
     },
     vertexShader: /* glsl */`
-      uniform sampler2D uMap, uTurf; uniform vec4 uRect; uniform vec3 uFocus, uSunDir; uniform float uTime, uFade, uHeight, uWidth;
+      uniform sampler2D uMap, uTurf; uniform vec4 uRect, uMapRect; uniform vec3 uFocus, uSunDir; uniform float uTime, uFade, uHeight, uWidth;
       attribute vec4 aRoot, aRand;
       varying vec3 vWorld, vCol; varying float vTip, vLeaf;
       ${TURF}
@@ -241,7 +241,8 @@ function bladeMaterial(groundTex, mask, tier) {
         if (cp.w < -0.6 || abs(cp.x) > cp.w + 0.8 || cp.y > cp.w + 0.8 || cp.y < -cp.w - 0.8) return;
         vec2 uv = (root.xz - uRect.xy) / uRect.zw;
         vec4 T = texture2D(uTurf, uv); T.a = texelFetch(uTurf, ivec2(uv * uRect.zw), 0).a;
-        vec3 ground = texture2D(uMap, vec2(uv.x, 1.0 - uv.y)).rgb * turfMod(root.xz, T, 1.0);
+        vec2 mv = (root.xz - uMapRect.xy) / uMapRect.zw;
+        vec3 ground = texture2D(uMap, vec2(mv.x, 1.0 - mv.y)).rgb * turfMod(root.xz, T, 1.0);
         float y = position.y, x = position.x;
         vec3 wp;
         if (aRoot.w < 0.0) {

@@ -115,10 +115,15 @@ function* worldPatches(field, cell, perCell, reach, seed, draw) {
 // The painter as a generator (yields between passes) so the streamed town can spread a tile over frames.
 // opts.surface: a surface field already made (roads.js surfaceFieldSteps; else it is made here); opts.world: anchor the
 // soft patches to the world (seamless tiles); opts.seed: the seed of the fine dabs.
-export function* paintGroundSteps(data, field, renderer, opts = {}) {
-  const s = Math.min(field.paintScale ?? 2, 2, 4096 / Math.max(field.W, field.D)); // pixels per metre
+// A world (tile) canvas is painted EDGE_PAD texels past each side of its rect, from the same world-anchored sources as
+// the neighbour, so a tile's texture filters and mips across its seam as if the neighbour went on (clamped at its own
+// edge it showed a hard step there); texture.userData.rect is then the canvas's world rect, which the shaders map by.
+const EDGE_PAD = 8;
+export function* paintGroundSteps(data, field0, renderer, opts = {}) {
+  const s = Math.min(field0.paintScale ?? 2, 2, 4096 / Math.max(field0.W, field0.D)); // pixels per metre
+  const pad = opts.world ? EDGE_PAD : 0, field = pad ? { ...field0, x0: field0.x0 - pad / s, z0: field0.z0 - pad / s, W: field0.W + 2 * pad / s, D: field0.D + 2 * pad / s } : field0;
   const canvas = document.createElement('canvas');
-  canvas.width = Math.ceil(field.W * s); canvas.height = Math.ceil(field.D * s);
+  canvas.width = Math.ceil(field0.W * s) + 2 * pad; canvas.height = Math.ceil(field0.D * s) + 2 * pad;
   const ctx = canvas.getContext('2d'), Wpx = canvas.width, Hpx = canvas.height;
   ctx.fillStyle = palette.ground; ctx.fillRect(0, 0, Wpx, Hpx);
   const p = painter(ctx, data, field, s);
@@ -170,21 +175,22 @@ export function* paintGroundSteps(data, field, renderer, opts = {}) {
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = renderer.capabilities.getMaxAnisotropy();
+  if (pad) tex.userData.rect = new THREE.Vector4(field.x0, field.z0, Wpx / s, Hpx / s);
   // crisp roads, curbs, sidewalks, footways and lots: a signed-distance texture the terrain shader reads beside the paint
-  tex.userData.surface = opts.surface || surfaceField(data, field, renderer, field.styleTransform);
+  tex.userData.surface = opts.surface || surfaceField(data, field0, renderer, field.styleTransform);
   yield;
 
   // tree mask, 1 px per metre, one channel per kind (additive, so overlaps keep every kind)
   const m = document.createElement('canvas');
-  m.width = Math.ceil(field.W); m.height = Math.ceil(field.D);
+  m.width = Math.ceil(field0.W); m.height = Math.ceil(field0.D);
   const mc = m.getContext('2d', { willReadFrequently: true });
   mc.globalCompositeOperation = 'lighter';
-  const mp = painter(mc, data, field, 1);
+  const mp = painter(mc, data, field0, 1);
   mp.areas(HARD_AREAS, true); mp.strokes(true);
   yield;
   let px = mc.getImageData(0, 0, m.width, m.height).data;
   const maskAt = (x, z) => {
-    const i = Math.floor(x - field.x0), j = Math.floor(z - field.z0);
+    const i = Math.floor(x - field0.x0), j = Math.floor(z - field0.z0);
     if (i < 0 || j < 0 || i >= m.width || j >= m.height) return 8;
     const k = (j * m.width + i) * 4;
     return (px[k] > 127 ? 1 : 0) | (px[k + 1] > 127 ? 2 : 0) | (px[k + 2] > 127 ? 4 : 0);
@@ -212,7 +218,6 @@ export function* paintGroundSteps(data, field, renderer, opts = {}) {
     });
   };
   const paintEdges = function* (items, onRoad, renderer, alive = () => true) { // (a generator: yields between pieces of work)
-    const Hpx = Math.ceil(field.D * s);
     for (const e of edges) {
       const mine = items.filter(t => { const q = LITTER_REACH(t.r); return t.x + q > e.box[0] && t.x - q < e.box[2] && t.z + q > e.box[1] && t.z - q < e.box[3]; });
       if (!mine.length) continue;

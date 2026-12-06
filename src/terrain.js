@@ -105,10 +105,12 @@ export const leafColors = () => (palette.litter || ['#d9782c']).concat(palette.l
 export function buildTerrainMaterial(groundTex, field) {
   const { x0, z0, W, D } = field;
   const sf = groundTex.userData.surface;
-  const C = h => new THREE.Color(h);
+  const C = h => new THREE.Color(h), rect = new THREE.Vector4(x0, z0, W, D);
   return new THREE.ShaderMaterial({
     uniforms: {
-      ...U, uMap: { value: groundTex }, uRect: { value: new THREE.Vector4(x0, z0, W, D) }, uEdge: { value: C(palette.ground) },
+      // uMapRect: the paint canvas's world rect (a streamed tile's canvas runs a few texels past its rect: ground.js).
+      // uApron 0: the mesh never leaves the rect (a streamed tile), so nothing is drawn as off the data
+      ...U, uMap: { value: groundTex }, uRect: { value: rect }, uMapRect: { value: groundTex.userData.rect || rect }, uApron: { value: field.apron === false ? 0 : 1 }, uEdge: { value: C(palette.ground) },
       uField: { value: sf.tex }, uFRect: { value: sf.rect }, uRef: { value: C(palette.ground) },
       uAsphalt: { value: C(SURF.asphalt) }, uAsphaltRes: { value: C(SURF.asphaltRes) }, uLot: { value: C(SURF.lot) },
       uConcrete: { value: C(SURF.concrete) }, uBrick: { value: C(SURF.brick) }, uMortar: { value: C(SURF.mortar) }, uCurb: { value: C(SURF.curb) },
@@ -119,7 +121,7 @@ export function buildTerrainMaterial(groundTex, field) {
       varying vec3 vWorld, vN;
       void main() { vWorld = position; vN = normal; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0); }`,
     fragmentShader: /* glsl */`${LIGHT}${FOG}${TURF}
-      uniform sampler2D uMap, uField, uTurf; uniform vec4 uRect, uFRect; uniform vec3 uEdge, uRef; uniform float uTurfOn;
+      uniform sampler2D uMap, uField, uTurf; uniform vec4 uRect, uMapRect, uFRect; uniform vec3 uEdge, uRef; uniform float uTurfOn, uApron;
       uniform vec3 uAsphalt, uAsphaltRes, uLot, uConcrete, uBrick, uMortar, uCurb;
       varying vec3 vWorld, vN;
       float h21(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
@@ -141,11 +143,13 @@ export function buildTerrainMaterial(groundTex, field) {
       }
       void main() {
         vec2 uv = (vWorld.xz - uRect.xy) / uRect.zw;
-        bool off = any(lessThan(uv, vec2(0.0))) || any(greaterThan(uv, vec2(1.0)));
+        // (a tile: never off. The 2x2 pixel quads on its edge have helper lanes just past it, and a branch they skip leaves
+        // the lookups' mip level and fwidth undefined there: a hairline of a wrong mip, and the odd off pixel, on every seam)
+        bool off = uApron > 0.5 && (any(lessThan(uv, vec2(0.0))) || any(greaterThan(uv, vec2(1.0))));
         vec3 albedo = uEdge;
         if (!off) {
-          vec3 soft = texture2D(uMap, vec2(uv.x, 1.0 - uv.y)).rgb;
-          vec2 p = vWorld.xz;
+          vec2 p = vWorld.xz, mv = (p - uMapRect.xy) / uMapRect.zw;
+          vec3 soft = texture2D(uMap, vec2(mv.x, 1.0 - mv.y)).rgb;
           float px = length(fwidth(p));                 // metres per pixel
           float fine = 1.0 - smoothstep(0.03, 0.16, px); // close-up detail, gone before it can shimmer
           float n1 = vn(p * 3.1), n2 = vn(p * 0.55 + 7.1), n3 = fine > 0.0 ? vn(p * 11.0 + 2.3) : 0.5, n4 = vn(p * 0.09 + 1.7); // (n3 only ever counts times fine)
@@ -154,7 +158,8 @@ export function buildTerrainMaterial(groundTex, field) {
           vec4 T = vec4(0.0);
           if (uTurfOn > 0.5) {
             T = texture2D(uTurf, uv);
-            T.a = texelFetch(uTurf, ivec2(uv * vec2(textureSize(uTurf, 0))), 0).a; // the stripe angle: never blended
+            ivec2 tn = textureSize(uTurf, 0);
+            T.a = texelFetch(uTurf, min(ivec2(uv * vec2(tn)), tn - 1), 0).a; // the stripe angle: never blended (uv 1, a tile's far edge: its last texel)
             if (T.r > 0.0) albedo *= mix(vec3(1.0), turfMod(p, T, 1.0 - smoothstep(0.05, 0.4, px)), T.r);
           }
           vec4 F = texture2D(uField, (p - uFRect.xy) / uFRect.zw);
@@ -353,7 +358,7 @@ export function buildTerrainTile(field, rect, groundTex, step = field.cell) {
   geo.setAttribute('position', new THREE.BufferAttribute(pos.subarray(0, v), 3));
   geo.setAttribute('normal', new THREE.BufferAttribute(nrm, 3));
   geo.setIndex(idx); geo.computeBoundingSphere();
-  const mat = buildTerrainMaterial(groundTex, { x0: rx0, z0: rz0, W: rx1 - rx0, D: rz1 - rz0 });
+  const mat = buildTerrainMaterial(groundTex, { x0: rx0, z0: rz0, W: rx1 - rx0, D: rz1 - rz0, apron: false });
   groundTex.userData.terrainMaterial = mat; // grass.js hands it the turf mask
   const mesh = new THREE.Mesh(geo, mat);
   mesh.matrixAutoUpdate = false;

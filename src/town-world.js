@@ -203,8 +203,8 @@ export async function runTownWorld({ canvas, bar }) {
   const assemble = T => {
     const ex = grow(T.rect, MARGIN), D = T.data, near = neighbours(T).filter(n => n.data);
     const pick = (list, key) => { const out = list.slice(); for (const n of near) for (const f of n.data[key]) if (hits(f.box, ex)) out.push(f); return out; };
-    const paths = pick(D.paths, 'paths'), areas = D.areas.slice();
-    for (const n of near) for (const a of n.data.areas) if (hits(a.box, T.rect)) areas.push(a);
+    const paths = pick(D.paths, 'paths'), areas = D.areas.slice(), padAreas = [], pad = grow(T.rect, 10);
+    for (const n of near) for (const a of n.data.areas) if (hits(a.box, T.rect)) areas.push(a); else if (hits(a.box, pad)) padAreas.push(a); // (padAreas: only the ground paint's few texels past the rect)
     const own = T.foot = footprints(T), maskB = own.slice();
     for (const n of near) for (const b of n.foot ?? (n.foot = n.data ? footprints(n) : [])) if (hits(flatBox(b.rings[0]), ex)) maskB.push(b);
     const S = D.streets, streets = { nodes: {} };
@@ -220,7 +220,7 @@ export async function runTownWorld({ canvas, bar }) {
     streets.roads = streets.roads.map(r => ({ ...r, p: r.p })); streets.crossings = streets.crossings.map(r => r.p); streets.sidewalks = streets.sidewalks.map(r => r.p);
     // measured trees (2023 LiDAR tops): the tile's own, then the neighbours' (trees.js matches OSM trees across the seam)
     const lidar = D.lidar ? [D.lidar, ...near.map(n => n.data.lidar).filter(Boolean)] : null;
-    return { paths, areas, own, maskB, trees: D.trees, lidar, streets };
+    return { paths, areas, padAreas, own, maskB, trees: D.trees, lidar, streets };
   };
 
   // ---- one tile, as a generator: every yield is a point where the frame may end
@@ -235,7 +235,7 @@ export async function runTownWorld({ canvas, bar }) {
     const surface = yield* surfaceFieldSteps({ paths: A.paths, areas: A.areas, buildings: A.maskB }, fieldRect, renderer, styleTransform, { local: true, splitCore: true });
     const tileField = { x0, z0, W: x1 - x0, D: z1 - z0, paintScale: tier.paint, heightAt, styleTransform };
     phase = 'ground';
-    const ground = yield* paintGroundSteps({ areas: A.areas, paths: A.paths }, tileField, renderer, { surface, world: true, seed });
+    const ground = yield* paintGroundSteps({ areas: A.padAreas.length ? A.areas.concat(A.padAreas) : A.areas, paths: A.paths }, tileField, renderer, { surface, world: true, seed });
     phase = 'buildings';
     const buildings = yield* buildingsSteps({ buildings: A.own, paths: A.paths }, heightAt, { has: id => !!LANDMARKS[id] }, styleTransform, { material: true, chunk: 500 }); // (ids registered at any time)
     // hand-built landmarks outside the Center (src/landmarks LANDMARKS, keyed by OSM id or CT id): built here per tile,
