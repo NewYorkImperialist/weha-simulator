@@ -175,3 +175,19 @@ only as spatial input.
   ASD 14.6 / 4.0): re-bench on a quiet machine. Screenshots scratchpad/s4-nmain/shots/f-*, scratchpad/town/s4u/.
   Guessed: most USJ walls except McDonough/chapel/O'Connell, steeple tops, the Pond House beyond footprint+heights.
   North Main between the Center and Bishops Corner has no other landmark-grade buildings (houses, small offices).
+
+- 2026-12-05, stage 4 (residence), commit 8aabf8f. The user's own home, hand-built (src/landmarks/town-home.js,
+  anonymous in code): CT 2023 roof-mesh massing (main ridge 8.1 / eave 5.25, garage wing 4.94 / 2.83, rear bump),
+  lot from 2023 ortho + DSM (driveway, walk, beds, shrubs, retaining wall, lot conifers), front matched to the
+  owner-provided reference. No errors, glError 0; desktop 6.9 / phone 4.2 ms. Screenshots scratchpad/home/shots/
+  (f-* final, cmp-top*-vs-ortho.png). Open (in progress, other agents): spurious generic trees on the lot and missing
+  LiDAR trees; sidewalk drawn on the wrong side of the street; terrain step at the retaining wall too shallow.
+
+- 2026-12-05, stage 4a (renderer: buildings), commit b5c5211. src/house-style.js + buildings.js: assessor style,
+  wall, stories, year, roof structure, land use, units and imagery roof colour drive wall finish, palette, windows,
+  shutters, chimneys, porches, porticos, dormers, gambrel and L/T cross-gabled roofs; 19% of houses that were flat
+  boxes now get proper roofs. Inert until town-world.js passes the tile record as `ct` (one line, requested from the
+  trees agent who owns that file). Default route identical (agent: desktop 0.00-0.01% except idle pose). My check:
+  no errors, glError 0 on both routes (machine loaded, town bench not meaningful). Screenshots
+  scratchpad/s4a-bldg/shots/portraits-AB-*.png, town-AB-*.png. Building build step per dense tile ~36-52 -> ~80 ms
+  total, still yielded in ~4 ms slices.
