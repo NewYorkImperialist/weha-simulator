@@ -20,7 +20,9 @@ Outputs
   per tile (data/tiles/weha-town/*.json):
     areas += {k: 'paving', lc: 'parking' | 'driveway', src: 'ortho-2023', rings}   (renderers paint k 'paving' as asphalt)
     landcover_2023 = {source_date, pools: [ring...], courts: [ring...], raster: {cell_m 2, x0, z0, w, h, classes, png (base64
-      8-bit greyscale PNG of class ids, row 0 = north edge z0)}}
+      8-bit greyscale PNG of class ids, row 0 = north edge z0)}}; the app never reads it, so the run ends with
+      tools/slim_town_tiles.py, which moves it to data/weha-town-landcover-2023.json (keyed by tile id) out of the
+      served tiles
   Rings are flat [x, z, ...] town-local metres, simplified with a 0.5 m tolerance.
   Each tile is analysed with a 20 m margin; the street mask there comes from the neighbouring tiles too, and the paved
   polygons are cut to the tile's own square and the town line (a lot straddling either is split, not dropped).
@@ -405,6 +407,8 @@ def main():
                      'Parking = paved components >= 400 m2 outside public streets, sidewalks and buildings (includes school yards, '
                      'commercial service areas and wide private roads); driveway = 15..400 m2 paved patches within 4 m of a building.'}
     update_tiles(per, 'landcover_2023', meta, CREDIT)
+    from slim_town_tiles import slim
+    slim()   # (last: landcover_2023 out of the served tiles, into data/weha-town-landcover-2023.json)
     data['roof_colour'] = {'tool': 'tools/town_ortho.py', 'source': LAYERS['ortho'][0], 'source_date': SOURCE_DATE, 'licence': 'CC0 1.0',
                            'fields': {'roof_rgb': 'median sRGB (0-255) of the footprint eroded by 0.6 m, without shadow (mean < 50), green (NDVI >= 0.2) pixels',
                                       'roof_colour': 'palette class: black, dark_grey, grey, light_grey, white, red, brown, tan, green, blue',

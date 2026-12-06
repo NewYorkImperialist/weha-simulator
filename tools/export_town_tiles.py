@@ -8,14 +8,21 @@ current data or wire tile loading into the runtime. Polygon features have a
 single owner tile based on their outer-ring vertex mean. Linear features are
 clipped at tile edges so roads, sidewalks and paths join across neighboring
 tiles. The full DEM is stored once in terrain.json.
+
+The export ends with tools/slim_town_tiles.py, which drops what the app never reads from the served tiles (audit-only
+per-building fields, OSM building rings, tile_segment; landcover_2023 moves to data/weha-town-landcover-2023.json); the
+source JSONs above keep every field.
 """
-import json, math, os
+import json, math, os, sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # our own tools only (run with -I)
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = os.path.join(ROOT, 'data', 'tiles', 'weha-town')
 TILE_SIZE = 1000.0
 # keys written into the tiles / manifest by the stage-4a enrichment tools (tools/town_trees.py, tools/town_ortho.py);
 # a re-export keeps them from the previous files, so the enrichment does not have to be re-run after an export
+# (landcover_2023 lives in data/weha-town-landcover-2023.json once slim_town_tiles.py has run; kept here for old tiles)
 ENRICH_TILE_KEYS = ('trees_lidar', 'landcover_2023')
 ENRICH_MANIFEST_KEYS = ('trees_lidar', 'landcover_2023', 'sidewalks_2023', 'pools_courts_2023')
 ENRICH_CREDITS = ('CT ECO / UConn (2023 orthoimagery and lidar surface, CC0 1.0)',)
@@ -228,5 +235,7 @@ def main():
     allfiles=[os.path.join(OUT,r['file']) for r in rows]+[terrain_path,os.path.join(OUT,'manifest.json')]
     sizes=[os.path.getsize(p) for p in allfiles]
     print(f'Wrote {len(rows)} tiles; {len(joins):,} unambiguous OSM semantic joins; largest tile {max(sizes[:-2]):,} bytes; total export {sum(sizes):,} bytes.')
+    from slim_town_tiles import slim
+    slim()   # (last: the served tiles carry only what the app reads)
 
 if __name__=='__main__': main()
