@@ -224,3 +224,8 @@ only as spatial input.
   Fire Station 3, Faxon Library, Corbins Corner strips, WVIT. Facades of most shops/offices are guessed (documented
   in the agent report). Clean worktree: no errors, glError 0; desktop 5.6-6.8 / phone 3.4-4.3 ms at S Main x NB Ave,
   Elmwood, Corbins; default route unchanged (6.6 / 4.8).
+- 2026-12-06, stage 4 Park Rd + Elizabeth Park (local): town-park-*.js / town-epark-garden.js (PARK, EPARK,
+  PARK_CENTER). Rose garden, greenhouses, One Park, Playhouse on Park, Quaker Diner, Hall's Market etc. Facades and
+  bed layout approximated from ortho + text sources (no ground photos). PARK_CENTER (Quaker Lane store, Knight Hall,
+  Butler Florist) also draws on `/`. Clean worktree: no errors, no landmark warnings, glError 0; default spawn
+  6.4 / 4.8 ms; agent quiet-machine benches 6.2-8.1 desktop / 3.4-4.4 phone along the corridor.
