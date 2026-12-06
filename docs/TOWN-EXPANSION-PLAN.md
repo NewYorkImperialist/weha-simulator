@@ -214,3 +214,8 @@ only as spatial input.
   and on West Ridge Dr. tools/town_terrain_detail.py adds a 1 m DEM patch (terrain.detail) blended into the lattice
   at the residence back yard: the retaining wall now drops 1.43 m (DEM ~1.4). export_town_tiles.py keeps both.
   Clean worktree: no errors, glError 0; town at residence desktop 8.1 / phone 4.2 ms; default spawn 6.5 / 4.8.
+- 2026-12-06, default route parking (baed60f, local): tools/merge_center_paving.py merges the town tiles' 2023 ortho
+  lots (121 pieces) and street-connected driveways (699) into data/weha.json, cutting streets + sidewalk bands, green
+  areas and buildings; Center lots now read as asphalt. Credit "Parking outlines: CT ECO 2023 orthoimagery (CC0)".
+  Then (next commit) trees.js seeds each candidate's random numbers from its position, so paving/road edits no longer
+  reshuffle every generic tree (one-time reshuffle). Spawn desktop 5.8 / phone 4.8 ms; no errors, glError 0.
