@@ -76,7 +76,21 @@ export function jccRotunda(ctx) {
   K.prism(ring, K.foot, 4.2, EX.precast);
   for (const E of K.edges(ring)) if (E.len > 1.2) K.ribbon(E, 0.2, E.len - 0.2, 0.3, 3.5, { step: 1.3, glass: EX.glassTeal });
   K.prism(core, 4.2, 6.2, EX.precast);
-  K.hip(K.insetRing(core, -0.4), 6.0, 11.5, 9, EX.roofTeal);
+  // the pyramid over the core's convex hull (a hip over the saw-toothed core itself threw spikes): one plate per hull edge
+  const pts = core.map(p => [p[0], p[1]]).sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  const cr = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+  const lo = [], hi = [];
+  for (const p of pts) { while (lo.length > 1 && cr(lo[lo.length - 2], lo[lo.length - 1], p) <= 0) lo.pop(); lo.push(p); }
+  for (const p of [...pts].reverse()) { while (hi.length > 1 && cr(hi[hi.length - 2], hi[hi.length - 1], p) <= 0) hi.pop(); hi.push(p); }
+  const hull = lo.slice(0, -1).concat(hi.slice(0, -1));
+  const cx = hull.reduce((a, p) => a + p[0], 0) / hull.length, cz = hull.reduce((a, p) => a + p[1], 0) / hull.length;
+  const ov = 0.5, eave = 6.0, apex = [cx, 11.5, cz];
+  const rim = hull.map(([x, z]) => { const d = Math.hypot(x - cx, z - cz) || 1; return [x + (x - cx) / d * ov, z + (z - cz) / d * ov]; });
+  for (let i = 0; i < rim.length; i++) {
+    const a = rim[i], b = rim[(i + 1) % rim.length];
+    K.tri([a[0], eave, a[1]], [b[0], eave, b[1]], apex, EX.roofTeal, [0, 1, 0]);
+    K.tri([b[0], eave, b[1]], [a[0], eave, a[1]], [cx, eave, cz], EX.roofTeal, [0, -1, 0]);   // soffit
+  }
   return K.mesh();
 }
 

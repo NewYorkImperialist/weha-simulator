@@ -26,6 +26,32 @@ export const PR = {
 export function makePR(ctx) {
   const K = makeEA(ctx);
 
+  // win / winRows / block as in town-usj-kit.js, but with the glass 7 cm (not 2 cm) proud of its white surround: at
+  // 30-80 m the 2 cm layers fought and white triangles cut through the panes (Zachs CSB, every block() window row).
+  // Assigned onto K so this kit's own helpers and every builder on makePR / makeTB / makeEX get them.
+  const UJ = K.UJ;
+  K.win = function win(E, c, w, y0, y1, { d = 0, frame = UJ.white, glass = UJ.glass, muntin = true, sill = false } = {}) {
+    E.plane(c - w / 2 - 0.14, c + w / 2 + 0.14, y0 - 0.16, y1 + 0.16, d + 0.02, frame);
+    E.plane(c - w / 2, c + w / 2, y0, y1, d + 0.09, glass);
+    if (muntin) { E.plane(c - 0.04, c + 0.04, y0, y1, d + 0.12, frame); const ym = y0 + (y1 - y0) * 0.55; E.plane(c - w / 2, c + w / 2, ym - 0.04, ym + 0.04, d + 0.12, frame); }
+    if (sill) E.box(c - w / 2 - 0.2, c + w / 2 + 0.2, y0 - 0.3, y0 - 0.12, -0.1, d + 0.14, UJ.lime);
+  };
+  K.winRows = function winRows(E, s0, s1, storeys, { bay = 3.2, w = 1.3, skip = null, ...o } = {}) {
+    if (s1 - s0 < bay * 0.6) return;
+    E.bays(s0, s1, bay, (c, bw, i, n) => storeys.forEach(([y0, y1], k) => { if (!(skip && skip(i, k, n))) K.win(E, c, w, y0, y1, o); }));
+  };
+  K.block = function block(r, h, { wall = UJ.brick, coping = UJ.lime, cap = UJ.membrane, others = [], n = 1, bay = 3.6, w = 1.6, windows = true, dress = null, base = 0.5, trim = UJ.lime } = {}) {
+    if (!r) return [];
+    const E = K.flat(r, h, wall, { cap, coping, others });
+    for (const e of E) {
+      if (e.len < 0.6) continue;
+      if (base) e.box(-0.05, e.len + 0.05, K.foot, base, -0.2, 0.06, trim);
+      if (windows && e.len > 3) K.winRows(e, 0.8, e.len - 0.8, K.storeys(n, h - 0.6, base * 0.5), { bay, w, muntin: false });
+      if (dress) dress(e);
+    }
+    return E;
+  };
+
   // the footprint's oriented rectangle: u along its longest edge; fill = ring area / rectangle area
   function fit(r = K.ring) {
     let best = 0, bi = 0;
@@ -69,7 +95,7 @@ export function makePR(ctx) {
     for (const e of WE) if (K.facing(e, front) > 0.7 && (!best || e.len > best.len)) best = e;
     for (const e of WE) {
       e.box(-0.05, e.len + 0.05, K.foot, 0.6, -0.2, 0.06, '#8d857a');                                       // foundation
-      e.box(-0.08, e.len + 0.08, eave - 0.3, eave, -0.2, 0.08, trim);                                      // frieze
+      e.box(-0.08, e.len + 0.08, eave - 0.4, eave - 0.1, -0.2, 0.08, trim);                                // frieze (under the eave line, not through the slope)
       if (e.len > 2.5) for (const s of [0.1, e.len - 0.1]) e.box(s - 0.11, s + 0.11, 0.6, eave - 0.3, -0.1, 0.05, trim);
       if (siding && e.len > 2.5) K.clapboard(e, 0.6, eave - 0.35, { s0: 0.22, s1: e.len - 0.22, gap: 0.55, col: shade(wall), d: 0.025 });
       const isFront = e === best;

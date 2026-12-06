@@ -38,12 +38,16 @@ export const frame084904 = house({ eave: 6.4, ridge: 12.0, roof: 'hip', front: S
 // ct23/856261/0: 1920 three-storey brick apartment block (CT 3D flat 11.3), stepped back along its east side.
 export function apts2765(ctx) {
   const K = makePR(ctx);
-  const E = K.block(K.ring, 11.0, { wall: PR.brickBrown, coping: '#ddd3bf', cap: PR.membraneDark, n: 3, bay: 2.9, w: 1.1, base: 0.6, trim: '#ddd3bf' });
+  // the Park Rd front is one straight wall set at an angle; the footprint traces it as a 3 m x 1.2 m staircase, whose
+  // short steps took no windows (a blank brick wall to the street). Drop the stair corners between its two ends.
+  const ring = K.ring.filter(([x, z]) => !(x > 2752.8 && x < 2776.1 && z > 497.1 && z < 507.2));
+  const E = K.block(ring.length >= 4 ? ring : K.ring, 11.0, { wall: PR.brickBrown, coping: '#ddd3bf', cap: PR.membraneDark, n: 3, bay: 2.9, w: 1.1, base: 0.6, trim: '#ddd3bf' });
   for (const e of E) if (K.facing(e, NA) > 0.8 && e.len > 8) {
     const c = e.len / 2;
-    e.box(c - 1.6, c + 1.6, K.foot, 3.3, -0.1, 0.35, '#ddd3bf');
-    e.plane(c - 0.8, c + 0.8, 0.3, 2.7, 0.37, '#3b2f2a');
-    e.box(c - 1.9, c + 1.9, 3.3, 3.6, -0.1, 1.2, '#ddd3bf');
+    // the entrance on the pier between the two middle window bays (narrow enough not to cover their frames)
+    e.box(c - 0.8, c + 0.8, K.foot, 3.2, -0.1, 0.35, '#ddd3bf');
+    e.plane(c - 0.5, c + 0.5, 0.3, 2.6, 0.37, '#3b2f2a');
+    e.box(c - 1.1, c + 1.1, 3.2, 3.45, -0.1, 1.2, '#ddd3bf');
   }
   return K.mesh();
 }

@@ -132,7 +132,7 @@ export function butterfly(ctx) {
   for (const e of K.edges(main)) {
     if (e.len < 1.2) continue;
     e.box(-0.05, e.len + 0.05, K.foot, 0.6, -0.2, 0.07, '#9a948a');
-    e.box(-0.1, e.len + 0.1, eave - 0.35, eave, -0.2, 0.12, trim);
+    e.box(-0.1, e.len + 0.1, eave - 0.45, eave - 0.12, -0.2, 0.12, trim);   // tucked under the hip's eave (flush with it, it showed through the slope)
     const front = K.facing(e, FARM_N) > 0.8, c = e.len / 2;
     if (e.len < 3.5) continue;
     if (front && e.len > 12) {
