@@ -58,20 +58,38 @@ export function landmarkLowTris(landmarks, heightAt) {
   return Float32Array.from(out);
 }
 
-function* turfMaskSteps({ data, field, ground, landmarks, lowTris, heightAt }) {
+// The litter channel's soft spots, one per tree, into a context in world metres ('lighter': they add up). world: each
+// tree's jitter from its own seed (the streamed town paints a neighbour's trees by a seam exactly as their own tile does).
+const drainG = g => { for (;;) { const r = g.next(); if (r.done) return r.value; } };
+function* litterSpots(c, items, world) {
+  const shared = rng(11);
+  let nl = 0;
+  for (const t of items) {
+    if ((++nl & 255) === 0) yield 'g-litter';
+    const lr = world ? rng((Math.imul(Math.round(t.x * 10), 73856093) ^ Math.imul(Math.round(t.z * 10), 19349663) ^ 0x7a11) >>> 0) : shared;
+    const r = t.r * (t.conifer ? 0.9 : 1.35), k = t.conifer ? 0.25 : 0.55 + 0.3 * lr(), x = t.x + 0.6 * lr(), z = t.z + 0.3 * lr();
+    const g = c.createRadialGradient(x, z, 0, x, z, r);
+    g.addColorStop(0, `rgba(255,255,255,${k})`); g.addColorStop(0.55, `rgba(255,255,255,${k * 0.6})`); g.addColorStop(1, 'rgba(255,255,255,0)');
+    c.fillStyle = g; c.fillRect(x - r, z - r, 2 * r, 2 * r);
+  }
+}
+
+function* turfMaskSteps({ data, field, ground, landmarks, lowTris, heightAt, world = false }) {
   const t0 = performance.now();
   const W = Math.ceil(field.W), D = Math.ceil(field.D), x0 = field.x0, z0 = field.z0, N = W * D;
   const cv = document.createElement('canvas'); cv.width = W; cv.height = D;
   const c = cv.getContext('2d', { willReadFrequently: true });
   c.setTransform(1, 0, 0, 1, -x0, -z0); // world metres
   const path = rings => { c.beginPath(); for (const r of rings) { const p = toPts(r); c.moveTo(p[0][0], p[0][1]); for (const q of p) c.lineTo(q[0], q[1]); c.closePath(); } };
-  const read = ch => { const px = c.getImageData(0, 0, W, D).data, a = new Uint8Array(N); for (let k = 0; k < N; k++) a[k] = px[k * 4 + ch]; return a; };
+  // (generators: the streamed town spreads a tile's mask over frames; the default route drains them at once)
+  const STRIP = 96; // rows per getImageData read (a few ms each)
+  const read = function* (ch, a = new Uint8Array(N)) { for (let y = 0; y < D; y += STRIP) { const h = Math.min(STRIP, D - y), px = c.getImageData(0, y, W, h).data, o = y * W; for (let k = 0, n = W * h; k < n; k++) a[o + k] = px[k * 4 + ch]; yield 'g-read'; } return a; };
   const clear = col => { c.save(); c.setTransform(1, 0, 0, 1, 0, 0); c.fillStyle = col; c.fillRect(0, 0, W, D); c.restore(); };
 
   // r: grass may grow
   clear('#fff');
   c.fillStyle = c.strokeStyle = '#000'; c.lineWidth = 0.7; c.lineJoin = 'round';
-  for (const b of data.buildings || []) { path(b.rings); c.fill('evenodd'); c.stroke(); }
+  { let n = 0; for (const b of data.buildings || []) { path(b.rings); c.fill('evenodd'); c.stroke(); if ((++n & 511) === 0) yield 'g-houses'; } }
   for (const a of data.areas || []) if (a.k === 'water' || a.k === 'paving') { path(a.rings); c.fill('evenodd'); }
   // low landmark surfaces: anything facing up within ~1.3 m of the ground (plinths, porches, steps, plaza decks)
   let stamped = 0;
@@ -109,24 +127,16 @@ function* turfMaskSteps({ data, field, ground, landmarks, lowTris, heightAt }) {
     c.fill(); c.stroke();
   }
   yield 'g-r-paint';
-  const R = read(0);
-  yield 'g-r-read';
+  const R = yield* read(0);
 
   // g: leaf litter under the trees (broadleaf thick, conifers a few needles), drifting a little downwind
   clear('#000');
   c.globalCompositeOperation = 'lighter';
-  const lr = rng(11);
-  for (const t of ground.litterItems || []) {
-    const r = t.r * (t.conifer ? 0.9 : 1.35), k = t.conifer ? 0.25 : 0.55 + 0.3 * lr(), x = t.x + 0.6 * lr(), z = t.z + 0.3 * lr();
-    const g = c.createRadialGradient(x, z, 0, x, z, r);
-    g.addColorStop(0, `rgba(255,255,255,${k})`); g.addColorStop(0.55, `rgba(255,255,255,${k * 0.6})`); g.addColorStop(1, 'rgba(255,255,255,0)');
-    c.fillStyle = g; c.fillRect(x - r, z - r, 2 * r, 2 * r);
-  }
+  yield* litterSpots(c, ground.litterItems || [], world);
   for (const a of data.areas || []) if (a.k === 'wood') { c.fillStyle = 'rgba(255,255,255,0.45)'; path(a.rings); c.fill('evenodd'); }
   c.globalCompositeOperation = 'source-over';
   yield 'g-litter';
-  const G = read(1);
-  yield 'g-g-read';
+  const G = yield* read(1);
 
   // b: mown, a: stripe angle (each kept lawn striped along its longest side)
   clear('#000');
@@ -142,10 +152,13 @@ function* turfMaskSteps({ data, field, ground, landmarks, lowTris, heightAt }) {
     c.fillStyle = `rgb(${i % 256},${v},255)`; path(a.rings); c.fill('evenodd');
   });
   yield 'g-stripes';
-  { const px = c.getImageData(0, 0, W, D).data; for (let k = 0; k < N; k++) { B[k] = px[k * 4 + 2]; A[k] = px[k * 4 + 1]; } }
+  yield* read(2, B); yield* read(1, A);
 
   const u8 = new Uint8Array(N * 4);
-  for (let k = 0; k < N; k++) { u8[k * 4] = R[k]; u8[k * 4 + 1] = G[k]; u8[k * 4 + 2] = B[k]; u8[k * 4 + 3] = A[k]; }
+  for (let y = 0; y < D; y += STRIP) {
+    for (let k = y * W, e = Math.min(D, y + STRIP) * W; k < e; k++) { u8[k * 4] = R[k]; u8[k * 4 + 1] = G[k]; u8[k * 4 + 2] = B[k]; u8[k * 4 + 3] = A[k]; }
+    yield 'g-pack';
+  }
   const tex = new THREE.DataTexture(u8, W, D, THREE.RGBAFormat, THREE.UnsignedByteType);
   tex.magFilter = THREE.LinearFilter; tex.minFilter = THREE.LinearFilter; tex.needsUpdate = true;
   const at = (arr, x, z) => { const i = Math.floor(x - x0), j = Math.floor(z - z0); return i < 0 || j < 0 || i >= W || j >= D ? 0 : arr[j * W + i]; };
@@ -155,7 +168,29 @@ function* turfMaskSteps({ data, field, ground, landmarks, lowTris, heightAt }) {
     const k = j * W + i;
     return ((arr[k] * (1 - u) + arr[k + 1] * u) * (1 - v) + (arr[k + W] * (1 - u) + arr[k + W + 1] * u) * v) / 255;
   };
-  return { tex, rect: new THREE.Vector4(x0, z0, W, D), grow: (x, z) => bil(R, x, z), litter: (x, z) => bil(G, x, z), mown: (x, z) => at(B, x, z) / 255, stamped, ms: Math.round(performance.now() - t0) };
+  // addLitter(items, renderer): a neighbour tile's trees by the seam add their spots here too (the streamed town; their
+  // tile was built after this one). Returns the [x0, z0, x1, z1] it touched, or null.
+  const addLitter = (items, renderer) => {
+    let bx0 = Infinity, bz0 = Infinity, bx1 = -Infinity, bz1 = -Infinity;
+    for (const t of items) { const r = t.r * 1.4 + 1; bx0 = Math.min(bx0, t.x - r); bz0 = Math.min(bz0, t.z - r); bx1 = Math.max(bx1, t.x + r); bz1 = Math.max(bz1, t.z + r); }
+    const i0 = Math.max(0, Math.floor(bx0 - x0)), j0 = Math.max(0, Math.floor(bz0 - z0)), i1 = Math.min(W, Math.ceil(bx1 - x0)), j1 = Math.min(D, Math.ceil(bz1 - z0));
+    if (i1 <= i0 || j1 <= j0) return null;
+    const w = i1 - i0, h = j1 - j0, cv2 = document.createElement('canvas'); cv2.width = w; cv2.height = h;
+    const c2 = cv2.getContext('2d', { willReadFrequently: true });
+    c2.fillStyle = '#000'; c2.fillRect(0, 0, w, h); // (opaque black first, as the mask's own canvas: 'lighter' then adds the spots' values)
+    c2.setTransform(1, 0, 0, 1, -(x0 + i0), -(z0 + j0)); c2.globalCompositeOperation = 'lighter';
+    drainG(litterSpots(c2, items, true));
+    const px = c2.getImageData(0, 0, w, h).data, sub = new Uint8Array(w * h * 4);
+    for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
+      const k = (j0 + j) * W + i0 + i, q = (j * w + i) * 4, g = Math.min(255, G[k] + px[q + 1]);
+      G[k] = g; u8[k * 4 + 1] = g; sub[q] = u8[k * 4]; sub[q + 1] = g; sub[q + 2] = u8[k * 4 + 2]; sub[q + 3] = u8[k * 4 + 3];
+    }
+    const st = new THREE.DataTexture(sub, w, h, THREE.RGBAFormat, THREE.UnsignedByteType);
+    st.needsUpdate = true;
+    renderer.copyTextureToTexture(st, tex, null, new THREE.Vector2(i0, j0)); st.dispose();
+    return [x0 + i0, z0 + j0, x0 + i1, z0 + j1];
+  };
+  return { tex, rect: new THREE.Vector4(x0, z0, W, D), grow: (x, z) => bil(R, x, z), litter: (x, z) => bil(G, x, z), mown: (x, z) => at(B, x, z) / 255, addLitter, stamped, ms: Math.round(performance.now() - t0) };
 }
 
 // CPU reading of roads.js's surface field (the same bytes the terrain shader samples): how far a point is from the
@@ -277,7 +312,7 @@ function bladeGeometry() {
 // [x0, z0, x1, z1] (only chunks inside it grow here; tile edges are multiples of the 8 m chunk), lowTris = the
 // landmark footprints (landmarkLowTris), clock = a shared { value } for the wind (so neighbours sway together),
 // lazy = make the blade buffer only when the player first comes near, quiet = no window.__grass.
-const drain = g => { for (;;) { const r = g.next(); if (r.done) return r.value; } };
+const drain = drainG;
 export const buildGrass = opts => drain(grassSteps(opts));
 export function* grassSteps({ data, field, ground, landmarks, mobile, rect = null, lowTris = null, clock = null, lazy = false, quiet = false }) {
   const q = new URLSearchParams(location.search).get('grass');
@@ -285,7 +320,7 @@ export function* grassSteps({ data, field, ground, landmarks, mobile, rect = nul
   const group = new THREE.Group();
   if (!info.on) return { mesh: group, update() {}, info };
   const tier = TIERS[info.tier], { heightAt } = field;
-  const mask = yield* turfMaskSteps({ data, field, ground, landmarks, lowTris, heightAt });
+  const mask = yield* turfMaskSteps({ data, field, ground, landmarks, lowTris, heightAt, world: !!rect });
   info.maskMs = mask.ms; info.stamped = mask.stamped;
   const tm = ground.texture.userData.terrainMaterial;
   if (tm) { tm.uniforms.uTurf.value = mask.tex; tm.uniforms.uTurfOn.value = 1; }
@@ -384,7 +419,13 @@ export function* grassSteps({ data, field, ground, landmarks, mobile, rect = nul
     pack();
   };
   const dispose = () => { if (mesh) { geo.dispose(); mat.dispose(); } mask.tex.dispose(); cache.clear(); };
-  const api = { mesh: group, update, info, mask, edge, get material() { return mat; }, dispose };
+  // a neighbour's trees by the seam (town-world.js): their litter into the mask, and the chunks under it rebuilt
+  const addLitter = (items, renderer) => {
+    const b = mask.addLitter(items, renderer); if (!b) return;
+    for (const k of [...cache.keys()]) { const [i, j] = k.split(',').map(Number); if ((i + 1) * CH > b[0] && i * CH < b[2] && (j + 1) * CH > b[1] && j * CH < b[3]) cache.delete(k); }
+    want = ''; // re-plan the window (rebuilds the dropped chunks, then repacks)
+  };
+  const api = { mesh: group, update, info, mask, edge, addLitter, get material() { return mat; }, dispose };
   if (!quiet) window.__grass = api; // debug: mask.grow/litter/mown(x, z), edge(x, z), info
   return api;
 }

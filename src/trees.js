@@ -31,6 +31,8 @@ import { branchTree, treeMaterial, treeDepthMaterial, FOLIAGE } from './tree-kit
 import { SPECIES } from './tree-presets.js';
 
 const FAR_CELL = 400, FAR = 1600;
+// far blob levels by a cell's nearest distance (m): 5 lumps (desktop), 3 lumps past [0], 1 lump past [1]. ?farlod=0: off
+const FAR_LOD = new URLSearchParams(globalThis.location?.search || '').get('farlod') === '0' ? [1e9, 1e9] : [300, 700];
 const MAPLE = 0, OAK = 1, STREET = 2, PINE = 3, SPARSE = 4, LOCUST = 5, SPRUCE = 6;
 const KINDS = ['maple', 'oak', 'street', 'pine', 'sparse', 'locust', 'spruce'];
 const CONIFER = k => k === PINE || k === SPRUCE;
@@ -40,13 +42,26 @@ const mobile = () => !!(globalThis.matchMedia?.('(pointer: coarse)').matches && 
   /Android|iPhone|iPad|iPod|Mobile/i.test(globalThis.navigator?.userAgent || '');
 
 // ---------------------------------------------------------------- near prototypes (built once per page and tier)
+// Near-tier level of detail (tree-kit.js CARD_VS): across band [a, b] m from the camera a crown morphs from all its
+// cards to a subset (keep) grown by `grow`; past b only that subset (and the trunk and limbs) is drawn: 1/3 or so of
+// the vertices and far less overdraw for the many trees between ~50 m and the far tier. Opt-in (?treelod=1): it saved
+// under 1 ms in the town woods and visibly changed mid-distance crowns on the default route, so it is off by default.
+const LOD_TIERS = { desk: { band: [34, 52], keep: 0.4, grow: 1.42 }, phone: { band: [24, 38], keep: 0.5, grow: 1.3 } };
+const lodOff = () => new URLSearchParams(globalThis.location?.search || '').get('treelod') !== '1';
 const protoCache = new Map();
 function nearPrototypes(phone) {
   if (protoCache.has(phone)) return protoCache.get(phone);
+  const L = LOD_TIERS[phone ? 'phone' : 'desk'], off = lodOff();
+  const lod = { eye: { value: V(0, -1e6, 0) }, band: { value: new THREE.Vector2(...(off ? [1e6, 2e6] : L.band)) }, grow: { value: L.grow }, far: off ? 1e6 : L.band[1] };
   const list = KINDS.map(k => {
-    const P = SPECIES[k], t = branchTree(P.seed, P, phone ? { cards: 0.5, radial: 5 } : {});
+    const P = SPECIES[k], t = branchTree(P.seed, P, phone ? { cards: 0.5, radial: 5, lodKeep: L.keep } : { lodKeep: L.keep });
     const mat = treeMaterial({ tex: P.tex, ks: P.ks, kl: P.kl, bark: P.bark, leafSize: P.leafSize * (phone ? 1.2 : 1), aspect: P.aspect, spin: P.spin, puff: P.puff,
-      topY: t.top, crownY: t.lo + (t.top - t.lo) * 0.25, baseY: t.lo });
+      topY: t.top, crownY: t.lo + (t.top - t.lo) * 0.25, baseY: t.lo, lod });
+    // the mid-distance geometry: the same buffers, drawn up to the LOD prefix
+    const lodGeo = new THREE.BufferGeometry();
+    for (const [n, a] of Object.entries(t.geo.attributes)) lodGeo.setAttribute(n, a);
+    lodGeo.setIndex(t.geo.index); lodGeo.setDrawRange(0, t.lodCount); lodGeo.boundingSphere = t.geo.boundingSphere;
+    t.lodGeo = lodGeo; t.lod = lod;
     return { ...t, mat, depth: treeDepthMaterial(mat), colors: P.colors.map(h => new THREE.Color(h)) };
   });
   protoCache.set(phone, list);
@@ -89,13 +104,17 @@ function lumps(list, C, lo, hi, detail, squash) {
 const indexed = parts => mergeVertices(mergeGeometries(parts), 1e-4);
 // Far blob: five low-poly lumps, crown from y = 0.36 to 1 and radius 1 (scaled per tree to its near crown), on a stick;
 // far cone the same for the conifers, from y = 0.06. Phones: three lumps. On desktop the shader breaks both outlines
-// into leaf clumps.
-function farPrototypes(phone) {
+// into leaf clumps. Level 2 (the far cells past FAR_LOD[1], a few pixels a tree): one lump, two cones, no stem.
+function farPrototypes(level) {
   const stem = limb(V(0, -0.03, 0), V(0, 0.5, 0), 0.03, 0.02, 4);
   const C = V(0, 0.68, 0);
-  const blob = indexed([stem, ...lumps(phone ? [[0.08, 0.68, 0.05, 0.72, 0.97], [0.42, 0.6, -0.4, 0.5, 0.92], [-0.45, 0.62, 0.3, 0.48, 1.02]] : [[0, 0.66, 0, 0.66, 0.96], [0.48, 0.6, 0.25, 0.44, 0.92], [-0.42, 0.76, -0.3, 0.42, 1.03], [0.02, 0.6, -0.52, 0.4, 0.94], [-0.25, 0.58, 0.48, 0.38, 0.9]], C, 0.36, 1, 0, 0.66)]);
-  const cone = indexed([limb(V(0, -0.03, 0), V(0, 0.2, 0), 0.03, 0.02, 4),
-    ...[[0.95, 0.5, 0.3, 0.85], [0.65, 0.45, 0.6, 0.97], [0.36, 0.35, 0.86, 1.05]].map(([rad, h, y, k]) => finish(new THREE.ConeGeometry(rad, h, 7).translate(0, y, 0), (p, c) => c.setRGB(k, k, k), 1, null,
+  if (level === true) level = 1; else if (level === false) level = 0;
+  const L = [[[0, 0.66, 0, 0.66, 0.96], [0.48, 0.6, 0.25, 0.44, 0.92], [-0.42, 0.76, -0.3, 0.42, 1.03], [0.02, 0.6, -0.52, 0.4, 0.94], [-0.25, 0.58, 0.48, 0.38, 0.9]],
+    [[0.08, 0.68, 0.05, 0.72, 0.97], [0.42, 0.6, -0.4, 0.5, 0.92], [-0.45, 0.62, 0.3, 0.48, 1.02]], [[0, 0.67, 0, 0.84, 0.96]]][level];
+  const blob = indexed([...(level < 2 ? [stem] : []), ...lumps(L, C, 0.36, 1, 0, level < 2 ? 0.66 : 0.6)]);
+  const cones = level < 2 ? [[0.95, 0.5, 0.3, 0.85, 7], [0.65, 0.45, 0.6, 0.97, 7], [0.36, 0.35, 0.86, 1.05, 7]] : [[0.9, 0.62, 0.36, 0.88, 6], [0.5, 0.5, 0.75, 1.0, 6]];
+  const cone = indexed([...(level < 2 ? [limb(V(0, -0.03, 0), V(0, 0.2, 0), 0.03, 0.02, 4)] : []),
+    ...cones.map(([rad, h, y, k, n]) => finish(new THREE.ConeGeometry(rad, h, n).translate(0, y, 0), (p, c) => c.setRGB(k, k, k), 1, null,
       p => Math.min(1, 0.3 + 0.7 * Math.hypot(p.x, p.z) / rad)))]);
   return [blob, cone];
 }
@@ -325,7 +344,7 @@ export function* placeTreesSteps(data, heightAt, buildings, ground, spawn = { x:
   if (ground.litterSteps) yield* ground.litterSteps(litter); else ground.litter?.(litter);
   const sphY = new Float32Array(N), sphR = new Float32Array(N), kinds = new Uint8Array(N);
   trees.forEach((t, i) => { const g = protos[t.kind].geo.boundingSphere, sy = new THREE.Vector3().setFromMatrixColumn(m4.fromArray(mats, i * 16), 1).length(); sphY[i] = g.center.y * sy; sphR[i] = g.radius * Math.max(t.s, sy); kinds[i] = t.kind; });
-  return { N, trees, mats, cols, farMats, sphY, sphR, kinds, counts, phone };
+  return { N, trees, mats, cols, farMats, sphY, sphR, kinds, counts, phone, litter };
 }
 
 
@@ -338,26 +357,29 @@ export function createTreeRenderer({ caps = null, farCell = FAR_CELL, far: FAR_D
   const NEAR = phone ? 115 : 150, REFILL = 20;
   const group = new THREE.Group();
   group.name = 'trees';
-  const near = protos.map((p, k) => {
+  // two meshes per species: [0] the full trees (morphing across the LOD band), [1] past the band, the LOD prefix only
+  const lod = protos[0].lod, NK = KINDS.length;
+  const nearMesh = (p, k, tier) => {
     const cap = caps ? caps[k] : phone ? 1500 : 3000;
-    const m = new THREE.InstancedMesh(p.geo, p.mat, cap);
+    const m = new THREE.InstancedMesh(tier ? p.lodGeo : p.geo, p.mat, cap);
     m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(cap * 3), 3).setUsage(THREE.DynamicDrawUsage);
-    m.count = 0; m.frustumCulled = false; m.name = `trees-near-${KINDS[k]}`; m.castShadow = true;
+    m.count = 0; m.frustumCulled = false; m.name = `trees-near${tier ? '-lod' : ''}-${KINDS[k]}`; m.castShadow = true;
     m.userData.shadowMaterial = p.depth; // shadows.js: leaf cards turned to the sun, cut by their alpha
     m.renderOrder = 2; // alpha-tested: after the opaque world, so what stands in front of a crown rejects its cards
     group.add(m);
     return m;
-  });
+  };
+  const near = [...protos.map((p, k) => nearMesh(p, k, 0)), ...protos.map((p, k) => nearMesh(p, k, 1))];
   // ---------------------------------------------------------------- far tier
-  const uNear = { value: new THREE.Vector4(0, -1e5, 0, 0) }, farProtos = farPrototypes(phone), farDepth = farDepthMaterial(uNear);
+  const uNear = { value: new THREE.Vector4(0, -1e5, 0, 0) }, farProtos = farPrototypes(phone), farLow = [farPrototypes(1), farPrototypes(2)], farDepth = farDepthMaterial(uNear);
   const farMat = farMaterial(uNear, phone, FAR_D < FAR ? [FAR_D * 0.8, FAR_D] : undefined), farMatCone = farMat.clone(); // (same program; uCone picks the conifer leaf ratios)
   farMatCone.uniforms = { ...farMat.uniforms, uCone: { value: 1 } };
   const far = [], col = new THREE.Color();
   const stats = { trees: 0, ...Object.fromEntries(KINDS.map(k => [k, 0])), phone, nearRadius: NEAR, nearCandidates: 0, nearDrawn: 0,
     nearTrisPerTree: protos.map(p => Math.round(p.geo.index.count / 3)), cardsPerTree: protos.map(p => p.cards), farCells: 0, farTriangles: 0 };
   const sources = []; // slots (null when removed); a candidate is slot << 22 | tree index
-  const at = V(0, -1e5, 0), fill = new Int32Array(KINDS.length);
+  const at = V(0, -1e5, 0), fill = new Int32Array(2 * KINDS.length);
   let cand = new Int32Array(0), shown = new Int32Array(0), viewCam = null, dirty = true;
   const seen = (r, s, camera) => { if (camera.isPerspectiveCamera && viewCam !== camera) { viewCam = camera; dirty = true; } };
   for (const m of near) m.onBeforeRender = seen;
@@ -374,8 +396,8 @@ export function createTreeRenderer({ caps = null, farCell = FAR_CELL, far: FAR_D
       if (!list.length) return;
       const m = new THREE.InstancedMesh(farProtos[kind], kind ? farMatCone : farMat, list.length);
       list.forEach((i, j) => { m.instanceMatrix.array.set(farMats.subarray(i * 16, i * 16 + 16), j * 16); m.instanceColor || m.setColorAt(0, col); m.instanceColor.array.set(cols.subarray(i * 3, i * 3 + 3), j * 3); });
-      m.computeBoundingSphere(); m.name = 'trees-far'; m.renderOrder = 1; // (desktop: alpha-cut outline) m.castShadow = true; m.userData.shadowMaterial = farDepth; // shadows.js: past the near tier, the blobs cast
-      m.onBeforeRender = seen;
+      m.computeBoundingSphere(); m.name = 'trees-far'; m.renderOrder = 3; // after the near crowns: what they cover fails the depth test // (desktop: alpha-cut outline) m.castShadow = true; m.userData.shadowMaterial = farDepth; // shadows.js: past the near tier, the blobs cast
+      m.onBeforeRender = seen; m.userData.kind = kind;
       farTris += list.length * farProtos[kind].index.count / 3;
       far.push(m); mine.push(m); group.add(m);
     });
@@ -408,7 +430,9 @@ export function createTreeRenderer({ caps = null, farCell = FAR_CELL, far: FAR_D
         if (dx * dx + dy * dy + dz * dz < R2) list.push(s << 22 | i);
       }
     });
-    cand = Int32Array.from(list); stats.nearCandidates = cand.length; dirty = true;
+    // nearest first: each crown's cards then fail the depth test behind the crowns drawn before it
+    const d2 = c => { const m = sources[c >> 22].P.mats, i = (c & 4194303) * 16; return (m[i + 12] - cam.x) ** 2 + (m[i + 14] - cam.z) ** 2; };
+    cand = Int32Array.from(list.map(c => [d2(c), c]).sort((a, b) => a[0] - b[0]), e => e[1]); stats.nearCandidates = cand.length; dirty = true;
   };
   const frustum = new THREE.Frustum(), pv = new THREE.Matrix4(), sph = new THREE.Sphere(), sd = new THREE.Vector3();
   let vis = new Int32Array(0);
@@ -432,8 +456,10 @@ export function createTreeRenderer({ caps = null, farCell = FAR_CELL, far: FAR_D
     if (!dirty && n === shown.length && vis.subarray(0, n).every((v, k) => v === shown[k])) return; // same set as last frame
     shown = vis.slice(0, n); dirty = false;
     fill.fill(0);
+    const e = lod.eye.value, F2 = lod.far * lod.far;
     for (const c of shown) {
-      const P = sources[c >> 22].P, i = c & 4194303, kind = P.kinds[i], m = near[kind], j = fill[kind];
+      const P = sources[c >> 22].P, i = c & 4194303, mt = P.mats, q = i * 16;
+      const kind = P.kinds[i] + ((mt[q + 12] - e.x) ** 2 + (mt[q + 13] - e.y) ** 2 + (mt[q + 14] - e.z) ** 2 > F2 ? NK : 0), m = near[kind], j = fill[kind];
       if (j >= m.instanceMatrix.count) continue;
       m.instanceMatrix.array.set(P.mats.subarray(i * 16, i * 16 + 16), j * 16);
       m.instanceColor.array.set(P.cols.subarray(i * 3, i * 3 + 3), j * 3);
@@ -449,8 +475,15 @@ export function createTreeRenderer({ caps = null, farCell = FAR_CELL, far: FAR_D
   };
   const update = cam => {
     if (at.distanceToSquared(cam) > REFILL * REFILL) refill(cam);
+    if (lod.eye.value.distanceToSquared(cam) > 0.25) { lod.eye.value.copy(cam); dirty = true; } // (re-split the two levels every half metre)
     cull();
-    for (const m of far) m.visible = m.boundingSphere.center.distanceTo(cam) - m.boundingSphere.radius < FAR_D;
+    // far cells: off past FAR_D; past FAR_LOD the cheaper blobs (a tree there is a few pixels)
+    for (const m of far) {
+      const d = m.boundingSphere.center.distanceTo(cam) - m.boundingSphere.radius;
+      m.visible = d < FAR_D;
+      const g = d > FAR_LOD[1] ? farLow[1][m.userData.kind] : d > FAR_LOD[0] && !phone ? farLow[0][m.userData.kind] : farProtos[m.userData.kind];
+      if (m.geometry !== g) m.geometry = g;
+    }
   };
   return { group, near, far, add, update, stats };
 }

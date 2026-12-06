@@ -11,6 +11,8 @@
 //             town-world.js writes #place directly; the area line then stays at its default.
 //   hint      one compact key chip, faded a few seconds after the first move.
 //   gear      a small settings sheet: the controls and the full credits.
+//   credits   main.js / town-world.js write the full line into #credit; on desktop it is kept to one line beside the
+//             key chip: as many whole credits as fit, then "more in ⚙" (the sheet always shows the full list).
 // Nothing here runs per frame except the title drift (only while the title is up) and setPlace's change check.
 const $ = id => document.getElementById(id);
 const root = document.documentElement, body = document.body;
@@ -120,9 +122,32 @@ body.append(gear, sheet);
 const openSheet = on => {
   sheet.classList.toggle('hidden', !on);
   body.classList.toggle('sheet-open', on);
-  if (on) { sheet.querySelector('.credits').textContent = $('credit').textContent; if (document.pointerLockElement) document.exitPointerLock(); }
+  if (on) { sheet.querySelector('.credits').textContent = creditFull(); if (document.pointerLockElement) document.exitPointerLock(); }
 };
 gear.addEventListener('click', e => { e.stopPropagation(); openSheet(sheet.classList.contains('hidden')); });
 sheet.querySelector('.btn').addEventListener('click', e => { e.stopPropagation(); openSheet(false); });
 for (const el of [gear, sheet]) for (const ev of ['pointerdown', 'mousedown', 'touchstart']) el.addEventListener(ev, e => e.stopPropagation(), { passive: true });
 addEventListener('keydown', e => { if (e.code === 'Escape' && !sheet.classList.contains('hidden')) openSheet(false); });
+
+// ---- the credits line: one line, clear of the key chip (bottom left); the rest behind the gear
+const credit = $('credit');
+let creditText = credit.textContent, shown = null; // shown: what fitCredit last wrote (its own writes are not new credits)
+const creditFull = () => creditText;
+function fitCredit() {
+  if (coarse) return; // phones: #credit-mini and the sheet
+  const hintBox = hint.getBoundingClientRect(), hintOn = body.classList.contains('in-game') && !hint.classList.contains('gone') && hintBox.width > 0;
+  const room = innerWidth - 20 - (hintOn ? hintBox.right + 18 : 0);
+  credit.style.maxWidth = `${Math.max(120, room)}px`;
+  const parts = creditText.split(' · ');
+  let text = '';
+  for (let n = parts.length; n >= 1; n--) {
+    text = parts.slice(0, n).join(' · ') + (n < parts.length ? ' · more in ⚙' : '');
+    credit.textContent = text;
+    if (credit.scrollWidth <= room || n === 1) break;
+  }
+  shown = text;
+}
+new MutationObserver(() => { if (credit.textContent === shown) return; creditText = credit.textContent; fitCredit(); }).observe(credit, { childList: true, characterData: true, subtree: true });
+new MutationObserver(fitCredit).observe(body, { attributes: true, attributeFilter: ['class'] });
+addEventListener('resize', fitCredit);
+fitCredit();

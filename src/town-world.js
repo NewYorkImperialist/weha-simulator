@@ -20,7 +20,7 @@
 // ?tiles=<metres> overrides the window, ?scale=<x> the canvas scale.
 import * as THREE from 'three';
 import { makeLatticeField, buildTerrainTile, buildFarTerrain } from './terrain.js';
-import { paintGroundSteps } from './ground.js';
+import { paintGroundSteps, LITTER_REACH } from './ground.js';
 import { buildingsSteps } from './buildings.js';
 import { placeTreesSteps, createTreeRenderer } from './trees.js';
 import { streetsSteps } from './streets.js';
@@ -38,7 +38,12 @@ import { setPlace } from './hud.js';
 import { LANDMARKS, buildLandmarks } from './landmarks/index.js';
 import { Grid, inside, toPts, area } from './geom.js';
 
-const TILE = 1000, MARGIN = 40, MAX_FETCHES = 4;
+const TILE = 1000, MARGIN = 40, MAX_FETCHES = 4, EDGE = 30; // EDGE: the ground rim (m) a neighbour's litter may reach into
+// on the road? from a tile's surface field bytes (roads.js: r = distance to the carriageway, -6..10 m in 8 bits)
+const roadAt = sf => {
+  const img = sf.tex.image, d = img.data, nx = img.width, nz = img.height, { x: fx, y: fz, z: fw, w: fd } = sf.rect;
+  return (x, z) => { const i = Math.floor((x - fx) / fw * nx), j = Math.floor((z - fz) / fd * nz); return i >= 0 && j >= 0 && i < nx && j < nz && d[(j * nx + i) * 4] / 255 * 16 - 6 < 1; };
+};
 const TIERS = {
   desk: { load: 1000, keep: 1200, lattice: 20, paint: 1.5, budget: 5, scale: 2, trees: 800 },
   phone: { load: 650, keep: 850, lattice: 25, paint: 1, budget: 3, scale: 1.5, trees: 600 },
@@ -96,12 +101,18 @@ export async function runTownWorld({ canvas, bar }) {
     centerGrid.add({ rings: rings.map(toPts) }, ...bx); centerIds.add(b.id);
   }
   const landmarkIds = new Set(Object.keys(LANDMARKS));
-  const heightAtCenter = (x, z) => heightAt(...centerToTown(x, z));
+  // Vertical datum: the Center data (data/weha.json) has terrain y = NAVD88 - 39.51 m, the town tiles y = NAVD88 - 46.63
+  // (manifest building_heights.terrain_zero_navd88_m). Several Center builders place parts at LiDAR ABSOLUTE heights in
+  // the Center datum, so the Center landmarks are built in the Center datum (ground = town ground + DY) and their root
+  // is lowered by DY: ground-relative and absolute parts both land on the town's ground.
+  const CENTER_ZERO_NAVD88 = 39.51; // (weha.json carries no datum field; measured when the Center was baked)
+  const DY = (manifest.building_heights?.terrain_zero_navd88_m ?? 46.63) - CENTER_ZERO_NAVD88;
+  const heightAtCenter = (x, z) => heightAt(...centerToTown(x, z)) + DY;
   const landmarkSource = { buildings: centerData.buildings.filter(b => landmarkIds.has(b.id)), paths: centerData.paths, areas: [] };
   const landmarkRecords = (() => { const g = buildingsSteps(landmarkSource, heightAtCenter, landmarkIds); for (;;) { const r = g.next(); if (r.done) return r.value.records; } })();
   const landmarkBuilt = buildLandmarks(landmarkRecords, heightAtCenter);
   const landmarkRoot = new THREE.Group();
-  landmarkRoot.position.set(-centerOffsetX / centerScaleX, 0, -centerOffsetZ);
+  landmarkRoot.position.set(-centerOffsetX / centerScaleX, -DY, -centerOffsetZ);
   landmarkRoot.scale.x = 1 / centerScaleX; landmarkRoot.add(landmarkBuilt.group); scene.add(landmarkRoot);
   landmarkBuilt.group.traverse(o => { if (o.isMesh) o.castShadow = true; });
   const lowTris = landmarkLowTris(landmarkRoot, heightAt); // grass stays off plinths, porches and steps
@@ -214,7 +225,25 @@ export async function runTownWorld({ canvas, bar }) {
     phase = 'ground';
     const ground = yield* paintGroundSteps({ areas: A.areas, paths: A.paths }, tileField, renderer, { surface, world: true, seed });
     phase = 'buildings';
-    const buildings = yield* buildingsSteps({ buildings: A.own, paths: A.paths }, heightAt, landmarkIds, styleTransform, { material: true, chunk: 500 });
+    const buildings = yield* buildingsSteps({ buildings: A.own, paths: A.paths }, heightAt, { has: id => !!LANDMARKS[id] }, styleTransform, { material: true, chunk: 500 }); // (ids registered at any time)
+    // hand-built landmarks outside the Center (src/landmarks LANDMARKS, keyed by OSM id or CT id): built here per tile,
+    // batched per tile; the footprint keeps its collision record. A builder that fails falls back to the extrusion.
+    phase = 'landmarks';
+    const lmSrc = new Map(A.own.filter(b => LANDMARKS[b.id] && !centerIds.has(b.id)).map(b => [b.id, b]));
+    let tileLm = null;
+    if (lmSrc.size) {
+      const recs = buildings.records.filter(r => lmSrc.has(r.id)).map(r => { const b = lmSrc.get(r.id); return { kind: b.kind, lv: b.lv, roof: b.roof, pitch: b.pitch, height_source: b.height_source, ...r }; });
+      tileLm = buildLandmarks(recs, heightAt, { batch: true });
+      tileLm.group.name = `landmarks:${T.id}`;
+      tileLm.group.traverse(o => { if (o.isMesh) o.castShadow = true; });
+      const failed = [...lmSrc.keys()].filter(id => !tileLm.stats.landmarks.includes(id));
+      if (failed.length) {
+        console.warn('town: landmark builders failed, generic extrusion instead:', failed.join(', '));
+        const fb = yield* buildingsSteps({ buildings: failed.map(id => lmSrc.get(id)), paths: A.paths }, heightAt, new Set(), styleTransform, { material: true, chunk: 500 });
+        buildings.group.add(fb.group);
+      }
+      yield;
+    }
     // masks see the neighbours' footprints too (no tree or lamp in a house just over the seam)
     const maskGrid = new Grid(16), maskRecords = [];
     for (const r of buildings.records) { maskGrid.add(r, ...r.box); maskRecords.push(r); }
@@ -222,8 +251,13 @@ export async function runTownWorld({ canvas, bar }) {
     const masks = { grid: maskGrid, records: maskRecords };
     yield;
     phase = 'trees';
+    // the built neighbours' trees whose shade and litter reach over the seam paint here too (and this tile's into them,
+    // below), so litter and shade run on across tile edges whichever side was built first
+    const painted = new Set(), extra = [];
+    for (const N of neighbours(T)) if (N.built) { painted.add(N.id); for (const t of N.built.place.litter) if (distToRect(t.x, t.z, rect) < LITTER_REACH(t.r)) extra.push(t); }
+    const groundL = Object.assign(Object.create(ground), { litterSteps: items => ground.litterSteps(extra.length ? items.concat(extra) : items) });
     const place = yield* placeTreesSteps({ trees: A.trees, areas: A.areas, paths: A.paths, terrain: { x0, z0, dx: x1 - x0, dz: z1 - z0, nx: 2, nz: 2 } },
-      heightAt, masks, ground, spawn, seed, { rect });
+      heightAt, masks, groundL, spawn, seed, { rect });
     ground.release();
     phase = 'streets';
     const streets = yield* streetsSteps({ data: { paths: A.paths }, heightAt, buildings: masks, mobile, streetData: A.streets, surface, rect, origin: centerOrigin, quiet: true, material: streetMat });
@@ -232,13 +266,28 @@ export async function runTownWorld({ canvas, bar }) {
     const terrain = buildTerrainTile(field, rect, ground.texture); // (before the grass: it hands the terrain its turf mask)
     yield;
     phase = 'grass';
-    const grass = yield* grassSteps({ data: { buildings: A.maskB, areas: A.areas }, field: { ...tileField, heightAt }, ground, mobile, rect, lowTris: centerTile ? lowTris : null, clock: grassClock, lazy: true, quiet: true });
+    let tileLow = centerTile ? lowTris : null;
+    if (tileLm) { const t = landmarkLowTris(tileLm.group, heightAt); tileLow = tileLow ? Float32Array.from([...tileLow, ...t]) : t; }
+    const grass = yield* grassSteps({ data: { buildings: A.maskB, areas: A.areas }, field: { ...tileField, heightAt }, ground, mobile, rect, lowTris: tileLow, clock: grassClock, lazy: true, quiet: true });
     yield;
     phase = 'upload'; renderer.initTexture(ground.texture); yield;
     renderer.initTexture(surface.tex); yield;
     if (grass.mask?.tex) { renderer.initTexture(grass.mask.tex); yield; }
+    ground.keepEdges(EDGE); // (rims for neighbours built later)
     ground.canvas.width = ground.canvas.height = 1; // uploaded: free the 2D canvas (the texture lives on the GPU)
     surface.road = null; // (curbs and props are placed; grass reads the field's bytes, which stay)
+    // this tile's trees by a seam into the neighbours built before it: their ground rims and turf masks
+    phase = 'seams';
+    for (const N of neighbours(T)) {
+      const NB = N.built; if (!NB || NB.painted.has(T.id)) continue;
+      const items = place.litter.filter(t => distToRect(t.x, t.z, N.rect) < LITTER_REACH(t.r));
+      if (items.length) {
+        yield* NB.ground.paintEdges(items, roadAt(NB.surface), renderer, () => N.built === NB);
+        for (let k = 0; k < items.length; k += 120) { if (N.built !== NB) break; NB.grass.addLitter?.(items.slice(k, k + 120), renderer); yield; }
+      }
+      NB.painted.add(T.id);
+      yield;
+    }
     // the minimap's bitmap of this tile
     phase = 'minimap'; yield* minimap.addLayer(T.id, { buildings: A.maskB, paths: A.paths, areas: A.areas }, rect);
     yield;
@@ -246,7 +295,7 @@ export async function runTownWorld({ canvas, bar }) {
     const streetSegs = [];
     for (const p of T.data.paths) if (p.n && p.k === 'road') for (let i = 0; i + 3 < p.p.length; i += 2) streetSegs.push([p.p[i], p.p[i + 1], p.p[i + 2], p.p[i + 3], p.w / 2 + 5, p.n]);
     const named = T.data.areas.filter(a => a.name && a.k !== 'paving').map(a => ({ name: a.name, rings: a.rings.map(toPts), box: a.box, size: Math.abs(area(toPts(a.rings[0]))) }));
-    return { terrain, buildings, streets, grass, ground, surface, place, streetSegs, named, osm: T.osm,
+    return { terrain, buildings, streets, grass, ground, surface, place, painted, landmarks: tileLm, streetSegs, named, osm: T.osm,
       bytes: Math.round(((x1 - x0) * tier.paint) ** 2 * 4 * 1.33 + surface.nx * surface.nz * 4 * 1.33 + (x1 - x0) * (z1 - z0) * 4) };
   }
 
@@ -255,6 +304,7 @@ export async function runTownWorld({ canvas, bar }) {
     const group = new THREE.Group(); group.name = `tile:${T.id}`;
     B.terrain.receiveShadow = true;
     group.add(B.terrain, B.buildings.group, B.streets.group, B.grass.mesh);
+    if (B.landmarks) group.add(B.landmarks.group); // (after the four the debug tools index by position)
     scene.add(group);
     B.group = group; B.trees = treeR.add(B.place);
     T.built = B; T.state = 'built';
@@ -269,6 +319,7 @@ export async function runTownWorld({ canvas, bar }) {
     scene.remove(B.group);
     B.group.traverse(o => { if (o.geometry && !o.geometry.userData.shared) o.geometry.dispose(); });
     B.terrain.material.dispose();
+    if (B.landmarks) B.landmarks.group.traverse(o => { if (o.isMesh) o.material.dispose?.(); });
     B.ground.texture.dispose(); B.surface.tex.dispose(); B.grass.dispose();
     B.trees.remove(); minimap.removeLayer(T.id);
     T.built = null; T.state = 'data';
@@ -444,7 +495,8 @@ export async function runTownWorld({ canvas, bar }) {
   installDebug({ renderer, frame, player, heightAt, info });
   const tk = globalThis.toolkit;
   tk.map = minimap; tk.shadows = shadows; tk.townStats = tileStats;
-  tk.town = { tiles, stats, tileStats, resetFrames: () => { stats.frames.length = 0; worst = 0; stats.maxStep = 0; },
+  tk.town = { tiles, stats, tileStats,
+    landmarks: () => [...tiles.values()].filter(T => T.built?.landmarks).flatMap(T => T.built.landmarks.stats.landmarks), resetFrames: () => { stats.frames.length = 0; worst = 0; stats.maxStep = 0; },
     // resolves once every tile in the window is built (the frame loop must be running)
     ready: (timeout = 60000) => new Promise(res => { const t0 = performance.now(); const poll = () => { const ok = [...desired].every(id => tiles.get(id)?.built || ['none', 'error'].includes(tiles.get(id)?.state)); if (ok || performance.now() - t0 > timeout) res(ok); else setTimeout(poll, 50); }; poll(); }) };
   console.info('town: runtime', info);

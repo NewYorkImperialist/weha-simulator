@@ -102,8 +102,9 @@ function tilted(axis, tilt, az) {
 // aLeaf (x: leaf 1 / wood 0, y: ao 0 heart .. 1 surface, z: random per card).
 export function branchTree(seed, P, opts = {}) {
   const r = rng(seed * 7919 + 13), rr = (a, b) => a + (b - a) * r();
-  const wood = { P: [], N: [], UV: [], I: [] }, clumps = [];
+  const wood = { P: [], N: [], UV: [], I: [] }, twig = { P: [], N: [], UV: [], I: [] }, clumps = [];
   const H = P.height, levels = Math.round(P.levels), cardK = opts.cards ?? 1, radialMax = opts.radial ?? 9;
+  const keep = opts.lodKeep ?? 0.4, pickR = rng(seed * 104729 + 71); // the mid-distance subset (its own stream: shapes stay put)
 
   const grow = (o, dir, len, rad, level) => {
     const segs = Math.max(3, Math.min(level === 0 ? 8 : level === 1 ? 6 : 3, Math.round(len / (level ? 0.9 : 1.1)) + 2));
@@ -119,7 +120,7 @@ export function branchTree(seed, P, opts = {}) {
     }
     if (level === 0 && P.flare > 0) rads[1] = rad * (1 + P.flare * 0.35);
     const sides = Math.min(radialMax, Math.max(3, Math.round(P.radial) - 2 * level));
-    if (level < 2 || rad > 0.03) tube(pts, rads, sides, wood); // (the finest twigs are lost in the leaves)
+    if (level < 2 || rad > 0.03) tube(pts, rads, sides, level < 2 ? wood : twig); // (the finest twigs are lost in the leaves)
     return { pts, rads, len, level };
   };
   const sample = (b, t) => {
@@ -183,34 +184,39 @@ export function branchTree(seed, P, opts = {}) {
       on.copy(t).multiplyScalar(d.x / stretch).addScaledVector(side, d.z); on.y = d.y / flat; on.normalize();
       const nrm = p.clone().sub(heart).normalize().multiplyScalar(P.softness).addScaledVector(on, 1 - P.softness); nrm.y += 0.18; nrm.normalize();
       const rel = Math.min(1, Math.hypot((p.x - mid.x) / rx, (p.y - mid.y) / ry, (p.z - mid.z) / rx)), ao = Math.min(1, (0.3 + 0.9 * rel * rel) * (0.72 + 0.28 * f));
-      const ra = r();
-      for (const [x, y] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { CP.push(p.x, p.y, p.z); CN.push(nrm.x, nrm.y, nrm.z); CC.push(x, y); CU.push((x + 1) / 2, (y + 1) / 2); CL.push(1, ao, ra); }
+      const ra = r(), tag = pickR() < keep ? 1 : 2;
+      for (const [x, y] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { CP.push(p.x, p.y, p.z); CN.push(nrm.x, nrm.y, nrm.z); CC.push(x, y); CU.push((x + 1) / 2, (y + 1) / 2); CL.push(tag, ao, ra); }
       CI.push(q, q + 1, q + 2, q, q + 2, q + 3); q += 4;
     }
   }
 
   // Cards drawn outermost first (by ao): with alpha-tested leaves the depth test can only reject what lies behind
   // cards already drawn, so a crown's surface goes down first and the cards inside it are mostly skipped.
+  // The mid-distance level of detail is a prefix of the index buffer: trunk and limbs, then the subset cards (aLeaf.x 1,
+  // `keep` of them, each grown by the material's uLodGrow past the morph band), then the twigs and the other cards
+  // (aLeaf.x 2, shrunk to nothing across the band). lodCount = that prefix's index count.
+  const CS = [], CR = [];
   {
     const nc = CI.length / 6, order = [...Array(nc).keys()].sort((a, b) => CL[b * 12 + 1] - CL[a * 12 + 1]);
-    CI.length = 0;
-    for (const c of order) { const v = c * 4; CI.push(v, v + 1, v + 2, v, v + 2, v + 3); }
+    for (const c of order) { const v = c * 4; (CL[c * 12] < 1.5 ? CS : CR).push(v, v + 1, v + 2, v, v + 2, v + 3); }
   }
   // one geometry: wood first (it fills depth before the cards over it), then the cards
-  const nw = wood.P.length / 3, P3 = new Float32Array((nw + CP.length / 3) * 3);
-  P3.set(wood.P); P3.set(CP, wood.P.length);
-  const N3 = new Float32Array(P3.length); N3.set(wood.N); N3.set(CN, wood.N.length);
-  const UV = new Float32Array(P3.length / 3 * 2); UV.set(wood.UV); UV.set(CU, wood.UV.length);
-  const AC = new Float32Array(P3.length / 3 * 2); AC.set(CC, nw * 2);
-  const AL = new Float32Array(P3.length); AL.set(CL, nw * 3);
-  const idx = new Uint32Array(wood.I.length + CI.length); idx.set(wood.I); idx.set(CI.map(i => i + nw), wood.I.length);
+  const nw = wood.P.length / 3, nt = twig.P.length / 3, nv = nw + nt + CP.length / 3, P3 = new Float32Array(nv * 3);
+  P3.set(wood.P); P3.set(twig.P, nw * 3); P3.set(CP, (nw + nt) * 3);
+  const N3 = new Float32Array(P3.length); N3.set(wood.N); N3.set(twig.N, nw * 3); N3.set(CN, (nw + nt) * 3);
+  const UV = new Float32Array(nv * 2); UV.set(wood.UV); UV.set(twig.UV, nw * 2); UV.set(CU, (nw + nt) * 2);
+  const AC = new Float32Array(nv * 2); AC.set(CC, (nw + nt) * 2);
+  const AL = new Float32Array(nv * 3); AL.set(CL, (nw + nt) * 3);
+  const idx = new Uint32Array(wood.I.length + twig.I.length + CS.length + CR.length);
+  let o = 0; const put = (list, off) => { for (const i of list) idx[o++] = i + off; };
+  put(wood.I, 0); put(CS, nw + nt); const lodCount = o; put(twig.I, nw); put(CR, nw + nt);
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.BufferAttribute(P3, 3)); geo.setAttribute('normal', new THREE.BufferAttribute(N3, 3));
   geo.setAttribute('uv', new THREE.BufferAttribute(UV, 2)); geo.setAttribute('aCorner', new THREE.BufferAttribute(AC, 2));
   geo.setAttribute('aLeaf', new THREE.BufferAttribute(AL, 3));
   geo.setIndex(new THREE.BufferAttribute(P3.length / 3 < 65536 ? new Uint16Array(idx) : idx, 1));
   geo.boundingSphere = new THREE.Sphere(new V3(0, top / 2, 0), Math.hypot(top / 2, crownR) + 2);
-  return { geo, top, lo: clumps.length ? lo : top, crownR: Math.max(crownR, 0.5), cards: CI.length / 6, woodTris: wood.I.length / 3 };
+  return { geo, top, lo: clumps.length ? lo : top, crownR: Math.max(crownR, 0.5), cards: CI.length / 6, woodTris: (wood.I.length + twig.I.length) / 3, lodCount, lodCards: CS.length / 6 };
 }
 
 // ---------------------------------------------------------------- the light model
@@ -239,8 +245,11 @@ vec3 foliageLight(vec3 alb, vec3 kS, vec3 kL, vec3 n, float sh, float ao, vec3 V
 
 // The card expansion, shared by the colour and the depth pass (in the depth pass viewMatrix is the sun camera's,
 // so the cards turn to the sun and the crown's shadow is its leaves).
+// Level of detail (trees.js): past uLodBand (metres from uLodEye, the view camera, in the sun's pass too) the cards
+// tagged 2 shrink away and the subset tagged 1 grows by uLodGrow, so a mid-distance crown keeps its coverage with a
+// fraction of the cards; past the band trees.js draws only the index prefix that holds them (no pop: same picture).
 const CARD_VS = /* glsl */`
-  uniform float uLeaf, uAspect, uSpin, uPuff;
+  uniform float uLeaf, uAspect, uSpin, uPuff, uLodGrow; uniform vec3 uLodEye; uniform vec2 uLodBand;
   attribute vec2 aCorner; attribute vec3 aLeaf;
   #ifndef CARD_GROW
   #define CARD_GROW 1.0
@@ -253,6 +262,8 @@ const CARD_VS = /* glsl */`
     if (aLeaf.x > 0.5) {
       float a = (aLeaf.z - 0.5) * 6.2831 * uSpin;
       float fade = smoothstep(0.8, 2.6, distance(w.xyz, cameraPosition)); // boughs at the lens shrink away
+      float lf = smoothstep(uLodBand.x, uLodBand.y, distance(M[3].xyz, uLodEye));
+      fade *= aLeaf.x > 1.5 ? 1.0 - lf : mix(1.0, uLodGrow, lf);
       vec2 c = mat2(cos(a), -sin(a), sin(a), cos(a)) * (aCorner * vec2(sqrt(uAspect), 1.0 / sqrt(uAspect)));
       mv.xy += c * uLeaf * CARD_GROW * length(M[0].xyz) * fade * (0.8 + 0.4 * fract(aLeaf.z * 7.0));
       cardBulge = (vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]) * c.x + vec3(viewMatrix[0][1], viewMatrix[1][1], viewMatrix[2][1]) * c.y) * uPuff;
@@ -262,12 +273,15 @@ const CARD_VS = /* glsl */`
 
 // One species' material (wood + leaves). The instance colour is the tree's own leaf colour; ks / kl make the shade and
 // sunlit mixes from it (linear multipliers). bark = [dark, light] (sRGB).
-export function treeMaterial({ tex = 'oak', ks, kl, bark, leafSize, aspect = 1, spin = 1, puff = 0.55, topY, crownY, baseY }) {
+// lod: shared { eye, band, grow } uniforms (trees.js sets them; default: no morph).
+const NO_LOD = { eye: { value: new V3(0, -1e6, 0) }, band: { value: new THREE.Vector2(1e6, 2e6) }, grow: { value: 1 } };
+export function treeMaterial({ tex = 'oak', ks, kl, bark, leafSize, aspect = 1, spin = 1, puff = 0.55, topY, crownY, baseY, lod = NO_LOD }) {
   return new THREE.ShaderMaterial({
     side: THREE.DoubleSide,
     uniforms: {
       ...U, uMap: { value: crownTexture(tex) }, uLeaf: { value: leafSize }, uKS: { value: new V3(...ks) }, uKL: { value: new V3(...kl) },
       uAspect: { value: aspect }, uSpin: { value: spin }, uPuff: { value: puff },
+      uLodEye: lod.eye, uLodBand: lod.band, uLodGrow: lod.grow,
       uBark0: { value: new THREE.Color(bark[0]) }, uBark1: { value: new THREE.Color(bark[1]) }, uTopY: { value: topY }, uCrownY: { value: crownY }, uBaseY: { value: baseY },
     },
     // Per vertex (a card is small and its four corners share one centre; a trunk ring is a metre or less): the sun
@@ -325,7 +339,8 @@ export function treeMaterial({ tex = 'oak', ks, kl, bark, leafSize, aspect = 1, 
 // The same trees in the sun's depth pass: cards turned to the sun, cut by the leaf alpha (dappled crown shadows).
 export function treeDepthMaterial(mat) {
   return new THREE.ShaderMaterial({
-    uniforms: { uMap: mat.uniforms.uMap, uLeaf: mat.uniforms.uLeaf, uAspect: mat.uniforms.uAspect, uSpin: mat.uniforms.uSpin, uPuff: mat.uniforms.uPuff },
+    uniforms: { uMap: mat.uniforms.uMap, uLeaf: mat.uniforms.uLeaf, uAspect: mat.uniforms.uAspect, uSpin: mat.uniforms.uSpin, uPuff: mat.uniforms.uPuff,
+      uLodEye: mat.uniforms.uLodEye, uLodBand: mat.uniforms.uLodBand, uLodGrow: mat.uniforms.uLodGrow },
     colorWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 2.2, polygonOffsetUnits: 2, defines: { CARD_GROW: 1.2 },
     vertexShader: /* glsl */`${CARD_VS}
       varying vec2 vUv; varying float vIsLeaf;

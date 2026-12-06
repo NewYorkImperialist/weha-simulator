@@ -394,7 +394,12 @@ export class Markings {
     this.count++;
   }
   // a polyline; dash = [on, off] m; keep(x, z) = false drops that piece (junctions)
+  // With a clip (a streamed tile) the dash pattern is anchored to the world, not to wherever this tile's chain happens to
+  // start: phase 0 sits on every point where the line crosses a tile seam (the grid of the clip's size), and between
+  // two crossings the period is stretched a hair so a whole number of dashes fits. Both tiles see the same crossings,
+  // so a dash runs on across a seam with no jump.
   line(p, hw, kind, dash = null, keep = null, piece = 3) {
+    const phase = dash && this.clip ? this.dashPhase(p, dash) : null;
     let s = 0;
     for (let k = 0; k + 1 < p.length; k++) {
       const [ax, az] = p[k], [bx, bz] = p[k + 1], L = Math.hypot(bx - ax, bz - az); if (L < 1e-3) continue;
@@ -409,13 +414,40 @@ export class Markings {
       }
       for (let t = t0; t < t1;) {
         let e = Math.min(t1, t + piece), on = true;
-        if (dash) { const ph = (s + t) % (dash[0] + dash[1]); on = ph < dash[0]; e = Math.min(e, t + (on ? dash[0] - ph : dash[0] + dash[1] - ph) + 1e-4); }
+        if (phase) { const [o, next] = phase(s + t); on = o; e = Math.min(e, t + next + 1e-4); }
+        else if (dash) { const ph = (s + t) % (dash[0] + dash[1]); on = ph < dash[0]; e = Math.min(e, t + (on ? dash[0] - ph : dash[0] + dash[1] - ph) + 1e-4); }
         const x = ax + (bx - ax) * (t + e) / 2 / L, z = az + (bz - az) * (t + e) / 2 / L;
         if (on && (!keep || keep(x, z))) this.strip(ax + (bx - ax) * t / L, az + (bz - az) * t / L, ax + (bx - ax) * e / L, az + (bz - az) * e / L, hw, kind, piece);
         t = e;
       }
       s += L;
     }
+  }
+  // u (m along p) -> [dash on?, m to the next change]: see line()
+  dashPhase(p, dash) {
+    const P = dash[0] + dash[1], [cx0, cz0, cx1, cz1] = this.clip, TX = cx1 - cx0, TZ = cz1 - cz0, cross = [];
+    let s = 0;
+    for (let k = 0; k + 1 < p.length; k++) {
+      const [ax, az] = p[k], [bx, bz] = p[k + 1], L = Math.hypot(bx - ax, bz - az); if (L < 1e-3) continue;
+      for (const [a, b, g0, G] of [[ax, bx, cx0, TX], [az, bz, cz0, TZ]]) {
+        for (let m = Math.ceil((Math.min(a, b) - g0) / G); g0 + m * G <= Math.max(a, b); m++) {
+          const g = g0 + m * G; if (a === b) continue;
+          cross.push(s + (g - a) / (b - a) * L);
+        }
+      }
+      s += L;
+    }
+    cross.sort((a, b) => a - b);
+    const c = cross.filter((v, i) => i === 0 || v - cross[i - 1] > 1e-3);
+    if (!c.length) return u => { const ph = u % P; return ph < dash[0] ? [true, dash[0] - ph] : [false, P - ph]; };
+    return u => {
+      let i = 0; while (i < c.length && c[i] <= u) i++; // c[i - 1] <= u < c[i]
+      const a = i ? c[i - 1] : c[0], b = i < c.length ? c[i] : Infinity;
+      const k = i && i < c.length ? (b - a) / Math.max(1, Math.round((b - a) / P)) / P : 1; // stretch between two crossings
+      let ph = ((u - a) / k) % P; if (ph < 0) ph += P;
+      const next = (ph < dash[0] ? dash[0] - ph : P - ph) * k;
+      return [ph < dash[0], Math.min(next, (i < c.length ? b : Infinity) - u)];
+    };
   }
   build(fadeFar = 520) {
     const group = new THREE.Group(); group.name = 'markings';

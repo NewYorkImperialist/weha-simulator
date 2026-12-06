@@ -46,6 +46,55 @@ function painter(ctx, data, field, s) {
 }
 
 const drain = g => { for (;;) { const r = g.next(); if (r.done) return r.value; } };
+
+// Shade pools and leaf litter (see paintGroundSteps' litter()) into any 2D context whose pixel (0, 0) is world (x0, z0)
+// at s px/m. onRoad(x, z): the road keeps only a few loose leaves. world: each tree's loose leaves from its own seeded
+// stream (the streamed town: a tree by a seam paints the same leaves into both tiles' canvases).
+export function* paintLitterSteps(ctx, x0, z0, s, items, onRoad, world = false) {
+  const shared = rng(7), sun = THREE.MathUtils.degToRad(palette.sunAzimuth);
+  const dx = -Math.sin(sun), dz = Math.cos(sun), ang = Math.atan2(dz, dx); // away from the sun, in canvas axes (+z down)
+  const leaves = (palette.litter || ['#c9782e']).map(h => new THREE.Color(h));
+  const X = x => (x - x0) * s, Z = z => (z - z0) * s;
+  const rgba = (c, a) => `rgba(${Math.round(c.r * 255)},${Math.round(c.g * 255)},${Math.round(c.b * 255)},${a})`;
+  const sh = new THREE.Color(palette.canopyShade || '#5a5448'), tmp = new THREE.Color();
+  const shadeIn = rgba(sh, 0.12), shadeMid = rgba(sh, 0.05), clear = rgba(sh, 0); // faint: the real cast shadow is shadows.js; this is only contact shade (and all there is past the sun box)
+  // pass 1: shade pools, an ellipse stretched away from the low sun
+  let cnt = 0;
+  for (const t of items) {
+    if ((++cnt & 255) === 0) yield;
+    const R = t.r * s;
+    ctx.setTransform(Math.cos(ang) * 1.9, Math.sin(ang) * 1.9, -Math.sin(ang), Math.cos(ang), X(t.x) + dx * t.r * 0.9 * s, Z(t.z) + dz * t.r * 0.9 * s);
+    const g = ctx.createRadialGradient(0, 0, 0, 0, 0, R * 1.1);
+    g.addColorStop(0, shadeIn); g.addColorStop(0.55, shadeMid); g.addColorStop(1, clear);
+    ctx.fillStyle = g; ctx.fillRect(-R * 1.1, -R * 1.1, R * 2.2, R * 2.2);
+  }
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  // pass 2: a wash of the tree's own leaf colour round the trunk, then loose leaves
+  yield;
+  for (const t of items) {
+    if ((++cnt & 127) === 0) yield;
+    const lr = world ? rng((Math.imul(Math.round(t.x * 10), 73856093) ^ Math.imul(Math.round(t.z * 10), 19349663) ^ 0x1eaf) >>> 0) : shared;
+    const x = X(t.x), y = Z(t.z), R = t.r * 1.25 * s;
+    tmp.copy(t.c).convertLinearToSRGB();
+    if (!t.conifer) {
+      const g = ctx.createRadialGradient(x, y, 0, x, y, R);
+      g.addColorStop(0, rgba(tmp, 0.34)); g.addColorStop(0.7, rgba(tmp, 0.16)); g.addColorStop(1, rgba(tmp, 0));
+      ctx.fillStyle = g; ctx.fillRect(x - R, y - R, R * 2, R * 2);
+    }
+    const n = t.conifer ? 6 : 14 + t.r * 6;
+    for (let i = 0; i < n; i++) {
+      const a = lr() * Math.PI * 2, d = t.r * 1.5 * Math.sqrt(lr()) * (lr() < 0.15 ? 1.8 : 1);
+      const wx = t.x + Math.cos(a) * d + dx * lr() * 1.5, wz = t.z + Math.sin(a) * d + dz * lr() * 1.5;
+      if (onRoad(wx, wz) && lr() < 0.85) continue; // the road keeps only a few
+      const c = t.conifer ? leaves[leaves.length - 1] : lr() < 0.6 ? tmp : leaves[Math.floor(lr() * leaves.length)];
+      ctx.fillStyle = rgba(c, 0.45 + lr() * 0.45);
+      const w = (0.35 + lr() * 0.5) * s;
+      ctx.fillRect(X(wx) - w / 2, Z(wz) - w / 2, w, w * (0.6 + lr() * 0.6));
+    }
+  }
+}
+// The reach of a tree's litter past its trunk (m): the shade pool's far end, the farthest loose leaf.
+export const LITTER_REACH = r => r * 3.2 + 2;
 export const paintGround = (...a) => drain(paintGroundSteps(...a));
 
 // Soft patches anchored to the world, not to the canvas (the streamed town): each `cell` m square of the world gets
@@ -145,49 +194,35 @@ export function* paintGroundSteps(data, field, renderer, opts = {}) {
   const litter = items => drain(litterSteps(items));
   const litterSteps = function* (items) {
     out.litterItems = items; // grass.js lays real leaves (and the turf mask's litter channel) from the same trees
-    const lr = rng(7), sun = THREE.MathUtils.degToRad(palette.sunAzimuth);
-    const dx = -Math.sin(sun), dz = Math.cos(sun), ang = Math.atan2(dz, dx); // away from the sun, in canvas axes (+z down)
-    const leaves = (palette.litter || ['#c9782e']).map(h => new THREE.Color(h));
-    const X = x => (x - field.x0) * s, Z = z => (z - field.z0) * s;
-    const rgba = (c, a) => `rgba(${Math.round(c.r * 255)},${Math.round(c.g * 255)},${Math.round(c.b * 255)},${a})`;
-    const sh = new THREE.Color(palette.canopyShade || '#5a5448'), tmp = new THREE.Color();
-    const shadeIn = rgba(sh, 0.12), shadeMid = rgba(sh, 0.05), clear = rgba(sh, 0); // faint: the real cast shadow is shadows.js; this is only contact shade (and all there is past the sun box)
-    // pass 1: shade pools, an ellipse stretched away from the low sun
-    let cnt = 0;
-    for (const t of items) {
-      if ((++cnt & 255) === 0) yield;
-      const R = t.r * s;
-      ctx.setTransform(Math.cos(ang) * 1.9, Math.sin(ang) * 1.9, -Math.sin(ang), Math.cos(ang), X(t.x) + dx * t.r * 0.9 * s, Z(t.z) + dz * t.r * 0.9 * s);
-      const g = ctx.createRadialGradient(0, 0, 0, 0, 0, R * 1.1);
-      g.addColorStop(0, shadeIn); g.addColorStop(0.55, shadeMid); g.addColorStop(1, clear);
-      ctx.fillStyle = g; ctx.fillRect(-R * 1.1, -R * 1.1, R * 2.2, R * 2.2);
-    }
-    ctx.setTransform(1, 0, 0, 1, 0, 0);
-    // pass 2: a wash of the tree's own leaf colour round the trunk, then loose leaves
-    yield;
-    for (const t of items) {
-      if ((++cnt & 127) === 0) yield;
-      const x = X(t.x), y = Z(t.z), R = t.r * 1.25 * s;
-      tmp.copy(t.c).convertLinearToSRGB();
-      if (!t.conifer) {
-        const g = ctx.createRadialGradient(x, y, 0, x, y, R);
-        g.addColorStop(0, rgba(tmp, 0.34)); g.addColorStop(0.7, rgba(tmp, 0.16)); g.addColorStop(1, rgba(tmp, 0));
-        ctx.fillStyle = g; ctx.fillRect(x - R, y - R, R * 2, R * 2);
-      }
-      const n = t.conifer ? 6 : 14 + t.r * 6;
-      for (let i = 0; i < n; i++) {
-        const a = lr() * Math.PI * 2, d = t.r * 1.5 * Math.sqrt(lr()) * (lr() < 0.15 ? 1.8 : 1);
-        const wx = t.x + Math.cos(a) * d + dx * lr() * 1.5, wz = t.z + Math.sin(a) * d + dz * lr() * 1.5;
-        if ((maskAt(wx, wz) & 1) && lr() < 0.85) continue; // the road keeps only a few
-        const c = t.conifer ? leaves[leaves.length - 1] : lr() < 0.6 ? tmp : leaves[Math.floor(lr() * leaves.length)];
-        ctx.fillStyle = rgba(c, 0.45 + lr() * 0.45);
-        const w = (0.35 + lr() * 0.5) * s;
-        ctx.fillRect(X(wx) - w / 2, Z(wz) - w / 2, w, w * (0.6 + lr() * 0.6));
-      }
-    }
+    yield* paintLitterSteps(ctx, field.x0, field.z0, s, items, (x, z) => (maskAt(x, z) & 1) !== 0, !!opts.world);
     tex.needsUpdate = true;
   };
   // release(): drop the tree mask once nothing places trees any more (the streamed town frees it per tile)
-  const out = { texture: tex, blocked, maskAt, litter, litterSteps, litterItems: null, canvas, release: () => { px = new Uint8Array(4); m.width = m.height = 1; } };
+  // The streamed town frees the canvas once it is on the GPU, but keeps its four rims (R m wide) for neighbours built
+  // later: their trees by the seam paint their shade and litter into a rim (paintEdges), which is copied back into the
+  // texture in place. keepEdges(R) before the canvas goes.
+  let edges = [];
+  const keepEdges = R => {
+    const r = Math.round(R * s), W = canvas.width, H = canvas.height;
+    edges = [[0, 0, W, r], [0, H - r, W, r], [0, 0, r, H], [W - r, 0, r, H]].map(([x, y, w, h]) => {
+      const c = document.createElement('canvas'); c.width = w; c.height = h;
+      c.getContext('2d').drawImage(canvas, x, y, w, h, 0, 0, w, h);
+      return { c, x, y, w, h, box: [field.x0 + x / s, field.z0 + y / s, field.x0 + (x + w) / s, field.z0 + (y + h) / s] };
+    });
+  };
+  const paintEdges = function* (items, onRoad, renderer, alive = () => true) { // (a generator: yields between pieces of work)
+    const Hpx = Math.ceil(field.D * s);
+    for (const e of edges) {
+      const mine = items.filter(t => { const q = LITTER_REACH(t.r); return t.x + q > e.box[0] && t.x - q < e.box[2] && t.z + q > e.box[1] && t.z - q < e.box[3]; });
+      if (!mine.length) continue;
+      yield* paintLitterSteps(e.c.getContext('2d'), e.box[0], e.box[1], s, mine, onRoad, true);
+      yield;
+      if (!alive()) return;
+      const src = new THREE.CanvasTexture(e.c);
+      renderer.copyTextureToTexture(src, tex, null, new THREE.Vector2(e.x, Hpx - e.y - e.h)); // (the texture is flipped: rows count up from the canvas bottom)
+      src.dispose();
+    }
+  };
+  const out = { texture: tex, blocked, maskAt, litter, litterSteps, litterItems: null, canvas, keepEdges, paintEdges, release: () => { px = new Uint8Array(4); m.width = m.height = 1; } };
   return out;
 }

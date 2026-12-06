@@ -29,11 +29,13 @@ vec3 turfMod(vec2 p, vec4 t, float detail) {
   m *= mix(vec3(1.0), vec3(1.12, 1.04, 0.78), smoothstep(0.55, 0.82, a * 0.65 + c * 0.35) * (0.85 - 0.45 * keep)); // dried, gone gold
   m *= mix(vec3(1.0), vec3(0.86, 1.0, 0.88), smoothstep(0.58, 0.86, b) * (0.55 + 0.3 * keep));                // greener, damper
   m *= 1.0 - 0.09 * smoothstep(0.45, 0.75, tNoise(p * 0.6 + 41.0)) * (1.0 - 0.5 * keep);                    // clumps a little darker
-  // brushed strokes along the wind: short touches lighter or darker than the wash
-  vec2 q = vec2(dot(p, TURF_WIND), dot(p, vec2(-TURF_WIND.y, TURF_WIND.x)));
-  q += (vec2(tNoise(p * 0.23 + 5.0), tNoise(p * 0.19 + 23.0)) - 0.5) * 3.0;
-  float br = (smoothstep(0.35, 0.65, tNoise(q * vec2(0.9, 3.2) + 3.0)) - 0.5);
-  m *= 1.0 + br * 0.09 * detail * (1.0 - 0.6 * keep);
+  // brushed strokes along the wind: short touches lighter or darker than the wash (none left far off: skip them)
+  if (detail > 0.0) {
+    vec2 q = vec2(dot(p, TURF_WIND), dot(p, vec2(-TURF_WIND.y, TURF_WIND.x)));
+    q += (vec2(tNoise(p * 0.23 + 5.0), tNoise(p * 0.19 + 23.0)) - 0.5) * 3.0;
+    float br = (smoothstep(0.35, 0.65, tNoise(q * vec2(0.9, 3.2) + 3.0)) - 0.5);
+    m *= 1.0 + br * 0.09 * detail * (1.0 - 0.6 * keep);
+  }
   // mowing stripes, ~1.8 m wide, light and dark as the blades lie toward or away from the eye
   if (keep > 0.01) {
     float an = t.a * 3.14159265; vec2 d = vec2(cos(an), sin(an));
@@ -146,14 +148,14 @@ export function buildTerrainMaterial(groundTex, field) {
           vec2 p = vWorld.xz;
           float px = length(fwidth(p));                 // metres per pixel
           float fine = 1.0 - smoothstep(0.03, 0.16, px); // close-up detail, gone before it can shimmer
-          float n1 = vn(p * 3.1), n2 = vn(p * 0.55 + 7.1), n3 = vn(p * 11.0 + 2.3), n4 = vn(p * 0.09 + 1.7);
+          float n1 = vn(p * 3.1), n2 = vn(p * 0.55 + 7.1), n3 = fine > 0.0 ? vn(p * 11.0 + 2.3) : 0.5, n4 = vn(p * 0.09 + 1.7); // (n3 only ever counts times fine)
           // lawns: break the paint up near the eye (tufts, then clumps) so it never reads as a smeared texel
           albedo = soft * (1.0 + (n2 - 0.5) * 0.1 + ((n1 - 0.5) * 0.2 + (n3 - 0.5) * 0.16) * fine);
           vec4 T = vec4(0.0);
           if (uTurfOn > 0.5) {
             T = texture2D(uTurf, uv);
             T.a = texelFetch(uTurf, ivec2(uv * vec2(textureSize(uTurf, 0))), 0).a; // the stripe angle: never blended
-            albedo *= mix(vec3(1.0), turfMod(p, T, 1.0 - smoothstep(0.05, 0.4, px)), T.r);
+            if (T.r > 0.0) albedo *= mix(vec3(1.0), turfMod(p, T, 1.0 - smoothstep(0.05, 0.4, px)), T.r);
           }
           vec4 F = texture2D(uField, (p - uFRect.xy) / uFRect.zw);
           float dR = F.r * 16.0 - 6.0, dW = F.g * 16.0 - 6.0, dP = F.b * 16.0 - 6.0, cls = F.a * 3.0;
