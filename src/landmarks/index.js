@@ -49,6 +49,7 @@ import { FARM, FARM_CENTER } from './town-farm-index.js';
 import { USJ } from './town-usj-index.js';
 import { NMAIN, NMAIN_CENTER } from './town-nmain-index.js';
 import { SMAIN } from './town-smain-index.js';
+import { PARK, PARK_CENTER, EPARK } from './town-park-index.js';
 import { hallMain as hsHallMain, hallStadium as hsHallStadium } from './town-hs-hall.js';
 import { conardMain as hsConardMain, conardStadium as hsConardStadium, conardTeamHouse as hsConardTeamHouse, conardDugout1B as hsConardDugout1B, conardDugout3B as hsConardDugout3B } from './town-hs-conard.js';
 import townHome from './town-home.js';
@@ -161,6 +162,9 @@ export const LANDMARKS = {
   ...NMAIN, // town route: North Main St, Center to Bishops Corner (American School for the Deaf; town-nmain-index.js)
   ...NMAIN_CENTER, // North Main / Fern St churches inside the Center bbox (Center OSM ids; built on both routes)
   ...SMAIN, // town route: South Main St to New Britain Ave, Elmwood, Corbins Corner (town-smain-index.js)
+  ...PARK, // town route: Park Rd, Prospect Ave to Trout Brook (town-park-index.js)
+  ...EPARK, // town route: Elizabeth Park, West Hartford side: rose garden, greenhouses (town-park-index.js)
+  ...PARK_CENTER, // Park Rd landmarks inside the Center bbox (Center OSM ids; built on both routes)
   'ct23/856285/0': hsHallMain, // town: William H. Hall High School, 975 North Main St (town-hs-hall.js)
   'ct23/724637/0': hsHallStadium, // town: Hall High home grandstand + stadium (press box, bleachers, lights, scoreboard, dugouts)
   'ct23/856452/0': hsConardMain, // town: Conard High School, 110 Beechwood Rd (town-hs-conard.js; + Beechwood Rd sign, flagpole)
