@@ -55,6 +55,7 @@ import { conardMain as hsConardMain, conardStadium as hsConardStadium, conardTea
 import { EAST } from './town-east-index.js';
 import { SCHOOLS } from './town-schools-index.js';
 import { PARKS2 } from './town-parks2-index.js';
+import { PARKRD } from './town-parkrd-index.js';
 import townHome from './town-home.js';
 import residence2, { residence2Shed } from './town-home2.js';
 
@@ -178,6 +179,7 @@ export const LANDMARKS = {
   ...EAST, // town route: Albany Ave east, Prospect Ave / Kane St, New Park Ave, the Boulevard at Prospect (town-east-index.js)
   ...SCHOOLS, // town route: public elementary and middle schools (town-schools-index.js; Morley also on the default route)
   ...PARKS2, // town route: Westmoor Park farm + education centre, Beachland / Fernridge / Wolcott Parks, Elizabeth Park yard (town-parks2-index.js)
+  ...PARKRD, // town route: the Park Rd commercial strip, Quaker Lane South to Prospect Ave (town-parkrd-index.js)
   'ct23/735092/0': townHome, // town: residence (hand-built)
   w919005666: residence2, // town: residence 2 (hand-built)
   'ct23/721352/0': residence2Shed, // town: residence 2 (hand-built)
