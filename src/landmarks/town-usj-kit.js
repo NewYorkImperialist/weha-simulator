@@ -38,8 +38,8 @@ export function makeUJ(ctx) {
   // ---- windows. E edge frame, centre s = c, width w, glass y0..y1, d = wall offset
   function win(E, c, w, y0, y1, { d = 0, frame = UJ.white, glass = UJ.glass, muntin = true, sill = false } = {}) {
     E.plane(c - w / 2 - 0.14, c + w / 2 + 0.14, y0 - 0.16, y1 + 0.16, d + 0.02, frame);
-    E.plane(c - w / 2, c + w / 2, y0, y1, d + 0.04, glass);
-    if (muntin) { E.plane(c - 0.04, c + 0.04, y0, y1, d + 0.05, frame); const ym = y0 + (y1 - y0) * 0.55; E.plane(c - w / 2, c + w / 2, ym - 0.04, ym + 0.04, d + 0.05, frame); }
+    E.plane(c - w / 2, c + w / 2, y0, y1, d + 0.09, glass); // 7 cm clear of the surround: 2 cm flickered from ~30 m
+    if (muntin) { E.plane(c - 0.04, c + 0.04, y0, y1, d + 0.12, frame); const ym = y0 + (y1 - y0) * 0.55; E.plane(c - w / 2, c + w / 2, ym - 0.04, ym + 0.04, d + 0.12, frame); }
     if (sill) E.box(c - w / 2 - 0.2, c + w / 2 + 0.2, y0 - 0.3, y0 - 0.12, -0.1, d + 0.14, UJ.lime);
   }
   // rows of windows: storeys [[y0, y1], ...]; skip(i, k, n) -> true leaves a bay blank
