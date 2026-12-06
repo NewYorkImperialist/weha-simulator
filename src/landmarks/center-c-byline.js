@@ -70,7 +70,7 @@ export default function byline(ctx) {
   for (const y of floors.slice(1)) for (const [a0, a1] of [[3.3, 7.3], [15.3, 19.85], [26.3, 32.4]]) span(a0, a1, y - 0.05, y + 0.35, -0.1, 0.18, WHITE);
   // Street View at 924 Farmington clearly shows the adjacent 920 Byline tower, its round B logo, and the 920
   // address on the shop fascia. Keep these as a handful of merged, low-poly sign pieces rather than photo texture.
-  const logoS = S(1.48), logoY = Y(11.9);
+  const logoS = S(1.48), logoY = C.Y(11.9);
   C.disc(E, logoS, logoY, 0.59, 0.35, '#eeeae2', 16);
   C.disc(E, logoS, logoY, 0.50, 0.39, '#20262c', 16);
   // compact block B inside the circular mark
