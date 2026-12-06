@@ -22,6 +22,9 @@ Outputs
     landcover_2023 = {source_date, pools: [ring...], courts: [ring...], raster: {cell_m 2, x0, z0, w, h, classes, png (base64
       8-bit greyscale PNG of class ids, row 0 = north edge z0)}}
   Rings are flat [x, z, ...] town-local metres, simplified with a 0.5 m tolerance.
+  Each tile is analysed with a 20 m margin; the street mask there comes from the neighbouring tiles too, and the paved
+  polygons are cut to the tile's own square and the town line (a lot straddling either is split, not dropped).
+  --tiles rebuilds only those tiles (roof colours and manifest counts of the other tiles are kept).
 """
 import argparse, base64, io, json, math, os, sys, time
 
@@ -242,6 +245,39 @@ def process_tile(frame, ortho, dsm, dem, tile, ix, iz, bidx, data, margin=20.0):
     return out, roofs, ras, cls, (X0, Y1, w, h)
 
 
+def with_neighbours(tile, ix, iz):
+    """the tile's streets, sidewalks, roads and water plus those of its 8 neighbours: the tile JSONs are clipped to their
+    own square, so without the neighbours the 20 m analysis margin had no street mask and a lot could join, across a
+    street just past the tile edge, a paved area in the next tile or outside the town (and then be dropped whole)"""
+    t = {'streets': {'roads': list(tile['streets']['roads']), 'sidewalks': list(tile['streets'].get('sidewalks', []))},
+         'paths': list(tile['paths']), 'areas': [a for a in tile['areas'] if a.get('k') == 'water']}
+    for dx in (-1, 0, 1):
+        for dz in (-1, 0, 1):
+            p = os.path.join(TILES_DIR, tile_id(ix + dx, iz + dz) + '.json')
+            if (dx or dz) and os.path.exists(p):
+                n = json.load(open(p))
+                t['streets']['roads'] += n['streets']['roads']; t['streets']['sidewalks'] += n['streets'].get('sidewalks', [])
+                t['paths'] += n['paths']; t['areas'] += [a for a in n['areas'] if a.get('k') == 'water']
+    return t
+
+
+def clip_own(polys, region, min_m2):
+    """paved polygons cut to the tile's own square inside the town line (instead of keeping or dropping each whole by its
+    representative point: a lot across a tile edge or the town line was lost when that point fell outside); cut pieces
+    lose slivers under 1 m wide"""
+    from shapely.geometry import Polygon
+    out = []
+    for p in polys:
+        if p.within(region): out.append(p); continue
+        q = p.intersection(region)
+        if q.is_empty: continue
+        q = q.buffer(-0.5, join_style=2).buffer(0.5, join_style=2)
+        for g in (q.geoms if hasattr(q, 'geoms') else [q]):
+            if g.geom_type == 'Polygon' and g.area >= min_m2:
+                out.append(Polygon(g.exterior, [h for h in g.interiors if Polygon(h).area > 4.0]))
+    return out
+
+
 def wmask_any(lab, wmask, n):
     """per label: does the component touch mapped open water"""
     from scipy import ndimage as ndi
@@ -304,19 +340,25 @@ def main():
     cen = np.array([np.asarray(b['rings'][0]).reshape(-1, 2).mean(0) for b in data['buildings']])
     tiles = town_tiles()
     if a.tiles: tiles = [t for t in tiles if tile_id(*t) in a.tiles.split(',')]
-    for b in data['buildings']:
-        for k in ('roof_rgb', 'roof_colour', 'roof_px'): b.pop(k, None)
+    run = {tile_id(*t) for t in tiles}
+    for b, c in zip(data['buildings'], cen):   # (only the footprints of the tiles being rebuilt: --tiles keeps the rest)
+        if tile_id(math.floor(c[0] / 1000), math.floor(c[1] / 1000)) in run:
+            for k in ('roof_rgb', 'roof_colour', 'roof_px'): b.pop(k, None)
     per, results, counts = {}, [], {}
     from shapely import contains_xy
+    from shapely.geometry import box
     town = fr.boundary_local.buffer(10)
     for k, (ix, iz) in enumerate(tiles):
         tid = tile_id(ix, iz)
         tile = json.load(open(os.path.join(TILES_DIR, tid + '.json')))
         near = np.flatnonzero((cen[:, 0] > ix * 1000 - 120) & (cen[:, 0] < (ix + 1) * 1000 + 120) & (cen[:, 1] > iz * 1000 - 120) & (cen[:, 1] < (iz + 1) * 1000 + 120))
-        out, roofs, ras, cls, win = process_tile(fr, ortho, dsm, dem, tile, ix, iz, near, data)
+        out, roofs, ras, cls, win = process_tile(fr, ortho, dsm, dem, with_neighbours(tile, ix, iz), ix, iz, near, data)
         own = lambda p: (math.floor(p.representative_point().x / 1000) == ix and math.floor(p.representative_point().y / 1000) == iz
                          and town.contains(p.representative_point()))
-        out = {kk: [p for p in v if own(p)] for kk, v in out.items()}
+        # (paved polygons end at the town line itself: past it the 10 m margin is another town's sidewalk and frontage)
+        region = fr.boundary_local.intersection(box(ix * 1000, iz * 1000, (ix + 1) * 1000, (iz + 1) * 1000))
+        out = {kk: clip_own(v, region, 10 if kk == 'parking' else 5) if kk in ('parking', 'driveway') else [p for p in v if own(p)]
+               for kk, v in out.items()}
         results.append(out)
         for i, (rgb, n) in roofs.items():
             b = data['buildings'][i]
@@ -346,8 +388,15 @@ def main():
     val = validate(fr, a.osm, results) if a.osm else {}
     if val: print('validation vs OSM:', json.dumps(val))
     if a.dump:
-        json.dump({kk: [ring_flat(p) for r in results for p in r[kk]] for kk in ('parking', 'driveway', 'pools', 'courts')}, open(a.dump, 'w'))
+        json.dump({**{kk: [ring_flat(p) for r in results for p in r[kk]] for kk in ('parking', 'driveway', 'pools', 'courts')},
+                   'per_tile': {tile_id(*t): {kk: [ring_flat(p) for p in r[kk]] for kk in ('parking', 'driveway')} for t, r in zip(tiles, results)}},
+                  open(a.dump, 'w'))
     if a.dry: return print('--dry: not written')
+    if a.tiles:   # a partial rebuild keeps the other tiles' counts (and the last full run's validation) in the manifest
+        prev = json.load(open(os.path.join(TILES_DIR, 'manifest.json'))).get('landcover_2023') or {}
+        counts = {**prev.get('per_tile', {}), **counts}
+        tot = {kk: sum(c[kk] for c in counts.values()) for kk in ('parking', 'driveway', 'pools', 'courts')}
+        val = val or prev.get('validation_osm', {})
     meta = {'tool': 'tools/town_ortho.py', 'built': time.strftime('%Y-%m-%d'), 'source_date': SOURCE_DATE,
             'sources': {'ortho': LAYERS['ortho'][0], 'canopy (lidar CHM)': [LAYERS['dsm'][0], LAYERS['dem'][0]], 'streets': 'OSM (tile streets.roads, sidewalks)'},
             'licence': 'CC0 1.0 (CT ECO 2023 orthoimagery and lidar); street exclusion uses OSM (ODbL)',
