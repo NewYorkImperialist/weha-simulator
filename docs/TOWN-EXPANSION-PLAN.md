@@ -191,3 +191,12 @@ only as spatial input.
   no errors, glError 0 on both routes (machine loaded, town bench not meaningful). Screenshots
   scratchpad/s4a-bldg/shots/portraits-AB-*.png, town-AB-*.png. Building build step per dense tile ~36-52 -> ~80 ms
   total, still yielded in ~4 ms slices.
+
+- 2026-12-05, stage 4a (renderer: LiDAR trees + assessor styles live), commit a9343b6. Town tiles plant the 2023
+  LiDAR tree tops (real positions, heights, crowns; species from conifer flag/height/crown shape; OSM trees within
+  3 m become street trees); procedural only on 4 edge tiles without LiDAR. town-world passes the tile record (`ct`)
+  so b5c5211's assessor styles now show. At the residence: 4 spurious trees gone, 6 of 8 real trees present (the
+  2 small "trees" are a neighbour's roof edge in the canopy raster). Woods 1.08M -> 0.61M tris, tile build 3-4 s ->
+  0.5 s. Default route: same 7,877 trees, agent frozen-frame diffs at noise; my check no errors, glError 0 (default
+  spawn now 92 calls / 876k tris vs 90 / 872k before: small, from the near-tier cull reach; watch on a quiet bench).
+  Screenshots scratchpad/s4a-trees/shots2/{base,new}-*, scratchpad/town/s4lt-*.
