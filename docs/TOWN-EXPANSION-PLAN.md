@@ -129,3 +129,26 @@ only as spatial input.
   office strip, gas stations, fire station, Crown, Staples, Conard walls and windows), pylon prices.
   Open: Bishops and school lots render as grass (same data gap); running tracks are missing from the tile data; trees
   stand on Conard's football field (tree placement should avoid pitches).
+
+- 2026-12-05, stage 4a (data), commit 9fd997a. Town-wide enrichment in data/weha-town-buildings-2023.json and all
+  76 tiles (tools/town_cama.py, town_ortho.py, town_trees.py, town_rasters.py; fields in
+  docs/town-streaming-implementation-plan.md "Town-wide enrichment"): CT CAMA/parcel assessor fields (CC0 layer; main
+  buildings 98-99.6% covered), 2023 ortho roof colour (98.2%), 840 parking lots + 18,221 driveways as k:'paving'
+  areas, pools/courts and a 2 m land-cover raster (`landcover_2023`), 151,912 LiDAR tree tops (`trees_lidar`).
+  Tiles 17 -> 36.5 MB. Verified: town route loads with no errors, glError 0; interleaved A/B at Bishops Corner desktop
+  6.6 -> 6.0 ms, phone 3.6 -> 3.4 (no cost). The Center lots north of Farmington are now paved (top-down before/after:
+  scratchpad/town/s4a/top-AB.png). Screenshots scratchpad/town/s4a/. Not yet read by the renderer: assessor style
+  and walls, roof colour, pools, courts, land cover. Default route still lacks the lot outlines; a Center-frame copy
+  is ready at scratchpad/s4a-data/center-paving-ortho2023.json. Vintage gap: assessor 2025-26 vs imagery 2023.
+  Still open stage 4a: renderer reads the new fields (style/material, roof colour, pools, courts).
+
+- 2026-12-05, stage 4 (part: Farmington Ave, Mountain Rd to Prospect), commit (see git log, "Farmington Ave
+  landmarks"). 16 buildings (town-farm-*.js): St John's Episcopal, Beth Israel, Farmington Ave Baptist, Stop & Shop,
+  Mountain Rd strips, Delicacy row, Sunoco (town route only); St Thomas church + school, Beth David, the Armory, 830
+  Farmington, St James's (inside the Center bbox, keyed on Center OSM ids, so they also appear on the default route,
+  in line with stage 2's Farmington scope; drop `...FARM_CENTER` in index.js to undo). Clean worktree, no new errors,
+  glError 0. Default spawn 5.6 / 4.7; default St Thomas A/B (before -> after) desktop 8.3 -> 7.2-8.1, phone 5.7 ->
+  6.2 (+1 call, +4k tris, within noise; that spot is over budget before and after, 149 calls); town St John's 8.1 /
+  5.0; Mountain Rd 5.6 / 3.7. Screenshots: scratchpad/s4-farm/shots/final/, scratchpad/town/s4f/. Guessed: most
+  facades without photos (Baptist steeple above 16.6 m, Stop & Shop, strips, Sunoco, Beth David, St Thomas School).
+  University of Saint Joseph is on Asylum Ave, not this corridor: next corridor.
