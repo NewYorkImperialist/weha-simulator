@@ -142,3 +142,19 @@ html.coarse #credit-mini { display: block; z-index: 31; right: calc(10px + var(-
 /* phones: a small hint pill */
 html.coarse #hint { font-size: 9.5px; letter-spacing: .08em; padding: 5px 11px; gap: 4px 8px; max-width: min(240px, calc(100vw - 40px)); }
 body.sheet-open #credit-mini { visibility: hidden; }
+
+/* rocket.js (local testing only: localhost or ?boom): the crosshair, a short tip, the touch launcher / fire buttons */
+#boom-cross { position: fixed; z-index: 4; left: 50%; top: 50%; width: 26px; height: 26px; margin: -13px 0 0 -13px; pointer-events: none; opacity: 0; transition: opacity .15s; }
+#boom-cross.on { opacity: .92; }
+#boom-cross i { position: absolute; background: #fff; box-shadow: 0 0 0 1px rgb(20 10 4 / .45); border-radius: 1px; }
+#boom-cross i:nth-child(1) { left: 12px; top: 0; width: 2px; height: 8px; }
+#boom-cross i:nth-child(2) { left: 12px; bottom: 0; width: 2px; height: 8px; }
+#boom-cross i:nth-child(3) { top: 12px; left: 0; height: 2px; width: 8px; }
+#boom-cross i:nth-child(4) { top: 12px; right: 0; height: 2px; width: 8px; }
+#boom-cross b { position: absolute; left: 11px; top: 11px; width: 4px; height: 4px; border-radius: 50%; background: #ffb070; box-shadow: 0 0 0 1px rgb(20 10 4 / .45); }
+#boom-tip { position: fixed; z-index: 4; left: 50%; top: calc(50% + 34px); transform: translateX(-50%); padding: 5px 11px; border-radius: 999px; font: 600 12px/1.3 system-ui, sans-serif;
+  color: #fff; background: rgb(20 12 8 / .5); pointer-events: none; opacity: 0; transition: opacity .3s; white-space: nowrap; }
+#boom-tip.on { opacity: 1; }
+.touch-btn[data-k=boom] { right: 9px; bottom: 162px; width: 58px; height: 58px; }
+.touch-btn[data-k=fire] { right: 90px; bottom: 0; width: 76px; height: 76px; display: none; color: #3a2415; background: rgb(255 190 140 / .86); border-color: rgb(255 246 234 / .7); }
+html.boom-armed .touch-btn[data-k=fire] { display: grid; }

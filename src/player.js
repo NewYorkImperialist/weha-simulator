@@ -18,6 +18,7 @@ import * as THREE from 'three';
 import { inside, closest } from './geom.js';
 import { buildBike, WR, HUB } from './bike.js';
 import { createAvatar } from './avatar.js';
+import { ROCKET_OK, createRocket } from './rocket.js';
 
 const R = 0.35, WALK = 4.2, SPRINT = 9, DIST = 4.5, EYE = 1.55, SIDE = 0.45; // SIDE: you stand this far left of the bike
 const BIKE = { R: 0.45, front: 0.55, rFront: 0.3, cruise: 7, fast: 11, acc: 3.2, brake: 7.5, coast: 0.5, dist: 6, eye: 1.85 };
@@ -38,6 +39,8 @@ export function createPlayer({ camera, dom, heightAt, buildings, canMove = () =>
   const bike = { x: 0, z: 0, y: 0, yaw: 0, pitch: 0, out: false, pop: 1 }; // where the bike is when parked
   const rig = new THREE.Group(); // the scene node
   rig.add(fig.body, fig.bikeMesh);
+  // the rocket launcher (rocket.js): local testing only, like fly mode (localhost, or ?boom)
+  const rocket = ROCKET_OK ? createRocket({ camera, dom, heightAt, buildings, rig, st, pos }) : null;
 
   // ---- input
   const jump = () => { if (st.ground) { st.vy = st.riding ? 3.2 : 5; st.ground = false; } };
@@ -125,9 +128,9 @@ export function createPlayer({ camera, dom, heightAt, buildings, canMove = () =>
     if (move.lengthSq() > 0) {
       move.normalize().multiplyScalar((st.sprint ? SPRINT : WALK) * throttle * dt);
       pos.add(move);
-      const want = Math.atan2(-move.x, -move.z); // turn toward where it walks
+      const want = rocket?.equipped ? st.camYaw : Math.atan2(-move.x, -move.z); // turn toward where it walks (aiming: where it aims)
       st.yaw += wrap(want - st.yaw) * Math.min(1, dt * 12);
-    }
+    } else if (rocket?.equipped) st.yaw += wrap(st.camYaw - st.yaw) * Math.min(1, dt * 12);
     collide(R, 0, 0);
   }
 
@@ -244,10 +247,11 @@ export function createPlayer({ camera, dom, heightAt, buildings, canMove = () =>
     camera.lookAt(pivot);
     const fov = (camera.aspect < 1 ? 75 : 55) + (st.riding ? 6 * Math.min(1, Math.abs(st.v) / BIKE.fast) : st.sprint && moved > 0 ? 4 : 0);
     if (Math.abs(camera.fov - fov) > 0.05) { camera.fov += (fov - camera.fov) * Math.min(1, dt * 6); camera.updateProjectionMatrix(); }
+    rocket?.update(dt); // after the camera: the aiming shoulder offset and shake ride on it
   }
 
   return {
-    rig, pos, state: st, update, avatar: fig,
+    rig, pos, state: st, update, avatar: fig, rocket,
     get riding() { return st.riding; },
     get speed() { return st.riding ? Math.abs(st.v) : 0; },
     get bike() { return bike.out ? bike : null; }, // the parked bike { x, z, yaw }, null while riding or never used
