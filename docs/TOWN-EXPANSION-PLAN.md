@@ -7,7 +7,8 @@ route (`/?data=weha`): walkable streetscape, hand-detailed buildings, same rende
 only as spatial input.
 
 ## Rules (from the user, 2026-12-05)
-- No Google Street View: no scraping, no screenshots, no use of data/google-streetview/, no licensing/capture work.
+- No Google Street View for now (user, 2026-12-05: not banned, set aside because it would be slow): no scraping, no
+  screenshots, no use of data/google-streetview/, no licensing/capture work unless the user asks again.
   Reference sources allowed: OSM, CT ECO / CT Geodata (CC0 footprints, LiDAR, 2023 orthoimagery), USGS, Wikimedia
   Commons, Flickr/Openverse CC images, town and news articles viewed by a person-like single fetch.
 - Default experience stays intact. Never replace `/?data=weha` with a prototype. New work is opt-in until it matches.
@@ -152,3 +153,25 @@ only as spatial input.
   5.0; Mountain Rd 5.6 / 3.7. Screenshots: scratchpad/s4-farm/shots/final/, scratchpad/town/s4f/. Guessed: most
   facades without photos (Baptist steeple above 16.6 m, Stop & Shop, strips, Sunoco, Beth David, St Thomas School).
   University of Saint Joseph is on Asylum Ave, not this corridor: next corridor.
+
+- 2026-12-05, user decision: the user asked for their own home to be modelled exactly (high priority; footprint
+  ct23/735092/0, kept anonymous in code as "residence"). The user explicitly allowed ONE owner-provided street-level
+  screenshot of that house as an artistic reference (scratch only, not in the repo, not a texture).
+  Clarified by the user: Street View is not banned; it is set aside for now because a Street View capture pass would be
+  slow. The loop still does not use it unless the user asks.
+
+- 2026-12-05, stage 3 (trees off fields + town tree tiers), commit 4505529. Planted trees keep clear of pitches and a
+  400 m track-shaped zone around football-sized pitches (Conard, Hall, Kingswood Oxford); removed trees are "ghosts" so
+  the default route is otherwise identical (agent diffs within run-to-run noise, scratchpad/s3-trees2/out/dd-*).
+  Town route: near-tree LOD on (`?treelod=0`), 167 m far cells, simpler far shapes at 220/450 m: woods 2.0M -> 1.2M
+  tris; agent GPU timers woods 6.97 -> 6.59 ms, Conard 4.92 -> 4.30, Hall 4.73 -> 4.25. Draw calls rise (woods 52 ->
+  94). My clean-worktree check: no errors, glError 0 (machine load 14, absolute ms not meaningful). Screenshots
+  scratchpad/s3-trees2/out/fin-* and base-*; scratchpad/town/s3t/. LiDAR trees still not read by the renderer.
+
+- 2026-12-05, stage 4 (part: USJ, Asylum Ave, North Main), commit e7477fa. 25 builders (town-usj-*.js,
+  town-nmain-*.js): 16 USJ buildings, Elizabeth Park Pond House, 6 American School for the Deaf buildings, and First
+  Baptist + Universalist churches inside the Center bbox (also on the default route). Clean worktree: no new errors,
+  glError 0, all listed in toolkit.town.landmarks(). Benches taken at load 10-16 (USJ lawn desktop 8.0 / phone 7.8;
+  ASD 14.6 / 4.0): re-bench on a quiet machine. Screenshots scratchpad/s4-nmain/shots/f-*, scratchpad/town/s4u/.
+  Guessed: most USJ walls except McDonough/chapel/O'Connell, steeple tops, the Pond House beyond footprint+heights.
+  North Main between the Center and Bishops Corner has no other landmark-grade buildings (houses, small offices).
