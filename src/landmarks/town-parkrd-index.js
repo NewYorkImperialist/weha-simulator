@@ -2,9 +2,11 @@
 // Prospect Ave, and the Kane St buildings not in EAST (town-parkrd-*.js), keyed by the town tile record's id (the OSM way when the CT 2023 footprint is
 // strictly matched to one, else the CT id). Nothing here is inside the Center bbox. The Park Rd landmarks built
 // before (One Park, the Igreja, A.C. Petersen / Playhouse on Park, the car wash, the Quaker Diner, Hall's Market and
-// its neighbour) stay in town-park-index.js. index.js spreads PARKRD into LANDMARKS.
+// its neighbour) stay in town-park-index.js. town-parkrd-fill.js adds the last generic commercial boxes on Park Rd and on
+// Farmington Ave east of the Center (x 2350-3500). index.js spreads PARKRD into LANDMARKS.
 import { park326, sweetChilli, park723109, row307, pavilion293, park723189, shop282, block274, row281, block723087, hotOven, brick084381, row252, block723191, shop247, office2672, frame722977, row227 } from './town-parkrd-west.js';
 import { frame083697, frame722982, frame722987, frame722988, frame722972, frame084737, frame078344, frame977955, frame083078, frame977958, frame084904, apts2765, europeGrocery, americana, shop178, row175, block083304, valeroMart, valeroCanopy } from './town-parkrd-mid.js';
+import { block178, farm805, farm801, avenueDental, farm798, farm785, farm780, farm779, farm777, farm775, farm765, farm758, farm668 } from './town-parkrd-fill.js';
 import { kane65, oak1943, oak1966 } from './town-parkrd-kane.js';
 import { portobello, decker084436, shop127, frame084215, decker988345, frame978054, decker084473, shop083399, frame083377, frame977907, frame979044, frame083978, effies, websterBank, office74, row48, row101 } from './town-parkrd-east.js';
 
@@ -70,4 +72,18 @@ export const PARKRD = {
   'ct23/988396/0': kane65,         // 65 Kane St, 1983 three-storey office building
   w918083753: oak1943,             // 1943 brick commercial, Oakwood Ave at Kane St
   'ct23/979487/0': oak1966,        // 1966 two-storey commercial, Oakwood Ave
+  // the leftover commercial boxes on Park Rd and Farmington Ave east of the Center (town-parkrd-fill.js)
+  w918078185: block178,            // 178 Park Rd, the small block in front of the 1962 shop (CT ct23/722976/0)
+  'ct23/722672/0': farm805,        // 805 Farmington Ave, 1919 stucco house, offices
+  'ct23/789768/0': farm801,        // 801 Farmington Ave, 1918 stucco house, offices
+  w294434119: avenueDental,        // Avenue Dental Arts, 799 Farmington Ave
+  w294435192: farm798,             // 798 Farmington Ave, 1919 one-storey shop
+  w294434115: farm785,             // 785 Farmington Ave, 1939 house, offices
+  w294435313: farm780,             // 780 Farmington Ave, 1900 three-storey stucco building
+  'ct23/789785/0': farm779,        // 779 Farmington Ave, 1922 frame house, offices
+  w294433731: farm777,             // 777 Farmington Ave, 1923 frame building, shop + offices
+  'ct23/788530/0': farm775,        // 775 Farmington Ave, 1923 stone-faced building, offices
+  'ct23/788533/0': farm765,        // 765 Farmington Ave, 1922 stucco commercial building
+  w294439217: farm758,             // 758 Farmington Ave, 1900 stucco house, offices
+  'ct23/976590/0': farm668,        // 668 Farmington Ave, 2015 one-storey commercial building
 };
