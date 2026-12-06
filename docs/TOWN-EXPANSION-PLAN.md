@@ -208,3 +208,9 @@ only as spatial input.
   scratchpad/rocket/sheet-*.png. Collapse work ~25-50 ms spread over 5-13 frames (max step 7.4 ms desktop).
 - 2026-12-05/06, deploys approved by the user: main fast-forwarded to 0c7bace (stages 1-4 so far + Byline fix) and
   then 50f08cd (residence 2). The user said the two residences may be public. Later work stays local until approved.
+- 2026-12-06, stage 4 refinement (449678e, local): sidewalk sides are now data-driven town-wide
+  (tools/town_sidewalks.py: OSM sidewalk tags, then 2023 ortho NDVI profiles, then same-street fill; imagery
+  disagrees with mapped OSM sidewalks 0.9% of the time). Fixes the false house-side walk on the residence's street
+  and on West Ridge Dr. tools/town_terrain_detail.py adds a 1 m DEM patch (terrain.detail) blended into the lattice
+  at the residence back yard: the retaining wall now drops 1.43 m (DEM ~1.4). export_town_tiles.py keeps both.
+  Clean worktree: no errors, glError 0; town at residence desktop 8.1 / phone 4.2 ms; default spawn 6.5 / 4.8.
