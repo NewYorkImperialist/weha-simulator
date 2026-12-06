@@ -32,7 +32,9 @@ Pools from the imagery (1 ft pixels; spring 2023, leaf-off, so most pools are un
     (mean G - R >= 9; or >= 4, a grey cover, when the 0.6-1.8 m ring round it is a bright deck: mean RGB >= 140 and 40
     brighter than the pool), mean RGB >= 55 (blue-cast shade is darker), less than 25 % of the ring on a building and no
     dark patch (mean RGB < 72) against a wall (house shadows on lawns are blue and rectangular), not a blue tarp (mean
-    B - G <= 55), less than 20 % of the ring on a street, OSM lot or pitch (parked cars, turf, court paint), solid
+    B - G <= 55), less than 20 % of the ring on a street, OSM lot or pitch (parked cars, turf, court paint); with 15 % or
+    more of the ring on an imagery parking lot (the patch is a hole in the lot: parked cars, trucks, tarps, shade) only
+    teal (mean G - R >= 15, B - G <= 16) with a bright ring (mean RGB >= 140) or >= 60 m2 (a pool deck read as a lot); solid
     (area / convex hull >= 0.80), not a sliver (minimum rotated rectangle >= 2.2 m wide, long / short <= 4), lidar
     surface <= 0.5 m over the ground (no cars or roofs), or <= 1.7 m for a round pool up to 60 m2 (above-ground).
     OSM pools win where both exist (an imagery pool within 1 m of an OSM pool is dropped).
@@ -281,6 +283,7 @@ def detect_pools(img, min_area=16.0, max_area=160.0, debug=False):
     ring_lab = ndi.grey_dilation(lab, size=(13, 13)); ring_lab[ndi.grey_dilation(lab, size=(5, 5)) > 0] = 0; ring_lab[lab > 0] = 0
     MR = lambda a: np.asarray(ndi.mean(a, ring_lab, idx))
     f['ring_br'] = MR(br); f['ring_b'] = MR(img.bmask.astype(np.float32)); f['ring_hard'] = MR((img.smask | img.hard).astype(np.float32))
+    f['ring_lot'] = MR(img.lots.astype(np.float32))
     size_ok = (area >= min_area) & (area <= max_area); size_ok[0] = False
     stats = {'components': int(n), 'size_ok': int(size_ok.sum())}
     # teal or blue (green above red: water and pool covers; blue-cast shade and asphalt are grey-blue), not too dark,
@@ -290,6 +293,11 @@ def detect_pools(img, min_area=16.0, max_area=160.0, debug=False):
     # not a blue tarp (blue far above green), not cars along a street or an OSM lot or pitch edge (turf, court paint)
     ok = size_ok & teal & (f['br'] >= 55) & (f['ring_b'] < 0.25) & ~((f['br'] < 72) & (f['ring_b'] > 0.02)) & (f['chm'] <= 1.7)
     ok &= (f['bg'] <= 55) & (f['ring_hard'] < 0.2)
+    # a blue patch ringed by an imagery parking lot (a hole in it) is a car, a truck, a tarp or a blue-cast shadow:
+    # keep it only when it is teal water or a green-teal cover (green well above red, blue not far above green) with a
+    # bright deck round it or pool-sized (a pool deck read as a lot)
+    on_lot = f['ring_lot'] >= 0.15
+    ok &= ~on_lot | ((f['gr'] >= 15) & (f['bg'] <= 16) & ((f['ring_br'] >= 140) | (area >= 60)))
     sel = size_ok if debug else ok
     if not sel.any(): return [], stats
     out = []
