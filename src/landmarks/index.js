@@ -48,6 +48,7 @@ import { BISHOPS } from './town-bishops-index.js';
 import { FARM, FARM_CENTER } from './town-farm-index.js';
 import { USJ } from './town-usj-index.js';
 import { NMAIN, NMAIN_CENTER } from './town-nmain-index.js';
+import { SMAIN } from './town-smain-index.js';
 import { hallMain as hsHallMain, hallStadium as hsHallStadium } from './town-hs-hall.js';
 import { conardMain as hsConardMain, conardStadium as hsConardStadium, conardTeamHouse as hsConardTeamHouse, conardDugout1B as hsConardDugout1B, conardDugout3B as hsConardDugout3B } from './town-hs-conard.js';
 import townHome from './town-home.js';
@@ -159,6 +160,7 @@ export const LANDMARKS = {
   ...USJ, // town route: University of Saint Joseph + Asylum Ave, Trout Brook Dr to Prospect Ave (town-usj-index.js)
   ...NMAIN, // town route: North Main St, Center to Bishops Corner (American School for the Deaf; town-nmain-index.js)
   ...NMAIN_CENTER, // North Main / Fern St churches inside the Center bbox (Center OSM ids; built on both routes)
+  ...SMAIN, // town route: South Main St to New Britain Ave, Elmwood, Corbins Corner (town-smain-index.js)
   'ct23/856285/0': hsHallMain, // town: William H. Hall High School, 975 North Main St (town-hs-hall.js)
   'ct23/724637/0': hsHallStadium, // town: Hall High home grandstand + stadium (press box, bleachers, lights, scoreboard, dugouts)
   'ct23/856452/0': hsConardMain, // town: Conard High School, 110 Beechwood Rd (town-hs-conard.js; + Beechwood Rd sign, flagpole)
