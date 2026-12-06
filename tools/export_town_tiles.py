@@ -24,7 +24,7 @@ TILE_SIZE = 1000.0
 # a re-export keeps them from the previous files, so the enrichment does not have to be re-run after an export
 # (landcover_2023 lives in data/weha-town-landcover-2023.json once slim_town_tiles.py has run; kept here for old tiles)
 ENRICH_TILE_KEYS = ('trees_lidar', 'landcover_2023')
-ENRICH_MANIFEST_KEYS = ('trees_lidar', 'landcover_2023', 'sidewalks_2023', 'pools_courts_2023')
+ENRICH_MANIFEST_KEYS = ('trees_lidar', 'landcover_2023', 'sidewalks_2023', 'pools_courts_2023', 'ring')  # (ring: tools/town_ring.py)
 ENRICH_CREDITS = ('CT ECO / UConn (2023 orthoimagery and lidar surface, CC0 1.0)',)
 SOURCES = {
     'osm': os.path.join(ROOT, 'data', 'weha-town.json'),
@@ -190,6 +190,11 @@ def main():
         old_t=json.load(open(terrain_path))
         if 'detail' in old_t.get('terrain',{}): terrain_out['terrain']=dict(terrain_out['terrain'],detail=old_t['terrain']['detail'])
         if 'detail_source' in old_t: terrain_out['detail_source']=old_t['detail_source']
+        # the grid extended past the town line by town_ring.py (its 'base' window is this source grid, kept as is)
+        ob=old_t.get('terrain',{}).get('base')
+        if ob and all(ob[k]==osm['terrain'][k] for k in ('x0','z0','nx','nz')):
+            terrain_out['terrain']=dict(old_t['terrain'],**({'detail':terrain_out['terrain']['detail']} if 'detail' in terrain_out['terrain'] else {}))
+            terrain_out['credits']=list(dict.fromkeys(terrain_out['credits']+old_t.get('credits',[])))
     with open(terrain_path,'w') as f: json.dump(terrain_out,f,separators=(',',':'))
     rows=[]
     for (ix,iz),tile in sorted(tiles.items()):

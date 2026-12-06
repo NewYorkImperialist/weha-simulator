@@ -367,11 +367,11 @@ export function buildTerrainTile(field, rect, groundTex, step = field.cell) {
 
 // The ground past the streamed tiles: the regional grid on a coarse lattice (aligned to the tiles), plus an apron to
 // the horizon, in the plain ground colour with the same light and fog. setHoles(rects) collapses the tiles a
-// detailed tile is drawing (one draw call; the vertex shader drops triangles whose tile is in the list).
+// detailed tile is drawing (one draw call; the vertex shader drops triangles whose tile is set in a one-texel-a-tile mask).
 // the far ground's colour: a tile's painted lawn (patches, shade, litter, turf) reads about half as bright and less blue than
 // the plain ground colour, so the edge of the loaded tiles showed as a pale band; this matches it
 const FAR_GROUND = () => new THREE.Color(palette.ground).multiply(new THREE.Color(0.5, 0.47, 0.24));
-export function buildFarTerrain(field, tile = 1000, step = 50, maxHoles = 32) {
+export function buildFarTerrain(field, tile = 1000, step = 50) {
   const { grid } = field, x0 = Math.floor(field.x0 / tile) * tile, z0 = Math.floor(field.z0 / tile) * tile;
   const x1 = Math.ceil((field.x0 + field.W) / tile) * tile, z1 = Math.ceil((field.z0 + field.D) / tile) * tile;
   const n = (x1 - x0) / step, m = (z1 - z0) / step, P = [], T = [];
@@ -407,15 +407,20 @@ export function buildFarTerrain(field, tile = 1000, step = 50, maxHoles = 32) {
       const ka = `${rim[k][0]},${rim[k][1]}`, kb = `${rim[k + 1][0]},${rim[k + 1][1]}`;
       [ka, ka, kb, kb, ka, kb].forEach((key, q) => set(i + q, key));
     } }
-  const holes = new Float32Array(maxHoles * 2).fill(1e8);
+  // the holes: one texel per tile of the mesh (1 = a detailed tile is drawn there), one lookup a vertex
+  const ntx = (x1 - x0) / tile, ntz = (z1 - z0) / tile, holeBits = new Uint8Array(ntx * ntz);
+  const holeTex = new THREE.DataTexture(holeBits, ntx, ntz, THREE.RedFormat, THREE.UnsignedByteType); holeTex.needsUpdate = true;
   const mat = new THREE.ShaderMaterial({
     side: THREE.DoubleSide,
-    uniforms: { ...U, uHoles: { value: holes }, uCol: { value: FAR_GROUND() }, uTile: { value: tile / 2 } },
+    uniforms: { ...U, uHoleTex: { value: holeTex }, uHoleRect: { value: new THREE.Vector3(x0, z0, tile) }, uCol: { value: FAR_GROUND() } },
     vertexShader: /* glsl */`
-      attribute vec2 aTile; uniform vec2 uHoles[${maxHoles}];
+      attribute vec2 aTile; uniform sampler2D uHoleTex; uniform vec3 uHoleRect;
       varying vec3 vWorld, vN;
       void main() {
-        for (int i = 0; i < ${maxHoles}; i++) if (distance(aTile, uHoles[i]) < 1.0) { gl_Position = vec4(0.0, 0.0, -2.0, 1.0); return; }
+        if (aTile.x < 1e6) {
+          ivec2 c = ivec2(floor((aTile - uHoleRect.xy) / uHoleRect.z));
+          if (texelFetch(uHoleTex, c, 0).r > 0.5) { gl_Position = vec4(0.0, 0.0, -2.0, 1.0); return; }
+        }
         vWorld = position; vN = normal; gl_Position = projectionMatrix * (viewMatrix * vec4(position, 1.0));
       }`,
     fragmentShader: /* glsl */`${LIGHT}${FOG}
@@ -430,6 +435,10 @@ export function buildFarTerrain(field, tile = 1000, step = 50, maxHoles = 32) {
       }`,
   });
   const mesh = new THREE.Mesh(geo, mat); mesh.frustumCulled = false; mesh.matrixAutoUpdate = false; mesh.name = 'far-terrain';
-  const setHoles = rects => { holes.fill(1e8); rects.slice(0, maxHoles).forEach(([a, b, c, d], i) => { holes[i * 2] = (a + c) / 2; holes[i * 2 + 1] = (b + d) / 2; }); };
+  const setHoles = rects => {
+    holeBits.fill(0);
+    for (const [a, b, c, d] of rects) { const i = Math.floor(((a + c) / 2 - x0) / tile), j = Math.floor(((b + d) / 2 - z0) / tile); if (i >= 0 && j >= 0 && i < ntx && j < ntz) holeBits[j * ntx + i] = 255; }
+    holeTex.needsUpdate = true;
+  };
   return { mesh, setHoles };
 }

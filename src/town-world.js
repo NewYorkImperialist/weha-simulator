@@ -19,6 +19,8 @@
 // Tiers: desktop keeps tiles within 1000 m of the player (the 3x3 around you), 10 m terrain lattice, 1.5 px/m ground
 // paint, 5 ms of build work a frame; phones 650 m (4-6 tiles), 20 m lattice, 1 px/m, 3 ms, canvas scale <= 1.5.
 // ?tiles=<metres> overrides the window, ?scale=<x> the canvas scale.
+// Past the town line: town-ring.js streams a cheap scenery ring (the neighbours' roads, buildings and trees; never walked)
+// in the build time the tiles leave over, once you are within range of it.
 // Loading: index.html starts the manifest, terrain, Center and boundary downloads before the modules load; tile data is
 // fetched in the order the builds need it (the nearest tile's ring first). The title waits only for the tiles within
 // tier.first (500 m) of the start (fetching only their rings until then); the rest of the window builds behind the title
@@ -44,6 +46,7 @@ import { setPlace } from './hud.js';
 import { LANDMARKS, buildLandmarks, buildLandmarksSteps, clearTreesOf } from './landmarks/index.js';
 import { Grid, inside, toPts, area } from './geom.js';
 import { farLevels } from './lod.js';
+import { createRing } from './town-ring.js';
 
 const TILE = 1000, MARGIN = 40, MAX_FETCHES = 4, EDGE = 30; // EDGE: the ground rim (m) a neighbour's litter may reach into
 // on the road? from a tile's surface field bytes (roads.js: r = distance to the carriageway, -6..10 m in 8 bits)
@@ -80,6 +83,10 @@ export async function runTownWorld({ canvas, bar }) {
   ]);
   if (!manifestRes.ok || !terrainRes.ok || !centerRes.ok || !boundaryRes.ok) fail('Could not load town tiles, Center source, or municipal boundary.');
   const [manifest, terrainData, centerData, boundaryData] = await Promise.all([manifestRes.json(), terrainRes.json(), centerRes.json(), boundaryRes.json()]);
+  { // the regional grid as tools/town_ring.py packs it (hd: decimetres, each minus the value a row above)
+    const t = terrainData.terrain;
+    if (t.hd && !t.h) { const n = t.nx, d = Int32Array.from(t.hd); for (let i = n; i < d.length; i++) d[i] += d[i - n]; t.h = Float64Array.from(d, v => v / 10); }
+  }
   const field = makeLatticeField(terrainData.terrain, tier.lattice), { heightAt } = field;
   const manifestTiles = new Map(manifest.tiles.map(t => [t.tile_id, t]));
 
@@ -136,6 +143,9 @@ export async function runTownWorld({ canvas, bar }) {
   // switches to fewer lumps close to where its trees do (town woods: 2.0M -> 1.2M triangles, -1.2 ms GPU on desktop)
   const tq = new URLSearchParams(location.search).get('treelod');
   const treeR = createTreeRenderer({ farCell: 1000 / 6, far: tier.trees, lod: tq !== '0', farLod: [220, 450] }); scene.add(treeR.group);
+  // the ring's trees (town-ring.js): the same prototypes and look in a renderer of their own: 500 m far cells (the town's
+  // 1/6 tile cells cost ~70 draw calls a ring tile), the one- and three-lump blobs sooner (120 / 250 m), small near caps
+  const ringTrees = createTreeRenderer({ farCell: 500, far: tier.trees, farLod: [120, 250], caps: new Array(7).fill(mobile ? 200 : 400) }); scene.add(ringTrees.group);
   const streetMat = solidMaterial(), grassClock = { value: 0 };
   const styleTransform = townToCenter;
 
@@ -458,6 +468,11 @@ export async function runTownWorld({ canvas, bar }) {
   { let any = false; player.rig.traverse(o => { if (o.castShadow) any = true; }); if (!any) player.rig.traverse(o => { if (o.isMesh) o.castShadow = true; }); }
   let shadows = null;
   shadows = createShadows({ renderer, scene, camera, sunDir: U.uSunDir.value, heightAt, dynamic: [player.rig], mobile });
+  // ---- scenery past the town line (town-ring.js): the neighbours' roads, buildings and trees, looked at, never walked (?ring=0: off)
+  const ring = createRing({ ring: params.get('ring') === '0' ? null : manifest.ring, base: 'data/tiles/weha-town/', heightAt, terrain: terrainData.terrain, farStep: mobile ? 100 : 50,
+    townTile: id => { const [ix, iz] = id.match(/x([+-]\d+)_z([+-]\d+)/).slice(1).map(Number); return manifestTiles.has(id) || tileCovered(rectOf(ix, iz)); },
+    treeR: ringTrees, styleTransform, mobile, shadows, range: tier.load, keep: tier.keep - tier.load });
+  scene.add(ring.group);
   const post = createPost({ renderer, scene, camera, mobile, before: () => shadows.render(player.pos) });
   const resize = () => { const w = innerWidth || 1280, h = innerHeight || 800; renderer.setSize(w, h); camera.aspect = w / h; camera.updateProjectionMatrix(); post.resize(w, h); };
   addEventListener('resize', resize); resize();
@@ -508,9 +523,11 @@ export async function runTownWorld({ canvas, bar }) {
     if (fc) { camera.position.set(...fc.pos); camera.lookAt(...fc.at); }
     const P = [performance.now()]; // per-part times of the slowest frame (debug: toolkit.town.stats.slow)
     plan(player.pos.x, player.pos.z); P.push(performance.now());
-    pump(!loaded ? 45 : document.body.classList.contains('in-game') ? tier.budget : 10); P.push(performance.now()); // (behind the title: more a frame)
+    const budget = !loaded ? 45 : document.body.classList.contains('in-game') ? tier.budget : 10; // (behind the title: more a frame)
+    pump(budget);
+    ring.plan(player.pos.x, player.pos.z); ring.pump(budget - (performance.now() - P[1])); P.push(performance.now()); // (the ring: what the town's builds leave)
     grassClock.value += dt; poolClock.value += dt;
-    sky.update(camera.position); treeR.update(camera.position); P.push(performance.now());
+    sky.update(camera.position); treeR.update(camera.position); ringTrees.update(camera.position); P.push(performance.now());
     for (const T of tiles.values()) if (T.built) { T.built.streets.update?.(camera.position); T.built.grass.update(dt, player.pos, camera); }
     P.push(performance.now());
     landmarkRoot.visible = [...tiles.values()].some(T => T.built && hits(centerBox, T.rect));
@@ -554,7 +571,7 @@ export async function runTownWorld({ canvas, bar }) {
   installDebug({ renderer, frame, player, heightAt, info });
   const tk = globalThis.toolkit;
   tk.map = minimap; tk.shadows = shadows; tk.townStats = tileStats;
-  tk.town = { tiles, stats, tileStats, lod: () => [...lmLods].map(L => L.stats), lodQ,
+  tk.town = { tiles, stats, tileStats, ring, ringTrees, lod: () => [...lmLods].map(L => L.stats), lodQ,
     landmarks: () => [...tiles.values()].filter(T => T.built?.landmarks).flatMap(T => T.built.landmarks.stats.landmarks), resetFrames: () => { stats.frames.length = 0; worst = 0; stats.maxStep = 0; },
     // resolves once every tile in the window is built (the frame loop must be running)
     ready: (timeout = 60000) => new Promise(res => { const t0 = performance.now(); const poll = () => { const ok = [...desired].every(id => tiles.get(id)?.built || ['none', 'error'].includes(tiles.get(id)?.state)); if (ok || performance.now() - t0 > timeout) res(ok); else setTimeout(poll, 50); }; poll(); }) };
