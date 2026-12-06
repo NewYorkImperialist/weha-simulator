@@ -229,3 +229,8 @@ only as spatial input.
   bed layout approximated from ortho + text sources (no ground photos). PARK_CENTER (Quaker Lane store, Knight Hall,
   Butler Florist) also draws on `/`. Clean worktree: no errors, no landmark warnings, glError 0; default spawn
   6.4 / 4.8 ms; agent quiet-machine benches 6.2-8.1 desktop / 3.4-4.4 phone along the corridor.
+- 2026-12-06, stage 4 east corridors (local): town-east-*.js (makeEA on makeSM; EAST), 49 builders on Albany Ave
+  east, Prospect Ave / Kane St, New Park Ave and the Boulevard at Prospect (93k tris total). Facades guessed. All build
+  without warnings; default route unchanged. Agent benches desktop 5.1-8.1 / phone 3.6-5.1 ms.
+  Known gap: Prospect Plaza (Kane St) parking reads as lawn on the town route; ortho paving missed it. Residence 2
+  "possible spurious tree" checked against the owner's screenshot: it is the real Japanese maple, kept.
