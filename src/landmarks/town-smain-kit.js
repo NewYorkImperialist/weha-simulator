@@ -86,9 +86,9 @@ export function makeSM(ctx) {
   // a small-paned colonial sash (12-over-12 look): white frame, glass, two muntins each way, a slim head casing
   function colonialWin(E, c, w, y0, y1, { d = 0, frame = SM.white, glass = '#2f3946', casing = null } = {}) {
     E.box(c - w / 2 - 0.12, c + w / 2 + 0.12, y0 - 0.1, y1 + 0.16, -0.08, d + 0.05, casing ?? frame);
-    E.plane(c - w / 2, c + w / 2, y0, y1, d + 0.07, glass);
-    for (const f of [1 / 3, 2 / 3]) E.plane(c - w / 2 + w * f - 0.025, c - w / 2 + w * f + 0.025, y0, y1, d + 0.08, frame);
-    for (const f of [0.25, 0.5, 0.75]) E.plane(c - w / 2, c + w / 2, y0 + (y1 - y0) * f - (f === 0.5 ? 0.04 : 0.02), y0 + (y1 - y0) * f + (f === 0.5 ? 0.04 : 0.02), d + 0.08, frame);
+    E.plane(c - w / 2, c + w / 2, y0, y1, d + 0.1, glass);   // (5 cm clear of the casing, muntins 5 cm off the glass)
+    for (const f of [1 / 3, 2 / 3]) E.plane(c - w / 2 + w * f - 0.025, c - w / 2 + w * f + 0.025, y0, y1, d + 0.15, frame);
+    for (const f of [0.25, 0.5, 0.75]) E.plane(c - w / 2, c + w / 2, y0 + (y1 - y0) * f - (f === 0.5 ? 0.04 : 0.02), y0 + (y1 - y0) * f + (f === 0.5 ? 0.04 : 0.02), d + 0.15, frame);
   }
 
   // A Colonial Revival steeple standing at (x, z), its square base from y0 to y1 (half width a), rotated by ang (the

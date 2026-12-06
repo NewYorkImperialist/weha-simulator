@@ -76,24 +76,25 @@ export function makeFA(ctx) {
   function lancet(E, c, w, y0, ys, d, col) { return B.add(lancetGeo(w, ys - y0).translate(-c, y0, d).applyMatrix4(basis(E)), col); }
   // a Gothic window: stone surround, glass, a mullion (and transom bars for tall ones), a sill
   function gothic(E, c, w, y0, ys, { glass = FA.stained, frame = FA.castStone, d = 0, mull = true, surround = 0.3 } = {}) {
-    if (surround) lancet(E, c, w + surround * 2, y0 - surround * 0.5, ys, d + 0.02, frame);
-    lancet(E, c, w, y0, ys, d + 0.05, glass);
-    if (mull && w > 0.9) E.box(c - 0.05, c + 0.05, y0, ys + w * 0.75, d, d + 0.09, frame);
-    if (ys - y0 > 3) for (let y = y0 + 1.6; y < ys - 0.3; y += 1.6) E.box(c - w / 2, c + w / 2, y - 0.04, y + 0.04, d, d + 0.08, frame);
+    // (surround 5 cm off the wall, glass 5 cm off the surround, bars 5 cm off the glass: 2-3 cm steps z-fought)
+    if (surround) lancet(E, c, w + surround * 2, y0 - surround * 0.5, ys, d + 0.05, frame);
+    lancet(E, c, w, y0, ys, d + 0.1, glass);
+    if (mull && w > 0.9) E.box(c - 0.05, c + 0.05, y0, ys + w * 0.75, d, d + 0.15, frame);
+    if (ys - y0 > 3) for (let y = y0 + 1.6; y < ys - 0.3; y += 1.6) E.box(c - w / 2, c + w / 2, y - 0.04, y + 0.04, d, d + 0.15, frame);
     E.box(c - w / 2 - surround - 0.1, c + w / 2 + surround + 0.1, y0 - 0.3, y0 - 0.05, -0.1, d + 0.18, frame);
   }
   // a rose window: stone ring, glass disc, spokes
   function rose(E, c, y, r, { glass = FA.stained, frame = FA.castStone, d = 0, spokes = 8 } = {}) {
     const M = basis(E);
-    B.add(new THREE.CircleGeometry(r + 0.35, 16).translate(-c, y, d + 0.02).applyMatrix4(M), frame);
-    B.add(new THREE.CircleGeometry(r, 16).translate(-c, y, d + 0.05).applyMatrix4(M), glass);
-    for (let i = 0; i < spokes / 2; i++) B.add(new THREE.PlaneGeometry(2 * r, 0.09).rotateZ(i * Math.PI * 2 / spokes).translate(-c, y, d + 0.07).applyMatrix4(M), frame);
-    B.add(new THREE.CircleGeometry(r * 0.3, 8).translate(-c, y, d + 0.08).applyMatrix4(M), frame);
+    B.add(new THREE.CircleGeometry(r + 0.35, 16).translate(-c, y, d + 0.05).applyMatrix4(M), frame);
+    B.add(new THREE.CircleGeometry(r, 16).translate(-c, y, d + 0.1).applyMatrix4(M), glass);
+    for (let i = 0; i < spokes / 2; i++) B.add(new THREE.PlaneGeometry(2 * r, 0.09).rotateZ(i * Math.PI * 2 / spokes).translate(-c, y, d + 0.15).applyMatrix4(M), frame);
+    B.add(new THREE.CircleGeometry(r * 0.3, 8).translate(-c, y, d + 0.2).applyMatrix4(M), frame);
   }
   // a door in a pointed or flat-headed opening, with a stone surround
   function portal(E, c, w, h, { col = FA.door, frame = FA.castStone, pointed = true, d = 0 } = {}) {
-    if (pointed) { lancet(E, c, w + 0.8, -0.1, h - w * 0.5, d + 0.02, frame); lancet(E, c, w, 0, h - w * 0.5 - 0.1, d + 0.06, col); }
-    else { E.box(c - w / 2 - 0.4, c + w / 2 + 0.4, -0.1, h + 0.45, -0.1, d + 0.12, frame); E.plane(c - w / 2, c + w / 2, 0, h, d + 0.14, col); }
+    if (pointed) { lancet(E, c, w + 0.8, -0.1, h - w * 0.5, d + 0.05, frame); lancet(E, c, w, 0, h - w * 0.5 - 0.1, d + 0.1, col); }
+    else { E.box(c - w / 2 - 0.4, c + w / 2 + 0.4, -0.1, h + 0.45, -0.1, d + 0.12, frame); E.plane(c - w / 2, c + w / 2, 0, h, d + 0.17, col); }
   }
 
   // ---- masonry

@@ -37,9 +37,11 @@ export function makeUJ(ctx) {
 
   // ---- windows. E edge frame, centre s = c, width w, glass y0..y1, d = wall offset
   function win(E, c, w, y0, y1, { d = 0, frame = UJ.white, glass = UJ.glass, muntin = true, sill = false } = {}) {
-    E.plane(c - w / 2 - 0.14, c + w / 2 + 0.14, y0 - 0.16, y1 + 0.16, d + 0.02, frame);
-    E.plane(c - w / 2, c + w / 2, y0, y1, d + 0.09, glass); // 7 cm clear of the surround: 2 cm flickered from ~30 m
-    if (muntin) { E.plane(c - 0.04, c + 0.04, y0, y1, d + 0.12, frame); const ym = y0 + (y1 - y0) * 0.55; E.plane(c - w / 2, c + w / 2, ym - 0.04, ym + 0.04, d + 0.12, frame); }
+    // layers >= 5 cm apart (surround 5 cm off the wall, glass 6 cm off the surround, muntins 5 cm off the glass): at town
+    // coordinates 1.5-2 cm layers fought from ~30 m (the glass 2 cm off the surround, then the surround 2 cm off the brick)
+    E.plane(c - w / 2 - 0.14, c + w / 2 + 0.14, y0 - 0.16, y1 + 0.16, d + 0.05, frame);
+    E.plane(c - w / 2, c + w / 2, y0, y1, d + 0.11, glass);
+    if (muntin) { E.plane(c - 0.04, c + 0.04, y0, y1, d + 0.16, frame); const ym = y0 + (y1 - y0) * 0.55; E.plane(c - w / 2, c + w / 2, ym - 0.04, ym + 0.04, d + 0.16, frame); }
     if (sill) E.box(c - w / 2 - 0.2, c + w / 2 + 0.2, y0 - 0.3, y0 - 0.12, -0.1, d + 0.14, UJ.lime);
   }
   // rows of windows: storeys [[y0, y1], ...]; skip(i, k, n) -> true leaves a bay blank
@@ -95,8 +97,8 @@ export function makeUJ(ctx) {
       K.add(g.applyMatrix4(m), col);
     }
     if (oculus) { const M = new THREE.Matrix4().makeBasis(new THREE.Vector3(-E.ux, 0, -E.uz), new THREE.Vector3(0, 1, 0), new THREE.Vector3(E.nx, 0, E.nz)).setPosition(mx, y + rise * 0.42, mz);
-      K.add(new THREE.CircleGeometry(oculus + 0.18, 12).translate(0, 0, d + 0.03).applyMatrix4(M), UJ.lime);
-      K.add(new THREE.CircleGeometry(oculus, 12).translate(0, 0, d + 0.06).applyMatrix4(M), UJ.glass); }
+      K.add(new THREE.CircleGeometry(oculus + 0.18, 12).translate(0, 0, d + 0.05).applyMatrix4(M), UJ.lime);
+      K.add(new THREE.CircleGeometry(oculus, 12).translate(0, 0, d + 0.1).applyMatrix4(M), UJ.glass); }
   }
   // a portico in front of edge frame E: n columns across s0..s1, depth dp, columns from y0 to yt, entablature,
   // a pediment (rise) and a roof back to the wall
@@ -126,9 +128,9 @@ export function makeUJ(ctx) {
     }
     if (clock) for (let k = 0; k < 4; k++) {
       const a = ang + k * Math.PI / 2, nx = Math.sin(a), nz = Math.cos(a);
-      K.add(new THREE.CircleGeometry(s * 0.62, 14).rotateY(a).translate(x + nx * (s + 0.02), y + base * 0.5, z + nz * (s + 0.02)), '#f4f2ea');
-      K.add(new THREE.CircleGeometry(s * 0.66, 14).rotateY(a).translate(x + nx * (s + 0.01), y + base * 0.5, z + nz * (s + 0.01)), UJ.charcoal);
-      K.add(new THREE.PlaneGeometry(0.08, s * 0.5).translate(0, s * 0.2, 0).rotateY(a).translate(x + nx * (s + 0.04), y + base * 0.5, z + nz * (s + 0.04)), UJ.charcoal);
+      K.add(new THREE.CircleGeometry(s * 0.62, 14).rotateY(a).translate(x + nx * (s + 0.09), y + base * 0.5, z + nz * (s + 0.09)), '#f4f2ea');
+      K.add(new THREE.CircleGeometry(s * 0.66, 14).rotateY(a).translate(x + nx * (s + 0.04), y + base * 0.5, z + nz * (s + 0.04)), UJ.charcoal);
+      K.add(new THREE.PlaneGeometry(0.08, s * 0.5).translate(0, s * 0.2, 0).rotateY(a).translate(x + nx * (s + 0.13), y + base * 0.5, z + nz * (s + 0.13)), UJ.charcoal);
     }
     const yb = y + base + 0.35, rb = s * 0.78, seg = octagon ? 8 : 4;
     K.cyl(x, z, rb, rb, yb, yb + belfry, col, seg);
@@ -152,17 +154,19 @@ export function makeUJ(ctx) {
     const dIn = run * 0.35, y = eave + rise * 0.35 - 0.2;
     E.bays(s0, s1, (s1 - s0) / n, c => {
       E.box(c - w / 2, c + w / 2, y - 0.6, y + h, -dIn - 1.0, -dIn + 0.1, col);
-      E.plane(c - w / 2 + 0.25, c + w / 2 - 0.25, y, y + h - 0.35, -dIn + 0.12, UJ.glass);
+      E.plane(c - w / 2 + 0.25, c + w / 2 - 0.25, y, y + h - 0.35, -dIn + 0.16, UJ.glass); // 6 cm off the dormer face (2 cm fought)
       const [ox, oz] = E.at(c, -dIn - 1.0);
       K.gable([ox, oz], [E.nx, E.nz], [E.ux, E.uz], 1.15, w, y + h, y + h + 0.7, roof, col, 0.12, [false, true]);
     });
   }
   // A gabled hall on the world box x0..x1, z0..z1 of frame fr, ridge along 'x' or 'z'. Sides get the cornice and
   // windows, each gable end a white raking pediment (oculus optional). Ends covered by `others` get no pediment.
+  // skin: [y, col] = a ground storey in another material (stone) up to y: the wall itself changes colour there (a skin
+  // box a centimetre or two off the brick z-fought from ~30 m)
   function gableHall(fr, x0, z0, x1, z1, { along = 'x', eave, ridge, n = 3, wall = UJ.brick, roofCol = UJ.slate, trim = UJ.lime, base = 0.9,
-    bay = 3.2, w = 1.3, oculus = 0.6, quoins = true, dress = null, others = [], ov = 0.35, endWindows = true } = {}) {
+    bay = 3.2, w = 1.3, oculus = 0.6, quoins = true, dress = null, others = [], ov = 0.35, endWindows = true, skin = null } = {}) {
     const r = fr.rect(x0, z0, x1, z1);
-    K.prism(r, K.foot, eave, wall);
+    if (skin) { K.prism(r, K.foot, skin[0], skin[1]); K.prism(r, skin[0], eave, wall); } else K.prism(r, K.foot, eave, wall);
     const ax = along === 'x', o = fr.P(ax ? x0 : (x0 + x1) / 2, ax ? (z0 + z1) / 2 : z0);
     const u = ax ? [1, 0] : [0, 1], v = ax ? [0, 1] : [1, 0], L = ax ? x1 - x0 : z1 - z0, Wd = ax ? z1 - z0 : x1 - x0;
     K.gable(o, u, v, L, Wd, eave, ridge, roofCol, wall, ov, [false, false]);

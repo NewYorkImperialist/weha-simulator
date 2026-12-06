@@ -122,15 +122,16 @@ export function makeSchool(ctx, spec) {
   const gAt = (E, s) => { const [x, z] = E.at(s, 1.2); return gy(x, z); };
 
   // a bank of windows: frame, glass, mullions, a transom, sill (a few planes; reads as a 1920s classroom bank or a
-  // 1950s aluminium band depending on colours)
+  // 1950s aluminium band depending on colours). Layers 5-6 cm apart (frame 5 cm off the wall, glass 11, bars 16): the
+  // old 1.5 cm steps z-fought from ~30 m at town coordinates.
   function bank(E, a, c, y0, y1, o = {}) {
     if (c - a < 0.8) return;
     const fr = o.frame ?? S.frame, gl = o.glass ?? S.glass, step = o.mull ?? S.mull;
-    E.plane(a - 0.12, c + 0.12, y0 - 0.1, y1 + 0.12, 0.015, fr);
-    E.plane(a, c, y0, y1, 0.03, gl);
+    E.plane(a - 0.12, c + 0.12, y0 - 0.1, y1 + 0.12, 0.05, fr);
+    E.plane(a, c, y0, y1, 0.11, gl);
     const n = Math.max(1, Math.round((c - a) / step));
-    for (let i = 1; i < n; i++) { const s = a + (c - a) * i / n; E.plane(s - 0.05, s + 0.05, y0, y1, 0.045, fr); }
-    if (y1 - y0 > 1.5) { const yt = y0 + (y1 - y0) * (o.transom ?? 0.72); E.plane(a, c, yt - 0.05, yt + 0.05, 0.046, fr); }
+    for (let i = 1; i < n; i++) { const s = a + (c - a) * i / n; E.plane(s - 0.05, s + 0.05, y0, y1, 0.16, fr); }
+    if (y1 - y0 > 1.5) { const yt = y0 + (y1 - y0) * (o.transom ?? 0.72); E.plane(a, c, yt - 0.05, yt + 0.05, 0.16, fr); }
     E.box(a - 0.15, c + 0.15, y0 - 0.2, y0 - 0.04, -0.05, 0.14, o.sill ?? S.band);
   }
   // window groups along a free stretch: groups of ~bay metres between piers
@@ -140,7 +141,7 @@ export function makeSchool(ctx, spec) {
     const n = Math.max(1, Math.round((c - a - gap) / (bay + gap))), w = (c - a - gap) / n;
     for (let i = 0; i < n; i++) {
       const g0 = a + gap + i * w, g1 = a + (i + 1) * w;
-      if (S.spandrel && !o.noSpandrel) E.plane(g0 - 0.12, g1 + 0.12, y0 - 0.95, y0 - 0.12, 0.012, S.spandrel);
+      if (S.spandrel && !o.noSpandrel) E.plane(g0 - 0.12, g1 + 0.12, y0 - 0.95, y0 - 0.12, 0.05, S.spandrel);
       bank(E, g0, g1, y0, y1, o);
     }
   }
@@ -153,11 +154,11 @@ export function makeSchool(ctx, spec) {
   function entrance(E, s, d, g) {
     const w = d.w, s0 = s - w / 2, s1 = s + w / 2, H = d.h ?? 2.9;
     E.box(s0 - 0.35, s1 + 0.35, g - 0.6, g + 0.15, -0.1, 1.6, SC.conc);            // landing / steps
-    E.plane(s0 - 0.25, s1 + 0.25, g + 0.15, g + H + 0.25, 0.02, d.frameCol ?? SC.aluDark);
-    E.plane(s0, s1, g + 0.15, g + H, 0.035, SC.glass);
+    E.plane(s0 - 0.25, s1 + 0.25, g + 0.15, g + H + 0.25, 0.05, d.frameCol ?? SC.aluDark);
+    E.plane(s0, s1, g + 0.15, g + H, 0.11, SC.glass);
     const n = Math.max(2, Math.round(w / 0.95));
-    for (let i = 1; i < n; i++) { const c = s0 + w * i / n; E.plane(c - 0.05, c + 0.05, g + 0.15, g + H, 0.05, d.frameCol ?? SC.aluDark); }
-    E.plane(s0, s1, g + 2.25, g + 2.33, 0.05, d.frameCol ?? SC.aluDark);
+    for (let i = 1; i < n; i++) { const c = s0 + w * i / n; E.plane(c - 0.05, c + 0.05, g + 0.15, g + H, 0.16, d.frameCol ?? SC.aluDark); }
+    E.plane(s0, s1, g + 2.25, g + 2.33, 0.16, d.frameCol ?? SC.aluDark);
     if (d.style === 'classic') {
       // cast-stone surround: pilasters, entablature, a pediment
       const tc = SC.cast, yt = g + H + 0.3;
@@ -171,7 +172,7 @@ export function makeSchool(ctx, spec) {
       E.box(s - cw / 2, s + cw / 2, yc, yc + 0.45, -0.1, dep, col);
       E.plane(s - cw / 2 + 0.1, s + cw / 2 - 0.1, yc - 0.01, yc + 0.01, 0.2, SC.white);
       for (const sd of [-1, 1]) E.box(s + sd * (cw / 2 - 0.35) - 0.11, s + sd * (cw / 2 - 0.35) + 0.11, g - 0.3, yc, dep - 0.45, dep - 0.23, col);
-      if (d.label) letters(E, d.label, s, yc + 0.09, Math.min(0.28, (cw - 0.6) / d.label.length / 0.9), d.labelCol ?? SC.white, dep + 0.01, 0.045);
+      if (d.label) letters(E, d.label, s, yc + 0.09, Math.min(0.28, (cw - 0.6) / d.label.length / 0.9), d.labelCol ?? SC.white, dep + 0.05, 0.045);
     }
   }
 
@@ -183,7 +184,7 @@ export function makeSchool(ctx, spec) {
     // entrances and lettering on this wall
     const myDoors = [], cuts = [];
     for (const d of doors) { if (d.done) continue; const s = onEdge(E, d.p); if (s !== null && top.some(([a, c]) => s > a - 0.5 && s < c + 0.5)) { d.done = true; myDoors.push([s, d]); cuts.push([s - d.w / 2 - (d.style === 'classic' ? 1.6 : 1.2), s + d.w / 2 + (d.style === 'classic' ? 1.6 : 1.2)]); } }
-    for (const tx of texts) { if (tx.done) continue; const s = onEdge(E, tx.p); if (s !== null) { tx.done = true; const g = gAt(E, s); tx.lines.forEach((ln, i) => letters(E, ln, s, g + (tx.y ?? b.h - 1.1 - (S.copH ?? 0.6)) - i * tx.h * 1.45, tx.h, tx.col ?? SC.white, tx.d ?? 0.03)); if (tx.board) E.plane(s - tx.board / 2, s + tx.board / 2, g + (tx.y ?? b.h - 1.7) - (tx.lines.length - 1) * tx.h * 1.45 - 0.3, g + (tx.y ?? b.h - 1.7) + tx.h + 0.3, (tx.d ?? 0.03) - 0.01, tx.board_col ?? SC.navy); } }
+    for (const tx of texts) { if (tx.done) continue; const s = onEdge(E, tx.p); if (s !== null) { tx.done = true; const g = gAt(E, s); tx.lines.forEach((ln, i) => letters(E, ln, s, g + (tx.y ?? b.h - 1.1 - (S.copH ?? 0.6)) - i * tx.h * 1.45, tx.h, tx.col ?? SC.white, tx.d ?? 0.03)); if (tx.board) E.plane(s - tx.board / 2, s + tx.board / 2, g + (tx.y ?? b.h - 1.7) - (tx.lines.length - 1) * tx.h * 1.45 - 0.3, g + (tx.y ?? b.h - 1.7) + tx.h + 0.3, (tx.d ?? 0.03) - 0.05, tx.board_col ?? SC.navy); } }
     for (const [r0, r1] of top) {
       if (r1 - r0 < 1.5) continue;
       const mid = (r0 + r1) / 2, g = Math.min(gAt(E, mid), b.h - 2.6), vh = b.h - g;
@@ -208,7 +209,7 @@ export function makeSchool(ctx, spec) {
         if (k === 0) runs = minus(runs, cuts);
         for (const [a, c] of runs) {
           if (b.kind === 'office') E.bays(a, c, 3.4, cc => {   // punched windows, three planes each
-            E.plane(cc - 0.85, cc + 0.85, y0 - 0.22, y1 + 0.1, 0.015, S.band); E.plane(cc - 0.72, cc + 0.72, y0, y1, 0.03, S.glass); E.plane(cc - 0.05, cc + 0.05, y0, y1, 0.045, S.frame); });
+            E.plane(cc - 0.85, cc + 0.85, y0 - 0.22, y1 + 0.1, 0.05, S.band); E.plane(cc - 0.72, cc + 0.72, y0, y1, 0.11, S.glass); E.plane(cc - 0.05, cc + 0.05, y0, y1, 0.16, S.frame); });
           else groups(E, a, c, y0, y1);
         }
         if (S.cornice && k > 0) for (const [a, c] of runsAt(y0 - 0.4)) if (c > r0 && a < r1) E.box(Math.max(a, r0), Math.min(c, r1), y0 - 0.75, y0 - 0.5, -0.1, 0.07, S.band);
@@ -253,8 +254,8 @@ export function makeSchool(ctx, spec) {
     const lh = Math.min(hgt, 1.0 / lines.length / 1.5);
     for (const sd of [1, -1]) {
       const E = faceFrame(x + dir[0] / Math.hypot(...dir) * 0.35 * sd, z + dir[1] / Math.hypot(...dir) * 0.35 * sd, [dir[0] * sd, dir[1] * sd], W / 2);
-      E.plane(0.35, W - 0.35, g + 0.35, g + 1.55, 0.005, panel);
-      lines.forEach((ln, i) => { const hh = Math.min(lh * (i === 0 ? 1.15 : 0.85), (W - 1.1) / (ln.length * 0.9)); letters(E, ln, W / 2, g + 1.55 - 0.32 - (i + 1) * lh * 1.25 + 0.1, hh, txt, 0.01, Math.max(0.035, hh * 0.13)); });
+      E.plane(0.35, W - 0.35, g + 0.35, g + 1.55, 0.05, panel);   // 5 cm off the brick (0.5 cm z-fought), letters on it
+      lines.forEach((ln, i) => { const hh = Math.min(lh * (i === 0 ? 1.15 : 0.85), (W - 1.1) / (ln.length * 0.9)); letters(E, ln, W / 2, g + 1.55 - 0.32 - (i + 1) * lh * 1.25 + 0.1, hh, txt, 0.1, Math.max(0.035, hh * 0.13)); });
     }
     // a low planting bed in front of the sign
     { const l = Math.hypot(dir[0], dir[1]); K.box(x + dir[0] / l * 1.3, g - 0.3, z + dir[1] / l * 1.3, W + 1, 0.42, 1.4, SC.mulch, yaw); }

@@ -97,9 +97,9 @@ export function makeEA(ctx) {
   function entry(E, s0, s1, y, { d = 1.2, col = EA.white, name = '', textCol = EA.red, textH = 1.3, glassH = 3.2, band = null } = {}) {
     E.box(s0, s1, K.foot, y, -0.3, d, col);
     E.box(s0 - 0.15, s1 + 0.15, y - 0.35, y + 0.1, -0.3, d + 0.15, band ?? col);
-    E.plane(s0 + 0.8, s1 - 0.8, 0.05, glassH, d + 0.02, EA.glassDark);
+    E.plane(s0 + 0.8, s1 - 0.8, 0.05, glassH, d + 0.06, EA.glassDark);   // (6 cm off the block: 2 cm z-fought)
     E.box(s0 + 0.6, s1 - 0.6, glassH, glassH + 0.25, d - 0.1, d + 0.6, EA.charcoal);
-    if (name) K.text(E, (s0 + s1) / 2, glassH + 0.9, name, { h: textH, col: textCol, d: d + 0.03, w: s1 - s0 - 1.2 });
+    if (name) K.text(E, (s0 + s1) / 2, glassH + 0.9, name, { h: textH, col: textCol, d: d + 0.06, w: s1 - s0 - 1.2 });
   }
 
   // the wall in list E nearest the world point (x, z) (within `reach` m of it) and the point's s along that wall

@@ -26,14 +26,15 @@ export const PR = {
 export function makePR(ctx) {
   const K = makeEA(ctx);
 
-  // win / winRows / block as in town-usj-kit.js, but with the glass 7 cm (not 2 cm) proud of its white surround: at
-  // 30-80 m the 2 cm layers fought and white triangles cut through the panes (Zachs CSB, every block() window row).
+  // win / winRows / block as in town-usj-kit.js (same depths: surround 5 cm off the wall, glass 6 cm off the surround,
+  // muntins 5 cm off the glass): at 30-80 m 2 cm layers fought and white triangles cut through the panes (Zachs CSB,
+  // every block() window row), and the surround 2 cm off the wall broke up into the brick.
   // Assigned onto K so this kit's own helpers and every builder on makePR / makeTB / makeEX get them.
   const UJ = K.UJ;
   K.win = function win(E, c, w, y0, y1, { d = 0, frame = UJ.white, glass = UJ.glass, muntin = true, sill = false } = {}) {
-    E.plane(c - w / 2 - 0.14, c + w / 2 + 0.14, y0 - 0.16, y1 + 0.16, d + 0.02, frame);
-    E.plane(c - w / 2, c + w / 2, y0, y1, d + 0.09, glass);
-    if (muntin) { E.plane(c - 0.04, c + 0.04, y0, y1, d + 0.12, frame); const ym = y0 + (y1 - y0) * 0.55; E.plane(c - w / 2, c + w / 2, ym - 0.04, ym + 0.04, d + 0.12, frame); }
+    E.plane(c - w / 2 - 0.14, c + w / 2 + 0.14, y0 - 0.16, y1 + 0.16, d + 0.05, frame);
+    E.plane(c - w / 2, c + w / 2, y0, y1, d + 0.11, glass);
+    if (muntin) { E.plane(c - 0.04, c + 0.04, y0, y1, d + 0.16, frame); const ym = y0 + (y1 - y0) * 0.55; E.plane(c - w / 2, c + w / 2, ym - 0.04, ym + 0.04, d + 0.16, frame); }
     if (sill) E.box(c - w / 2 - 0.2, c + w / 2 + 0.2, y0 - 0.3, y0 - 0.12, -0.1, d + 0.14, UJ.lime);
   };
   K.winRows = function winRows(E, s0, s1, storeys, { bay = 3.2, w = 1.3, skip = null, ...o } = {}) {

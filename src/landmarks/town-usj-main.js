@@ -18,15 +18,15 @@ import { makeUJ, UJ } from './town-usj-kit.js';
 export function mcdonough(ctx) {
   const K = makeUJ(ctx), fr = K.frame(2300, -2035);
   const E0 = 14.9, stone = 4.3;
-  const stoneSkin = e => e.box(-0.06, e.len + 0.06, K.foot, stone, -0.1, 0.015, UJ.lime);
-  const north = K.gableHall(fr, 2286.4, -2068.5, 2316.6, -2056.6, { along: 'x', eave: E0, ridge: 18.0, n: 4, dress: e => { stoneSkin(e); e.band(stone, stone + 0.3, 0.12, UJ.lime); } });
-  const south = K.gableHall(fr, 2284.1, -2013.3, 2314.4, -2001.6, { along: 'x', eave: E0, ridge: 18.0, n: 4, dress: e => { stoneSkin(e); e.band(stone, stone + 0.3, 0.12, UJ.lime); } });
-  K.gableHall(fr, 2289.4, -2056.7, 2308.8, -2013.2, { along: 'z', eave: E0, ridge: 18.9, n: 4, others: [north.r, south.r], dress: e => {
-    stoneSkin(e); e.band(stone, stone + 0.3, 0.12, UJ.lime);
+  const skin = [stone, UJ.lime];   // the limestone ground storey (was a skin box 1.5 cm off the brick: it z-fought from ~30 m)
+  const north = K.gableHall(fr, 2286.4, -2068.5, 2316.6, -2056.6, { along: 'x', eave: E0, ridge: 18.0, n: 4, skin, dress: e => { e.band(stone, stone + 0.3, 0.12, UJ.lime); } });
+  const south = K.gableHall(fr, 2284.1, -2013.3, 2314.4, -2001.6, { along: 'x', eave: E0, ridge: 18.0, n: 4, skin, dress: e => { e.band(stone, stone + 0.3, 0.12, UJ.lime); } });
+  K.gableHall(fr, 2289.4, -2056.7, 2308.8, -2013.2, { along: 'z', eave: E0, ridge: 18.9, n: 4, skin, others: [north.r, south.r], dress: e => {
+    e.band(stone, stone + 0.3, 0.12, UJ.lime);
     if (e.nx < -0.7) {                                                            // the west front: portico at the middle
       const c = e.len / 2;
       e.box(c - 5.2, c + 5.2, K.foot, E0, -0.1, 0.4, UJ.brick);
-      e.box(c - 5.2, c + 5.2, K.foot, stone, -0.1, 0.42, UJ.lime);
+      e.box(c - 5.26, c + 5.26, K.foot, stone, -0.1, 0.47, UJ.lime);   // (clear of the brick block's faces)
       K.portico(e, c - 4.4, c + 4.4, 1.6, stone, 12.6, { n: 4, rise: 2.4, r: 0.42, steps: false });
       for (const s of [c - 2.9, c, c + 2.9]) { K.win(e, s, 1.2, 5.3, 7.4, { d: 0.42 }); K.win(e, s, 1.2, 8.8, 10.9, { d: 0.42 }); }
       e.box(c - 1.3, c + 1.3, 0, 3.2, 2.2, 2.27, UJ.door); e.box(c - 1.7, c + 1.7, 3.2, 3.5, 2.1, 2.35, UJ.white);

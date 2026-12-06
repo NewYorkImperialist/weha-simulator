@@ -182,7 +182,7 @@ export function emanuel(ctx) {
   for (const list of courts) for (const E of list) if (E.len > 3) K.ribbon(E, 0.6, E.len - 0.6, 0.9, 2.8, { step: 1.5, glass: EX.glassTeal });
   const sanct = K.wbox(1826, null, 1853.5, -3918);
   if (sanct) {
-    const E = K.flat(sanct, 11.2, EX.precast, { cap: EX.roofDark, coping: EX.white });
+    const E = K.flat(K.insetRing(sanct, -0.06), 11.2, EX.precast, { cap: EX.roofDark, coping: EX.white });   // 6 cm proud of the wing's walls it shares (coplanar, they z-fought)
     for (const e of E) {
       if (e.len < 4) continue;
       K.slits(e, 1.0, e.len - 1.0, 2.4, 0.7, 1.4, 9.6, { glass: EX.stained });

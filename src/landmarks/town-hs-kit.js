@@ -83,8 +83,36 @@ export function makeHS(ctx) {
   function block(ring, h, opts = {}) {
     const b = { ring: pos(ring), h, opts }; blocks.push(b); return b;
   }
+  // Stacked massing parts often share a wall line (a 13 m part over a 6 m part over a 2 m part): coplanar walls of
+  // different colours z-fought over whole storeys (Whiting Lane's tan and brown parts). Each block that shares a wall
+  // line with a taller one is shrunk 4 cm per level below it, so the taller wall always stands in front.
+  function staggerCoplanar() {
+    const shares = (r, q) => {
+      for (let i = 0; i < r.length; i++) {
+        const a = r[i], b = r[(i + 1) % r.length], ex = b[0] - a[0], ez = b[1] - a[1], L = Math.hypot(ex, ez);
+        if (L < 0.5) continue;
+        const ux = ex / L, uz = ez / L;
+        for (let j = 0; j < q.length; j++) {
+          const c = q[j], d = q[(j + 1) % q.length], fx = d[0] - c[0], fz = d[1] - c[1], M = Math.hypot(fx, fz);
+          if (M < 0.5 || (fx * ux + fz * uz) / M < 0.9995) continue;                 // parallel, same outward side
+          if (Math.abs((c[0] - a[0]) * uz - (c[1] - a[1]) * ux) > 0.03) continue;    // on the same line
+          const t0 = (c[0] - a[0]) * ux + (c[1] - a[1]) * uz, t1 = t0 + M;
+          if (Math.min(L, t1) - Math.max(0, t0) > 0.3) return true;                    // overlapping
+        }
+      }
+      return false;
+    };
+    const order = blocks.slice().sort((p, q) => q.h - p.h), inset = new Map();
+    for (const b of order) {
+      let k = 0;
+      for (const t of order) { if (t.h <= b.h + 0.01) break; if (shares(b.ring, t.ring)) k = Math.max(k, (inset.get(t) ?? 0) + 0.04); }
+      inset.set(b, k);
+    }
+    for (const b of blocks) { const k = inset.get(b); if (k) b.ring = K.insetRing(b.ring, k); }
+  }
   // build all registered blocks; dress(E, b, runsAt(y)) is called per wall edge
   function buildBlocks(dress) {
+    staggerCoplanar();
     for (const b of blocks) {
       const { wall = HS.brick, roof = HS.roofGravel, coping = HS.coping, copH = 0.75, proj = 0.12, y0 = null, ribs = 1.4, ribCol = '#c2b391' } = b.opts;
       const yb = y0 ?? K.foot;
@@ -96,7 +124,7 @@ export function makeHS(ctx) {
         for (const [r0, r1] of openRuns(e, b.h, b)) {
           e.box(r0 - (r0 < 0.01 ? proj : 0), r1 + (r1 > e.len - 0.01 ? proj : 0), b.h - copH, b.h + 0.22, -0.25, proj, coping);
           // the standing-seam battens of the metal coping (a darker line every ~1.4 m)
-          if (ribs) { const n = Math.round((r1 - r0) / ribs); for (let i = 1; i < n; i++) { const s = r0 + (r1 - r0) * i / n; e.plane(s - 0.05, s + 0.05, b.h - copH, b.h + 0.22, proj + 0.015, ribCol); } }
+          if (ribs) { const n = Math.round((r1 - r0) / ribs); for (let i = 1; i < n; i++) { const s = r0 + (r1 - r0) * i / n; e.plane(s - 0.05, s + 0.05, b.h - copH, b.h + 0.22, proj + 0.05, ribCol); } }
         }
         if (dress) dress(e, b, y => openRuns(e, y, b));
       }
@@ -105,20 +133,21 @@ export function makeHS(ctx) {
 
   // ---- facade pieces (E = an edge frame; s along the edge, y up from base, d out from the wall)
   // a ribbon window: dark glass with mullions every `bay`, a sill and a head
-  function ribbon(E, s0, s1, y0, y1, { bay = 1.6, glass = HS.glass, mull = HS.mullion, sill = HS.conc, d = 0.03 } = {}) {
+  // (glass 5 cm off the wall, mullions 5 cm off the glass: 2 cm layers z-fought from ~30 m at town coordinates)
+  function ribbon(E, s0, s1, y0, y1, { bay = 1.6, glass = HS.glass, mull = HS.mullion, sill = HS.conc, d = 0.05 } = {}) {
     if (s1 - s0 < 0.6) return;
     E.plane(s0, s1, y0, y1, d, glass);
     const n = Math.max(1, Math.round((s1 - s0) / bay));
-    for (let i = 1; i < n; i++) { const s = s0 + (s1 - s0) * i / n; E.plane(s - 0.06, s + 0.06, y0, y1, d + 0.02, mull); }
+    for (let i = 1; i < n; i++) { const s = s0 + (s1 - s0) * i / n; E.plane(s - 0.06, s + 0.06, y0, y1, d + 0.05, mull); }
     E.box(s0 - 0.05, s1 + 0.05, y0 - 0.18, y0, -0.1, d + 0.12, sill);
     E.box(s0 - 0.05, s1 + 0.05, y1, y1 + 0.12, -0.1, d + 0.06, mull);
   }
   // punched windows centred in bays of width `bay`
   function punched(E, s0, s1, y0, y1, { bay = 3.2, w = 1.6, glass = HS.glass, sill = HS.conc, frame = HS.mullion, mull = true } = {}) {
     E.bays(s0, s1, bay, c => {
-      E.plane(c - w / 2, c + w / 2, y0, y1, 0.03, glass);
+      E.plane(c - w / 2, c + w / 2, y0, y1, 0.05, glass);
       E.box(c - w / 2 - 0.08, c + w / 2 + 0.08, y0 - 0.16, y0, -0.1, 0.14, sill);
-      if (mull) E.plane(c - 0.05, c + 0.05, y0, y1, 0.05, frame);
+      if (mull) E.plane(c - 0.05, c + 0.05, y0, y1, 0.1, frame);
     });
   }
   // lettered sign: text centred at s = sc, baseline y, letter height hgt, standing d out from the wall

@@ -84,13 +84,15 @@ export function oconnell(ctx) {
   // the whole footprint as a low base a few cm inside the taller parts (no coincident walls)
   K.prism(K.ring, K.foot, 4.4, beige, 0.06); K.cap(K.ring, 4.42, UJ.membraneDark, 0.06);
   const add = fr.box(2271, -2373, 2334, -2326), nat = fr.box(2291, -2423, 2328, -2385.5), west = fr.box(2258, -2425, 2282.5, -2388.5);
-  const panels = e => { e.bays(0, e.len, 5.5, (c, bw) => e.box(c + bw / 2 - 0.18, c + bw / 2 + 0.18, 0.6, 9.4, -0.1, 0.1, UJ.navy)); };
-  K.block(nat, 9.8, { wall: beige, coping: UJ.metal, cap: UJ.membraneDark, windows: false, others: [], dress: e => { e.box(-0.05, e.len + 0.05, K.foot, 3.2, -0.1, 0.03, brick); panels(e); } });
-  K.block(west, 8.2, { wall: beige, coping: UJ.metal, cap: UJ.membraneDark, windows: false, dress: e => { e.box(-0.05, e.len + 0.05, K.foot, 3.2, -0.1, 0.03, brick); } });
+  const panels = e => { e.bays(0, e.len, 5.5, (c, bw) => e.box(c + bw / 2 - 0.18, c + bw / 2 + 0.18, 0.6, 9.4, -0.1, 0.16, UJ.navy)); };
+  // brick ground storeys 10 cm proud of the panel walls (clear of the 6 cm base trim), windows on the brick (a 3 cm skin z-fought with the wall and the
+  // window surrounds)
+  K.block(nat, 9.8, { wall: beige, coping: UJ.metal, cap: UJ.membraneDark, windows: false, others: [], dress: e => { e.box(-0.05, e.len + 0.05, K.foot, 3.2, -0.1, 0.1, brick); panels(e); } });
+  K.block(west, 8.2, { wall: beige, coping: UJ.metal, cap: UJ.membraneDark, windows: false, dress: e => { e.box(-0.05, e.len + 0.05, K.foot, 3.2, -0.1, 0.1, brick); } });
   K.block(add, 10.5, { wall: UJ.panel, coping: UJ.white, cap: UJ.membrane, windows: false, dress: e => {
-    e.box(-0.05, e.len + 0.05, K.foot, 4.4, -0.1, 0.03, brick);                   // brick ground storey
+    e.box(-0.05, e.len + 0.05, K.foot, 4.4, -0.1, 0.1, brick);                    // brick ground storey
     if (e.len > 8 && !(e.nz > 0.7)) {
-      e.bays(1, e.len - 1, 6, (c) => { K.win(e, c, 1.6, 1.0, 3.2, { muntin: false }); K.win(e, c, 2.4, 5.6, 8.6, { muntin: false, frame: UJ.panelGrey }); });
+      e.bays(1, e.len - 1, 6, (c) => { K.win(e, c, 1.6, 1.0, 3.2, { muntin: false, d: 0.1 }); K.win(e, c, 2.4, 5.6, 8.6, { muntin: false, frame: UJ.panelGrey }); });
     }
     if (e.nz > 0.7) {                                                             // the south front: the cantilevered glass box
       const s0 = e.len * 0.18, s1 = e.len * 0.92, dp = 3.2;

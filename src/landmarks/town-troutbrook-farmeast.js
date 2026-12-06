@@ -28,7 +28,7 @@ function officeSkin(K, e, rows, top, { wall = C.concrete, glass = C.glassDark, f
   if (e.len < 2) return;
   e.box(-0.05, e.len + 0.05, K.foot, 0.45, -0.2, 0.06, '#9b958a');
   const s0 = 0.6, s1 = e.len - 0.6;
-  for (const [y0, y1] of rows) e.plane(s0, s1, y0, y1, 0.02, glass);
+  for (const [y0, y1] of rows) e.plane(s0, s1, y0, y1, 0.06, glass);   // (6 cm off the wall: 2 cm z-fought from ~50 m)
   const n = Math.max(1, Math.round((s1 - s0) / fin));
   for (let i = 0; i <= n; i++) {
     const s = s0 + (s1 - s0) * i / n;
@@ -267,8 +267,8 @@ export function fernleigh(ctx) {
     const c = e.len / 2;
     if (e === greenSide) {
       e.bays(0.8, e.len - 0.8, 2.4, (cc, bw, i, n) => {
-        if (i === Math.floor(n / 2)) { e.plane(cc - 0.85, cc + 0.85, 0.5, 2.6, 0.04, green); e.plane(cc - 0.75, cc + 0.75, 1.5, 2.4, 0.05, '#323b46'); }
-        else { K.win(e, cc, 1.1, 1.2, 2.5, { frame: trim, glass: '#323b46', d: 0.03 }); for (const sd of [-1, 1]) e.box(cc + sd * 0.78 - 0.16, cc + sd * 0.78 + 0.16, 1.1, 2.6, 0, 0.06, green); }
+        if (i === Math.floor(n / 2)) { e.plane(cc - 0.85, cc + 0.85, 0.5, 2.6, 0.04, green); e.plane(cc - 0.75, cc + 0.75, 1.5, 2.4, 0.1, '#323b46'); }
+        else { K.win(e, cc, 1.1, 1.2, 2.5, { frame: trim, glass: '#323b46', d: 0.03 }); for (const sd of [-1, 1]) e.box(cc + sd * 0.78 - 0.16, cc + sd * 0.78 + 0.16, 1.1, 2.6, 0, 0.13, green); } // (shutters in front of the window surround)
       });
       // the veranda: deck, posts, rail, a shallow roof on the posts
       const dp = 2.4;

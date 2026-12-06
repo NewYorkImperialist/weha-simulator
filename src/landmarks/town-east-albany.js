@@ -43,10 +43,15 @@ export function albany1963(ctx) {
 // 11.7. Dark membrane roof. Tan siding over a brick ground floor, balconies on the street side.
 export function bishopsPlace(ctx) {
   const K = makeEA(ctx);
-  const E = K.block(K.ring, 10.3, { wall: '#c8b496', coping: '#7d6a58', cap: EA.membraneDark, n: 3, bay: 3.0, w: 1.4, base: 0.6, trim: EA.concrete });
+  const E = K.block(K.ring, 10.3, { wall: '#c8b496', coping: '#7d6a58', cap: EA.membraneDark, windows: false, base: 0.6, trim: EA.concrete });
+  const rows = K.storeys(3, 9.7, 0.3);
   for (const e of E) {
     if (e.len < 3) continue;
-    e.box(-0.04, e.len + 0.04, K.foot, 3.3, -0.2, 0.06, EA.brickBrown);                  // brick ground floor
+    // brick ground floor above the concrete base, its windows on the brick face (the brick box used to stand over the
+    // base band and the window surrounds at 0-1 cm and z-fought)
+    e.box(-0.04, e.len + 0.04, 0.6, 3.3, -0.2, 0.06, EA.brickBrown);
+    K.winRows(e, 0.8, e.len - 0.8, rows.slice(0, 1), { bay: 3.0, w: 1.4, muntin: false, d: 0.06 });
+    K.winRows(e, 0.8, e.len - 0.8, rows.slice(1), { bay: 3.0, w: 1.4, muntin: false });
     e.box(-0.1, e.len + 0.1, 3.3, 3.5, -0.2, 0.14, EA.white);
     for (const y of [3.5, 6.8]) e.box(-0.02, e.len + 0.02, y, y + 0.08, -0.1, 0.08, '#e9e1d1');
     if (K.facing(e, SOUTH) > 0.8 && e.len > 12) {

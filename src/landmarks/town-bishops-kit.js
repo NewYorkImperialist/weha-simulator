@@ -99,7 +99,7 @@ export function makeBC(ctx) {
       const left = sc + width / 2 - i * aw;           // the letter's left edge as seen from outside (largest s)
       for (const [r, c0, c1] of runs) {
         E.plane(left - c1 * pw - g, left - c0 * pw + g, y + (6 - r) * px - g, y + (7 - r) * px + g, d, col);
-        if (halo) E.plane(left - c1 * pw - hg, left - c0 * pw + hg, y + (6 - r) * px - hg, y + (7 - r) * px + hg, d - 0.03, halo);
+        if (halo) E.plane(left - c1 * pw - hg, left - c0 * pw + hg, y + (6 - r) * px - hg, y + (7 - r) * px + hg, d - 0.05, halo);
       }
     });
     return width;
@@ -110,7 +110,7 @@ export function makeBC(ctx) {
     const tw = Math.min(w ? w - 2 * pad : 1e9, [...str].length * th / 7 * ADV);
     const bw = w ?? tw + 2 * pad;
     if (board) E.box(sc - bw / 2, sc + bw / 2, y0, y1, -0.1, d, board);
-    if (str) text(E, sc, (y0 + y1) / 2 - th / 2, str, { h: th, col, d: d + 0.02, w: bw - 2 * pad });
+    if (str) text(E, sc, (y0 + y1) / 2 - th / 2, str, { h: th, col, d: d + 0.06, w: bw - 2 * pad });   // (2 cm off the board z-fought)
   }
 
   // A storefront run between s0 and s1 on edge frame E: base course, glass bays with dark mullions, a transom, and a

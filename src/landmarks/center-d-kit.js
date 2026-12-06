@@ -85,9 +85,9 @@ export function makeCD(ctx) {
   // a sash window with white frame, muntin cross and a flat head
   function sash(E, c, w, y0, y1, { glass = '#3d4655', frame = '#efe9de', d = 0, head = true } = {}) {
     E.box(c - w / 2 - 0.12, c + w / 2 + 0.12, y0 - 0.12, y1 + 0.12, d - 0.1, d + 0.04, frame);
-    E.plane(c - w / 2, c + w / 2, y0, y1, d + 0.06, glass);
-    E.box(c - 0.04, c + 0.04, y0, y1, d, d + 0.1, frame);
-    E.box(c - w / 2, c + w / 2, (y0 + y1) / 2 - 0.05, (y0 + y1) / 2 + 0.05, d, d + 0.1, frame);
+    E.plane(c - w / 2, c + w / 2, y0, y1, d + 0.09, glass);   // (5 cm clear of the frame: 2 cm z-fought at town coordinates)
+    E.box(c - 0.04, c + 0.04, y0, y1, d, d + 0.14, frame);
+    E.box(c - w / 2, c + w / 2, (y0 + y1) / 2 - 0.05, (y0 + y1) / 2 + 0.05, d, d + 0.14, frame);
     E.box(c - w / 2 - 0.2, c + w / 2 + 0.2, y0 - 0.3, y0 - 0.1, -0.1, d + 0.18, frame);
     if (head) E.box(c - w / 2 - 0.25, c + w / 2 + 0.25, y1 + 0.1, y1 + 0.4, -0.1, d + 0.12, frame);
   }

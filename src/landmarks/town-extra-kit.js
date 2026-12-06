@@ -84,10 +84,11 @@ export function makeEX(ctx) {
   }
 
   // tall narrow windows in bays on edge frame E (s0..s1): w wide, y0..y1, between plain piers
-  function slits(E, s0, s1, bay, w, y0, y1, { glass = EX.stained, frame = null, d = 0.03 } = {}) {
+  // (frame 5 cm off the wall, glass 5 cm off the frame: 2-3 cm layers z-fought from ~30 m at town coordinates)
+  function slits(E, s0, s1, bay, w, y0, y1, { glass = EX.stained, frame = null, d = 0.05 } = {}) {
     E.bays(s0, s1, bay, c => {
       if (frame) E.plane(c - w / 2 - 0.12, c + w / 2 + 0.12, y0 - 0.12, y1 + 0.12, d, frame);
-      E.plane(c - w / 2, c + w / 2, y0, y1, d + 0.02, glass);
+      E.plane(c - w / 2, c + w / 2, y0, y1, d + 0.05, glass);
     });
   }
 

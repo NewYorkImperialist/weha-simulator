@@ -154,12 +154,18 @@ export function cumberland(ctx) {
 // 616 New Park Ave apartments (ct23/856379/0; 2017, four storeys) with BiCi Co. on the ground floor. CT 3D flat 15.6.
 export function np616(ctx) {
   const K = makeEA(ctx);
-  const E = K.block(K.ring, 15.4, { wall: '#9aa0a3', coping: '#3c4045', cap: EA.membraneDark, n: 4, bay: 3.0, w: 1.5, base: 0.6, trim: '#3c4045' });
+  const E = K.block(K.ring, 15.4, { wall: '#9aa0a3', coping: '#3c4045', cap: EA.membraneDark, windows: false, base: 0.6, trim: '#3c4045' });
+  const rows = K.storeys(4, 14.8, 0.3);
   for (const e of E) {
     if (e.len < 3) continue;
-    e.box(-0.04, e.len + 0.04, K.foot, 4.0, -0.2, 0.08, EA.brickBrown);
+    // brick ground floor above the base band, its windows and the shopfront on the brick face (the brick box stood
+    // 0-3 cm from the base band, the window surrounds and the shop glass, and z-fought)
+    e.box(-0.04, e.len + 0.04, 0.6, 4.0, -0.2, 0.08, EA.brickBrown);
     e.box(-0.1, e.len + 0.1, 4.0, 4.25, -0.2, 0.18, '#3c4045');
-    if (K.facing(e, NP_W) > 0.8 && e.len > 20) { K.shopfront(e, 2, e.len * 0.45, { h: 3.4, bay: 3 }); K.sign(e, e.len * 0.3, 3.45, 4.0, 'BICI CO', { board: '#3c4045', col: '#f0c64a', w: 4 }); }
+    const shop = K.facing(e, NP_W) > 0.8 && e.len > 20;
+    if (shop) { K.shopfront(e, 2, e.len * 0.45, { h: 3.4, bay: 3, d: 0.11 }); K.sign(e, e.len * 0.3, 3.45, 4.0, 'BICI CO', { board: '#3c4045', col: '#f0c64a', w: 4 }); }
+    K.winRows(e, shop ? e.len * 0.45 + 0.6 : 0.8, e.len - 0.8, rows.slice(0, 1), { bay: 3.0, w: 1.5, muntin: false, d: 0.08 });
+    K.winRows(e, 0.8, e.len - 0.8, rows.slice(1), { bay: 3.0, w: 1.5, muntin: false });
   }
   return K.mesh();
 }
@@ -168,8 +174,8 @@ export function np616(ctx) {
 export function np2022(ctx) {
   const K = makeEA(ctx);
   const E = K.block(K.ring, 15.2, { wall: '#e2e0da', coping: '#5a5f66', cap: EA.membrane, n: 4, bay: 2.8, w: 1.6, base: 0.6, trim: '#5a5f66' });
-  for (const e of E) if (e.len > 6) e.bays(0, e.len, 9, (c, bw, i) => { if (i % 2) e.box(c - bw / 2, c + bw / 2, 0.6, 15.2, -0.1, 0.12, '#7c8691'); });
-  for (const e of E) if (K.facing(e, NP_W) > 0.8 && e.len > 30) { e.plane(e.len / 2 - 2, e.len / 2 + 2, 0.05, 3.0, 0.15, EA.glassDark); e.box(e.len / 2 - 3, e.len / 2 + 3, 3.1, 3.4, 0, 2.0, '#5a5f66'); }
+  for (const e of E) if (e.len > 6) e.bays(0, e.len, 9, (c, bw, i) => { if (i % 2) e.box(c - bw / 2, c + bw / 2, 0.6, 15.2, -0.1, 0.17, '#7c8691'); });   // (6 cm clear of the window glass behind)
+  for (const e of E) if (K.facing(e, NP_W) > 0.8 && e.len > 30) { e.plane(e.len / 2 - 2, e.len / 2 + 2, 0.05, 3.0, 0.23, EA.glassDark); e.box(e.len / 2 - 3, e.len / 2 + 3, 3.1, 3.4, 0, 2.0, '#5a5f66'); }
   return K.mesh();
 }
 
