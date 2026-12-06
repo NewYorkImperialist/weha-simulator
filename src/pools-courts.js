@@ -13,12 +13,15 @@
 //           walls, fence posts and rails, net posts and tapes, basketball poles, backboards and rims (vertex colours on
 //           the shared solidMaterial).
 //   mesh    chain-link fences round tennis courts and the nets, in one see-through shader (diamond mesh near, an even
-//           veil far).
+//           veil far). Each fence has one gate, a 1.5 m gap in the middle of its longest side.
+// It also hands back `colliders`, a Grid of what the walking player and the bike can't pass (player.js obstacles):
+// each pool's coping ring ({rings, top, base}, pushed out like a building footprint) and each fence panel run as a
+// thin wall ({wall: [ax, az, bx, bz], top, base}). The gate is a gap between walls, so it stays open.
 // The concrete deck round an in-ground pool is the terrain shader's footway paint (roads.js stamps pools into the
 // surface field), grass keeps off both (grass.js), and trees stand clear (trees.js fieldsOf).
 import * as THREE from 'three';
 import { U, LIGHT, FOG, solidMaterial } from './look.js';
-import { toPts } from './geom.js';
+import { toPts, Grid } from './geom.js';
 
 export const poolClock = { value: 0 }; // seconds; main.js / town-world.js advance it (water caustics)
 const SPORT = { tennis: 0, basketball: 1, pickleball: 2 };
@@ -229,6 +232,7 @@ export function buildPoolsCourts(areas, heightAt, opts = {}) {
   const M = materials(), solidMat = opts.material || (SOLID ||= solidMaterial());
   const C = soup({ aUV: 2, aCourt: 4, aCol: 3, aCol2: 3 }), Wt = soup({ aEdge: 1 }), S = soup({ color: 3 }), F = soup({ aMesh: 3, aCol: 3 });
   const stats = { pools: 0, courts: 0, frames: 0 };
+  const colliders = new Grid(16);
   const col = h => { const c = new THREE.Color(h); return [c.r, c.g, c.b]; };
   const cCoping = col(COPING), cTile = col(TILE), cWall = col(AG_WALL), cPost = col(POST), cWhite = col(WHITE), cRim = col(RIM);
   const cFence = col('#26332b'), cNet = col('#1d201f');
@@ -294,13 +298,27 @@ export function buildPoolsCourts(areas, heightAt, opts = {}) {
     }
   }
 
-  // chain-link fence: 3 m, posts every ~3 m, a top rail
+  // chain-link fence: 3 m, posts every ~3 m, a top rail; a gate (a gap) in the middle of the longest side. The ring
+  // becomes one open run from the gate's far post round to its near one.
   function fence(ring) {
-    const H = 3.0, n = ring.length;
+    const H = 3.0, GATE = 1.5;
+    ring = dedupe(ring);
+    if (ring.length < 2) return;
+    let gi = 0, gl = 0;
+    for (let i = 0; i < ring.length; i++) { const a = ring[i], b = ring[(i + 1) % ring.length], L = Math.hypot(b[0] - a[0], b[1] - a[1]); if (L > gl) { gl = L; gi = i; } }
+    let run = ring.slice(gi + 1).concat(ring.slice(0, gi + 1)); // starts at the longest side's end, ends at its start
+    if (gl > GATE + 2) {
+      const a = ring[gi], b = ring[(gi + 1) % ring.length], t0 = (gl - GATE) / 2 / gl, t1 = (gl + GATE) / 2 / gl;
+      const lerp = t => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+      run = [lerp(t1), ...run, lerp(t0)];
+    } else run.push(run[0]); // too short a side for a gate: closed
+    const gated = run[0] !== run[run.length - 1];
+    const n = run.length - 1;
     let along = 0;
     for (let i = 0; i < n; i++) {
-      const a = ring[i], b = ring[(i + 1) % n], L = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      const a = run[i], b = run[i + 1], L = Math.hypot(b[0] - a[0], b[1] - a[1]);
       if (L < 0.2) continue;
+      wall(a, b, H);
       const ux = (b[0] - a[0]) / L, uz = (b[1] - a[1]) / L, k = Math.max(1, Math.ceil(L / 3));
       for (let j = 0; j < k; j++) {
         const x0 = a[0] + ux * L * j / k, z0 = a[1] + uz * L * j / k, x1 = a[0] + ux * L * (j + 1) / k, z1 = a[1] + uz * L * (j + 1) / k;
@@ -311,6 +329,13 @@ export function buildPoolsCourts(areas, heightAt, opts = {}) {
       }
       along += L;
     }
+    const [ex, ez] = run[n]; if (gated) box(S, cPost, ex, heightAt(ex, ez) + H / 2, ez, 1, 0, 0.035, H / 2 + 0.03, 0.035); // the run's last post
+  }
+  // a thin wall for the player (one record per straight run, in every grid cell its box touches)
+  function wall(a, b, H) {
+    const g0 = heightAt(a[0], a[1]), g1 = heightAt(b[0], b[1]);
+    const r = { wall: [a[0], a[1], b[0], b[1]], top: Math.max(g0, g1) + H, base: Math.min(g0, g1) };
+    colliders.add(r, Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[0], b[0]), Math.max(a[1], b[1]));
   }
 
   function pool(a) {
@@ -351,6 +376,11 @@ export function buildPoolsCourts(areas, heightAt, opts = {}) {
       const g0 = heightAt(O0[0], O0[1]) - 0.08, g1 = heightAt(O1[0], O1[1]) - 0.08;
       S.quad([O0[0], g0, O0[1]], [O1[0], g1, O1[1]], [O1[0], yC(...O1), O1[1]], [O0[0], yC(...O0), O0[1]], { color: ag ? cWall : cCoping });
     }
+    // collision: the coping's outer edge, like a footprint, high enough (0.9 m over the coping) that a jump can't
+    // clear it, so you stop at the pool's edge
+    let top = -Infinity, base = Infinity, bx0 = Infinity, bz0 = Infinity, bx1 = -Infinity, bz1 = -Infinity;
+    for (const [x, z] of out) { top = Math.max(top, yC(x, z)); base = Math.min(base, heightAt(x, z)); bx0 = Math.min(bx0, x); bz0 = Math.min(bz0, z); bx1 = Math.max(bx1, x); bz1 = Math.max(bz1, z); }
+    colliders.add({ rings: [out], top: top + 0.9, base: base - 1 }, bx0, bz0, bx1, bz1);
     return true;
   }
 
@@ -360,5 +390,5 @@ export function buildPoolsCourts(areas, heightAt, opts = {}) {
   const solid = add(S.geometry(), solidMat, 'pools-courts-solid');
   if (solid) solid.castShadow = true;
   const fm = add(F.geometry(), M.mesh, 'fences'); if (fm) fm.renderOrder = 2;
-  return { group, stats };
+  return { group, stats, colliders };
 }

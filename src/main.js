@@ -80,7 +80,7 @@ async function main() {
   scene.add(grass.mesh);
   const streets = await buildStreets({ data, name, heightAt, buildings, mobile });
   scene.add(streets.group);
-  const player = createPlayer({ camera, dom: canvas, heightAt, buildings });
+  const player = createPlayer({ camera, dom: canvas, heightAt, buildings, obstacles: pools.colliders }); // pools and court fences block too
   scene.add(player.rig);
   // sun shadows (shadows.js): casters are meshes with castShadow; the player rig (and anything with userData.avatar)
   // casts through its own fine map. The starter capsule doesn't set castShadow itself, so give it one here unless the

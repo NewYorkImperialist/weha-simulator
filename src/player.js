@@ -8,6 +8,9 @@
 //   parked where you got off; B within a few metres gets back on it, further away it comes to you.
 // - Collision is 2D against building footprints (cheap, exact enough), plus terrain height from heightAt(), so the
 //   player walks on the same surface the GPU draws. The bike collides as two circles (its middle and front wheel).
+//   `obstacles` (optional, a Grid-like { at(x, z) }) adds things that block but aren't buildings (pools-courts.js:
+//   pool copings as footprint-like { rings, top, base }, court fences as thin walls { wall: [ax, az, bx, bz], top,
+//   base }). A wall stops you from either side, and a move that would cross it in one step is put back on its side.
 // - avatar.js draws and poses the figure and the bike (walk / jog / run clips stepped by distance walked, so the feet
 //   never slide; jumps and landings; getting on and off, pedalling, steering, leaning). This file only moves them.
 //   The wheels turn by distance ridden; the cranks turn while pedalling and settle level when coasting.
@@ -26,7 +29,8 @@ const FLY_OK = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname) || n
 const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
 const damp = (a, b, k, dt) => a + (b - a) * (1 - Math.exp(-k * dt));
 
-export function createPlayer({ camera, dom, heightAt, buildings, canMove = () => true }) {
+const NONE = { at: () => [] };
+export function createPlayer({ camera, dom, heightAt, buildings, obstacles = NONE, canMove = () => true }) {
   const pos = new THREE.Vector3(0, heightAt(0, 0), 0);
   const lastSafe = new THREE.Vector2(0, 0);
   const st = { yaw: 0, camYaw: 0, camPitch: -0.18, vy: 0, ground: true, phase: 0, camDist: DIST, sprint: false, zoom: 1,
@@ -85,11 +89,12 @@ export function createPlayer({ camera, dom, heightAt, buildings, canMove = () =>
   }
 
   // ---- collision: push a circle (pos + offset ahead of the facing) out of nearby footprint edges (only below the roof)
-  const near = (x, z, r) => { const s = new Set(); for (const [a, b] of [[r, r], [-r, r], [r, -r], [-r, -r]]) for (const k of buildings.grid.at(x + a, z + b)) s.add(k); return s; };
+  const near = (x, z, r) => { const s = new Set(); for (const [a, b] of [[r, r], [-r, r], [r, -r], [-r, -r]]) { for (const k of buildings.grid.at(x + a, z + b)) s.add(k); for (const k of obstacles.at(x + a, z + b)) s.add(k); } return s; };
   function collide(r, ox, oz) {
     let x = pos.x + ox, z = pos.z + oz;
     for (const b of near(x, z, r)) {
       if (pos.y > b.top - 0.2 || pos.y + 1.8 < b.base - 2) continue;
+      if (b.wall) { [x, z] = pushWall(b.wall, x, z, r, lastSafe.x + ox, lastSafe.y + oz); continue; }
       let best = null;
       for (const ring of b.rings) for (let i = 0; i < ring.length; i++) {
         const c = closest(x, z, ...ring[i], ...ring[(i + 1) % ring.length]);
@@ -104,6 +109,19 @@ export function createPlayer({ camera, dom, heightAt, buildings, canMove = () =>
     const nx = x - ox, nz = z - oz;
     if (!canMove(nx, nz)) { pos.x = lastSafe.x; pos.z = lastSafe.y; pos.y = heightAt(pos.x, pos.z); return; }
     pos.x = nx; pos.z = nz; lastSafe.set(nx, nz);
+  }
+  // a thin wall ab: keep the circle (x, z, r) on the side the last safe point (px, pz) was on
+  function pushWall([ax, az, bx, bz], x, z, r, px, pz) {
+    const ex = bx - ax, ez = bz - az, L = Math.hypot(ex, ez) || 1, nx = -ez / L, nz = ex / L; // (nx, nz): the wall's left
+    const s0 = (px - ax) * nx + (pz - az) * nz, s1 = (x - ax) * nx + (z - az) * nz;
+    if (s0 * s1 < 0) { // the step crossed the wall's line: did it cross the wall itself? then back to the old side
+      const mx = x - px, mz = z - pz, t0 = mx * (az - pz) - mz * (ax - px), t1 = mx * (bz - pz) - mz * (bx - px);
+      if (t0 * t1 <= 0) { const sd = s0 > 0 ? 1 : -1; return [x - nx * s1 + nx * sd * r, z - nz * s1 + nz * sd * r]; }
+    }
+    const c = closest(x, z, ax, az, bx, bz), d = Math.sqrt(c[2]);
+    if (d >= r) return [x, z];
+    if (d < 1e-6) { const sd = s0 >= 0 ? 1 : -1; return [c[0] + nx * sd * r, c[1] + nz * sd * r]; }
+    return [c[0] + (x - c[0]) / d * r, c[1] + (z - c[1]) / d * r];
   }
   const solid = (x, y, z) => y < heightAt(x, z) + 0.25 || [...buildings.grid.at(x, z)].some(b => y < b.top + 0.7 && y > b.base - 3 && inside(b.rings, x, z));
 

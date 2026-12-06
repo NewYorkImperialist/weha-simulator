@@ -248,3 +248,5 @@ only as spatial input.
   ~1 ms; `/` unchanged; phone within budget. Desktop still over 6 ms on the town route: closing the gap needs look
   changes (shorter far-tree range, cheaper post, lighter shaders, fewer-card tree shadows) -> ask the user. Stage 3
   stays unticked.
+
+- 2026-12-06 — Pool and court collision. buildPoolsCourts returns colliders in the 16 m building Grid: pool coping ring blocks like a footprint (0.9 m above the coping, higher than a jump), fences are thin walls with an anti-tunnel check for sprint/bike. Data has no gates, so each court fence gets one drawn 1.5 m gate mid longest side. Town route picks colliders up per built tile (obstacleIndex), so they follow streaming. Camera and rocket still see buildings only. Bench unchanged (clean worktree: `/` 5.4/4.8 ms, town 7.4/4.1 ms, no errors).

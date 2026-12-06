@@ -416,7 +416,13 @@ export async function runTownWorld({ canvas, bar }) {
     for (const T of tiles.values()) if (T.built && x >= T.rect[0] - 60 && x <= T.rect[2] + 60 && z >= T.rect[1] - 60 && z <= T.rect[3] + 60) for (const b of T.built.buildings.grid.at(x, z)) out.push(b);
     return out;
   } };
-  const player = createPlayer({ camera, dom: canvas, heightAt, buildings: { grid: buildingIndex }, canMove: (x, z) => withinBoundary(x, z) && !!builtAt(x, z) });
+  // pools and court fences (each built tile's own colliders: they come and go with the tile)
+  const obstacleIndex = { at(x, z) {
+    const out = [];
+    for (const T of tiles.values()) if (T.built && x >= T.rect[0] - 60 && x <= T.rect[2] + 60 && z >= T.rect[1] - 60 && z <= T.rect[3] + 60) for (const b of T.built.pools.colliders.at(x, z)) out.push(b);
+    return out;
+  } };
+  const player = createPlayer({ camera, dom: canvas, heightAt, buildings: { grid: buildingIndex }, obstacles: obstacleIndex, canMove: (x, z) => withinBoundary(x, z) && !!builtAt(x, z) });
   player.go(spawn.x, spawn.z); player.look(centerData.spawn.yaw || 0, centerData.spawn.pitch ?? -0.08); scene.add(player.rig);
   { // ?at=x,z (town metres) starts there instead; &face=x,z turns to look at that point
     const q = new URLSearchParams(location.search), at = q.get('at')?.split(',').map(Number), face = q.get('face')?.split(',').map(Number);
