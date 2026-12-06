@@ -100,3 +100,174 @@ Known gaps:
 - Everything is as of the spring 2023 flight. Later construction or demolition is not reflected.
 - The mesh pyramid leaf geometry is assumed to be full detail. The Center agreement supports this.
 - NAD83(2011)↔WGS84 is treated as identity, which is about 1 m horizontally. That does not matter for these statistics.
+
+## Town-wide enrichment
+
+Stage 4a adds three data layers so town streets can look right without street-level photos: assessor attributes per
+building, aerial-imagery surfaces per tile, and lidar trees per tile. Everything comes from published bulk GIS data. No
+Google imagery is used and nothing is scraped from the town assessor site. Rebuild order (the venv needs numpy, pyproj,
+rasterio, shapely, scipy, scikit-image and pillow; keep the cache outside the repo and run with `-I`, because downloads
+are untrusted data):
+
+```text
+PY=/private/tmp/claude-501/s/294307379169/scratchpad/lidar/venv/bin/python
+CACHE=<dir outside the repo>
+$PY -I tools/town_cama.py   --cache $CACHE/cama          # parcels + CAMA -> building fields (about 1 min)
+$PY -I tools/town_rasters.py --cache $CACHE/rasters dsm dem ortho   # about 3.4 GB, 15 min, cached
+$PY -I tools/town_trees.py  --cache $CACHE/rasters       # trees_lidar into the tiles (about 2 min)
+$PY -I tools/town_ortho.py  --cache $CACHE/rasters --osm <overpass.json>   # roof colours, paving, pools, courts, raster (about 15 min)
+python3 tools/export_town_tiles.py                       # carries the new building fields into the tiles
+```
+
+`tools/export_town_tiles.py` keeps the tile keys `trees_lidar` and `landcover_2023`, areas with `src: 'ortho-2023'`,
+and the matching manifest keys from the previous files, so an export does not wipe the enrichment. The order of the
+last three steps therefore does not matter. `--osm` takes an Overpass JSON with `natural=tree`, `amenity=parking`,
+`leisure=swimming_pool` and `leisure=pitch` inside West Hartford. It is used only for validation.
+
+### Licences and provenance
+
+| layer | source | licence |
+|---|---|---|
+| parcels | [Connecticut CAMA and Parcel Layer](https://services3.arcgis.com/3FL1kr7L4LvwA2Kb/ArcGIS/rest/services/Connecticut_CAMA_and_Parcel_Layer/FeatureServer/0) (2026 collection, ArcGIS item 82a733423a244c43a9d4bf552954cea9), CT OPM / CT GIS Office | CC0 1.0 (item licence). Access note: "The State of Connecticut assume no legal responsibility for the information contained herein." |
+| CAMA | [2026 Connecticut Parcel and CAMA Data](https://data.ct.gov/d/ibe8-9i3q) (data.ct.gov, OPM) | The data.ct.gov page states no licence of its own. The same CAMA attributes are published in the CC0 layer above. Only building-description columns are fetched. Owner, mailing and sale fields are never requested. |
+| orthoimagery | CT ECO [Ortho_2023_CTspNAD83_2011](https://cteco.uconn.edu/ctraster/rest/services/images/Ortho_2023_CTspNAD83_2011/ImageServer), 3 inch, 4 band (R, G, B, NIR), leaf-off spring 2023 | CC0 1.0 ([CT Geodata listing](https://geodata.ct.gov/datasets/3d9f835a0f114b4eb55f6ae8b0011b1c/about)) |
+| lidar surfaces | CT ECO [MaxSurfaceHeight_2023](https://cteco.uconn.edu/ctraster/rest/services/elevation/MaxSurfaceHeight_2023/ImageServer) (first-return DSM, 4 ft) and [Statewide2023](https://cteco.uconn.edu/ctraster/rest/services/elevation/Statewide2023/ImageServer) (bare-earth DEM, 2 ft) | CC0 1.0 (2023 statewide flight products) |
+| street exclusion, validation | OSM (tile `streets`, Overpass) | ODbL; it is used only to mask streets and sidewalks and to validate |
+
+Provenance is recorded per field. The source JSON has `cama` and `roof_colour` objects, mirrored in `manifest.json` as
+`building_cama` and `building_roof_colour`. The manifest also has `trees_lidar` and `landcover_2023`. Each object holds
+the source URLs, licence, vintage, method, coverage and validation numbers. Tile records name their source too
+(`src: 'ortho-2023'`, `landcover_2023.source_date`). Tile credits gain "State of Connecticut OPM / CT GIS Office (2026
+parcel and CAMA data, CC0 1.0)" and "CT ECO / UConn (2023 orthoimagery and lidar surface, CC0 1.0)".
+
+### 1. Assessor fields (`tools/town_cama.py`)
+
+The 2026 statewide layer holds 21,656 West Hartford parcels. 21,635 parcels have distinct outlines once stacked condo
+copies are merged, and 21,540 of those have CAMA rows. The CAMA table holds 22,540 West Hartford rows, identified by
+the `82590-` link prefix. Town id 64 also contains 3,485 rows of another town, and those are dropped. Each footprint goes
+to the smallest parcel that contains its representative point. Within a parcel the N largest footprints receive the
+record, where N is the CAMA `number_of_buildings` and is at least 1. Footprints over 150 m² on condo, apartment or
+multi-family parcels also receive it, as do footprints over 400 m² on any parcel. The other footprints get an
+outbuilding class.
+
+Fields on each `buildings_2023` record. The `*_raw` strings are kept in the source JSON only, not in the tiles.
+
+| field | values |
+|---|---|
+| `parcel_id` | parcel Link, for example `0001 1 103   0001` |
+| `parcel_bldg` | `main` (largest), `secondary` (another main building), `garage` (18–90 m²), `shed` (< 18 m²), `outbuilding` (≥ 90 m²), `no_cama` |
+| `style` / `style_raw` | `colonial, cape, ranch, raised_ranch, split_level, tudor, victorian, old_style, contemporary, cottage, multi_family, condo, apartments, commercial, office, industrial, school_civic, civic, religious, other` |
+| `year_built` | CAMA `ayb`, the actual year built (the earliest among merged condo units) |
+| `stories` | CAMA `stories` as recorded: 1, 1.5, 1.7, 2, 2.5, 3 and so on |
+| `ext_wall` / `ext_wall_raw` | `vinyl_aluminum, wood, wood_shingle, brick, stone, stucco, fiber_cement, asbestos_shingle, concrete, metal_glass, other`. CAMA "Frame" maps to `wood`. |
+| `roof_cover` / `roof_cover_raw` | `asphalt_shingle, slate, flat_membrane, metal, tile, wood_shingle, solar, other` |
+| `roof_struct` / `roof_struct_raw` | `gable, hip, gambrel, flat, saltbox, shed, mansard, other` |
+| `land_use` / `land_use_raw` | `single_family, two_family, multi_family, apartments, condo, commercial, industrial, religious, exempt_public, utility, vacant_open, other`, from `state_use` / `state_use_description`. Outbuildings carry it too. |
+| `units` | CAMA `occupancy` (dwelling units), summed over merged condo units |
+| `cama_n` | number of CAMA rows merged |
+
+Coverage over all 24,954 footprints: parcel_id 99.9 %, land_use 99.7 %, style and year_built 79.8 %, stories 79.5 %,
+ext_wall 78.5 %, roof_cover and roof_struct 78.3 %, units 78.2 %. Most of the remainder are garages and sheds, which
+deliberately carry no style. Over the 20,004 main and secondary buildings the figures are: style 99.6 %, year_built
+99.6 %, stories 99.2 %, ext_wall 97.9 %, roof_cover and roof_struct 97.7 %. Classes: 19,603 main, 401 secondary,
+4,156 garage, 422 shed, 299 outbuilding, and 52 footprints on a parcel without CAMA. 21 footprints fall in no parcel.
+
+Checks against the 2023 lidar heights (single- and two-family main houses, median `h`): 1 storey 5.7 m (n = 4,466),
+1.5 storeys 6.6 m, 1.7 storeys 6.9 m, 2 storeys 8.1 m (n = 8,033), 2.5 storeys 9.5 m, 3 storeys 10.4 m. The order is
+monotonic, so the join and the stories field are consistent. Garages have a median of 4.3 m. On main buildings, CAMA
+`roof_struct` against the measured `roof_shape` gives: hip→hipped 83 %, gable→gabled 68 % (most of the rest is
+gable→hipped, where the lidar classifier reads cross-gables as hips), and flat→flat 92 %. Where both exist, prefer CAMA
+`roof_struct` for gable/hip/gambrel and the lidar for pitch and height.
+
+Known gaps: CAMA describes the main building of the parcel, so a second house or a large accessory building on the same
+lot gets the main record or an area class. The CAMA vintage is 2025–2026 and the footprints are spring 2023, so recent
+demolitions and rebuilds can mismatch. Condo complexes give every large building the merged record (most common style,
+earliest year, highest stories). Commercial style strings are varied and map to broad classes. A gambrel roof has no
+dedicated builder shape yet.
+
+### 2. Orthoimagery surfaces and roof colours (`tools/town_ortho.py`)
+
+The 3-inch imagery is resampled to 1 ft (0.3048 m): 193 chunks, 2.8 GB of cache. Leaf-off NDVI under bare deciduous
+trees is meaningless, so canopy comes from the lidar CHM (≥ 2.5 m), not from NDVI. Pixels are classed in this order:
+building (CT footprint), canopy, open water, blue surface (pool or court), red court, pavement (NDVI < 0.10, saturation
+< 0.16, not shadow), lawn (NDVI ≥ 0.14), and bare or dormant ground (between the two). Shadow pixels (mean RGB < 50)
+take the median class of their 3 m neighbourhood.
+
+Per building (source JSON and tiles): `roof_rgb` [r, g, b] is the median of the footprint eroded by 0.6 m, leaving out
+shadow and green (NDVI ≥ 0.2) pixels. `roof_colour` is a palette class (`black, dark_grey, grey, light_grey, white, red,
+brown, tan, green, blue`; the imagery has a slight blue cast, so blue-grey shingles count as grey). `roof_px` is the
+number of pixels used. Coverage is 24,511 of 24,954 footprints (98.2 %). Classes: grey 13,301, light_grey 8,890, white
+964, dark_grey 767, tan 295, brown 173, blue 80, red 41.
+
+Per tile:
+
+- `areas` gains `{k: 'paving', lc: 'parking' | 'driveway', src: 'ortho-2023', rings}`. The existing renderers already paint
+  `k: 'paving'` as asphalt with no grass. A parking area is a paved component of at least 400 m² after a 2 m closing
+  (parked cars) and a 1.5 m opening. Public streets, all OSM road ribbons at least 6 m wide (OSM width + 2 m) and
+  sidewalks are masked out first. 4.5 m service ways are not masked, so lots are not cut along their aisles. A driveway
+  is a paved component of 15–400 m² within 4 m of a building. Counts: 840 parking and 18,221 driveway polygons, in 69
+  tiles. The OSM areas are kept; imagery areas are appended after them, and they may overlap OSM paving.
+- `landcover_2023`: `source_date`, `src`, `pools` and `courts` (lists of rings), and `raster` = {`cell_m` 2, `x0`, `z0`,
+  `w` 500, `h` 500, `classes` [none, lawn, pavement, canopy, building, water, bare, pool, court], `png`}. The PNG is an
+  8-bit greyscale image of class ids, base64 encoded; row 0 is the tile's north edge (z0), and each cell holds the mode
+  of 16 sub-samples. Cells outside the municipal boundary are 0.
+- All rings are flat [x, z, …] town-local metres with the outer ring first, simplified at 0.5 m.
+
+Validation against OSM, which maps only some of these features, so precision is either measured where OSM has the
+feature or checked by eye:
+
+- Parking: 90.8 % of the 686 OSM parking polygons touch a detected lot, and 76.5 % of the OSM parking area is covered.
+  Of the detected area on lots that touch an OSM lot, 39.3 % lies inside OSM parking polygons. The detections are
+  larger than OSM lots on purpose: they include the paved areas next to lots, loading areas and private roads. In a
+  12-lot visual sample, 8 were real lots, 1 was a private drive, and 3 were streets that OSM does not mark as public
+  roads (cul-de-sac ends, school drives).
+- Center lots north of Farmington Ave (town x 1180–1275, z −190…−28): OSM paving covers 5,509 m² of the 15,390 m²
+  box and the imagery polygons cover 5,512 m². Together they cover 6,971 m². The rest of the box is buildings and lawn.
+- Pools: 468 detected, 41.1 % recall of the 112 OSM pools. In a 32-pool visual sample about 78 % were real pools; the
+  false positives were blue cars, a pond and road shadows. Pools under white winter covers are not detected.
+- Courts: 18 detected, and 94.4 % of them match an OSM pitch. Recall is only 13.3 % of 135 OSM tennis, basketball and
+  pickleball pitches, because the others are green or grey acrylic (the same colour as lawn or pavement), indoor
+  bubbles, or OSM outlines of the whole fenced area.
+- Driveways and the lawn / pavement / bare raster were checked only by eye in previews. Patios, dormant brown lawns and
+  bare yards are sometimes classed as driveway or pavement. A renderer can use `lc` to treat driveways differently.
+
+Known gaps: the imagery is not true-ortho, so tall roofs and treetops lean by up to a few metres away from the image
+centre. Shaded pavement under evergreens is missed. Parked cars on the edges of lots leave ragged outlines. Spring 2023
+state only.
+
+### 3. Lidar trees (`tools/town_trees.py`)
+
+The canopy height model is DSM − DEM at 1 m on the EPSG:6434 grid, with building footprints dilated by 2 m and set to 0.
+Tree tops are local maxima of the CHM smoothed at σ = 1 m, at least 4 m high, within a variable disk of radius
+clip(2 + 0.1 h, 2, 6) m. Crowns come from a marker watershed over CHM > 2 m. A top is dropped when less than 80 % of
+its 2 m disk has CHM ≥ h/2. This removes utility wires, poles, light standards and roof edges, which all appear in the
+max-surface DSM. Each tree belongs to the tile that holds its top, and every tile is processed with a 30 m margin so
+crowns at tile edges are whole.
+
+Per tile: `trees_lidar = {stride: 5, fields: ['x', 'z', 'h', 'r', 'conifer'], d: [...]}`. x and z are town-local metres;
+`h` is the top above bare earth in metres; `r` is the crown radius √(crown area / π) in metres, capped at 12;
+`conifer` is 1 or 0. Town-wide there are 151,912 trees: h p10/p50/p90 8.3/22.6/29.6 m, r p10/p50/p90 4.0/6.9/11.1 m,
+10.3 % flagged conifer. That adds about 4 MB to the tiles. The older OSM `trees` arrays are unchanged.
+
+Conifer guess: the flight is leaf-off, so evergreens are the green crowns in the 4-band imagery. A tree is flagged when
+the inner half of its crown has median NDVI ≥ 0.38, mean RGB ≤ 80 (lawn seen through bare branches is brighter) and
+h ≥ 8 m. The point cloud's return-density ratio was not used: the tool reads the gridded DSM, not the LAZ tiles. A
+visual check of 40 random flagged crowns put precision near 60 % before the 8 m rule and about 80 % after it. Most of
+the remaining false positives are bare trees over green lawn or at an image edge. OSM has `leaf_type` on only 2 of the
+town's 2,564 trees, so there is no OSM check of this flag. Treat it as a guess.
+
+Validation against OSM `natural=tree` (the town bake): 47.7 % of the 2,564 OSM trees have a lidar top within 3 m and
+67.0 % within 5 m, median distance 3.2 m. In the Center bbox the figures for 498 OSM trees are 46.0 % / 68.1 %. In the Center test tiles the mean
+OSM − lidar offset was (+0.4, −0.9) m, so at most a small systematic shift. OSM street trees are often placed from leaning imagery or at the
+trunk, and many young street trees are under 4 m, so 3 m is a strict test.
+
+Gaps: leaf-off returns underestimate the crown spread and height of some deciduous trees. Clumps of similar trees merge
+into one top and large crowns can split into several. Hedges and shrubs over 4 m count as trees. Everything is as of
+spring 2023.
+
+### Sizes, time, disk
+
+Tiles grew from 17 MB to 36.5 MB; the largest is 1.45 MB. The additions are: building fields 6.5 MB, imagery paving
+areas 6.7 MB, trees 3.9 MB, and the landcover raster plus pools and courts 2.9 MB. The source JSON grew from 11.8 MB to
+21 MB, mostly from the `*_raw` CAMA strings. The cache is 3.4 GB of rasters plus 30 MB of CAMA and parcels. Run time
+once cached: CAMA 1 min, trees 2 min, imagery 13 min, export 1 min.

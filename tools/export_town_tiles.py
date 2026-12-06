@@ -14,6 +14,11 @@ import json, math, os
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = os.path.join(ROOT, 'data', 'tiles', 'weha-town')
 TILE_SIZE = 1000.0
+# keys written into the tiles / manifest by the stage-4a enrichment tools (tools/town_trees.py, tools/town_ortho.py);
+# a re-export keeps them from the previous files, so the enrichment does not have to be re-run after an export
+ENRICH_TILE_KEYS = ('trees_lidar', 'landcover_2023')
+ENRICH_MANIFEST_KEYS = ('trees_lidar', 'landcover_2023')
+ENRICH_CREDITS = ('CT ECO / UConn (2023 orthoimagery and lidar surface, CC0 1.0)',)
 SOURCES = {
     'osm': os.path.join(ROOT, 'data', 'weha-town.json'),
     'streets': os.path.join(ROOT, 'data', 'weha-town-streets.json'),
@@ -148,7 +153,8 @@ def main():
         owner=polygon_owner(b.get('rings',[]))
         if owner:
             # audit-only fields of tools/town_heights.py stay in the source JSON, not in the streamed tiles
-            enriched={k:v for k,v in b.items() if k not in ('h_prev','height_source_prev')}; match=joins.get(b.get('id'))
+            # *_raw CAMA strings stay in the source JSON too (tiles carry the normalised enums)
+            enriched={k:v for k,v in b.items() if k not in ('h_prev','height_source_prev') and not k.endswith('_raw')}; match=joins.get(b.get('id'))
             if match:
                 enriched['osm_id']=match['id']
                 for k in ('name','kind','lv','roof'):
@@ -178,6 +184,14 @@ def main():
         # Omit empty nested node buckets to keep compact.
         tile['streets']['nodes']={k:v for k,v in tile['streets']['nodes'].items() if v}
         rel=f'{tile_id(ix,iz)}.json'; path=os.path.join(OUT,rel)
+        if os.path.exists(path):
+            old=json.load(open(path))
+            for k in ENRICH_TILE_KEYS:
+                if k in old: tile[k]=old[k]
+            # imagery-derived areas (k:'paving' parking lots etc., src 'ortho-2023') are appended after the OSM areas
+            tile['areas']+= [a for a in old.get('areas',[]) if a.get('src')=='ortho-2023']
+            for c in old.get('credits',[]):
+                if c in ENRICH_CREDITS and c not in tile['credits']: tile['credits'].append(c)
         with open(path,'w') as f: json.dump(tile,f,separators=(',',':'),ensure_ascii=False)
         c={k:len(tile[k]) for k in ('osm_buildings','buildings_2023','paths','areas')}
         c.update({'trees':len(tile['trees'])//2,'roads':len(tile['streets']['roads']),'sidewalks':len(tile['streets']['sidewalks']),'crossings':len(tile['streets']['crossings'])})
@@ -190,6 +204,15 @@ def main():
               'ownership':'Polygon features are assigned once by outer-ring vertex mean. Linear features are clipped to each tile; boundary points are shared between adjacent tile segments.',
               'tiles':rows}
     if ct.get('heights'): manifest['building_heights']={k:v for k,v in ct['heights'].items()}
+    if ct.get('cama'): manifest['building_cama']=ct['cama']
+    if ct.get('roof_colour'): manifest['building_roof_colour']=ct['roof_colour']
+    mpath=os.path.join(OUT,'manifest.json')
+    if os.path.exists(mpath):
+        old=json.load(open(mpath))
+        for k in ENRICH_MANIFEST_KEYS:
+            if k in old: manifest[k]=old[k]
+        for c in old.get('credits',[]):
+            if c in ENRICH_CREDITS and c not in manifest['credits']: manifest['credits'].append(c)
     with open(os.path.join(OUT,'manifest.json'),'w') as f: json.dump(manifest,f,separators=(',',':'),ensure_ascii=False)
     allfiles=[os.path.join(OUT,r['file']) for r in rows]+[terrain_path,os.path.join(OUT,'manifest.json')]
     sizes=[os.path.getsize(p) for p in allfiles]
