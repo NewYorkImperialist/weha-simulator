@@ -92,6 +92,7 @@ function* turfMaskSteps({ data, field, ground, landmarks, lowTris, heightAt, wor
   c.fillStyle = c.strokeStyle = '#000'; c.lineWidth = 0.7; c.lineJoin = 'round';
   { let n = 0; for (const b of data.buildings || []) { path(b.rings); c.fill('evenodd'); c.stroke(); if ((++n & 511) === 0) yield 'g-houses'; } }
   for (const a of data.areas || []) if (a.k === 'water' || a.k === 'paving') { path(a.rings); c.fill('evenodd'); }
+  for (const a of data.areas || []) if (a.k === 'pool' || a.k === 'court') { path(a.rings); c.fill('evenodd'); c.stroke(); } // (pools-courts.js; the stroke: the coping)
   // low landmark surfaces: anything facing up within ~1.3 m of the ground (plinths, porches, steps, plaza decks)
   let stamped = 0;
   if (lowTris) {

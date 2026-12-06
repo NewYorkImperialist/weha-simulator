@@ -21,7 +21,7 @@ const PAPER = '#f4ead4';
 const PAL = {
   ground: mix(palette.ground, PAPER, 0.5), park: mix(palette.park, PAPER, 0.3), grass: mix(palette.grass, PAPER, 0.3),
   wood: mix(palette.wood, PAPER, 0.15), pitch: mix(palette.pitch, PAPER, 0.28), water: mix(palette.water, PAPER, 0.1),
-  paving: mix(palette.paving, PAPER, 0.35),
+  paving: mix(palette.paving, PAPER, 0.35), pool: mix('#4fc4cc', PAPER, 0.12), court: mix('#5a7fa6', PAPER, 0.25),
   casing: mix(palette.road, '#3a3029', 0.25), road: mix(palette.path, '#ffffff', 0.55), major: mix(palette.horizonSun, PAPER, 0.25),
   path: mix(palette.path, '#ffffff', 0.25), steps: mix(palette.steps, '#ffffff', 0.2),
   house: mix(palette.houseWalls[0], palette.wall, 0.25), block: mix(palette.wall, PAPER, 0.15), landmark: mix(palette.brickWalls[0], '#000000', 0.05),
@@ -73,6 +73,7 @@ function paintWorld(c, S, k, part = -1) {
   if (part === 1) { roadsPart(); return; }
   if (part === 2) { buildingsPart(); return; }
   fill(A.wood, PAL.wood); fill(A.park, PAL.park); fill(A.grass, PAL.grass); fill(A.pitch, PAL.pitch); fill(A.paving, PAL.paving); fill(A.water, PAL.water);
+  fill(A.court, PAL.court); fill(A.pool, PAL.pool);
   c.globalAlpha = Math.min(1, 0.35 + k * 0.35); c.strokeStyle = PAL.path; c.lineWidth = Math.max(2.4, px(1.1)); c.stroke(S.paths);
   c.strokeStyle = PAL.steps; c.stroke(S.steps); c.globalAlpha = 1;
   if (part === 0) return;

@@ -81,7 +81,7 @@ def main():
     ap.add_argument('--dry', action='store_true'); ap.add_argument('--report'); ap.add_argument('--no-driveways', action='store_true')
     a = ap.parse_args()
     d = json.load(open(DATA))
-    base = [x for x in d['areas'] if x.get('src') != 'ortho-2023']
+    base = [x for x in d['areas'] if x.get('src') != 'ortho-2023' or x.get('k') != 'paving']   # (keeps town_pools_courts.py's pools)
     src = load_source()
     print(f'source: {len(src)} areas ({sum(x["lc"] == "parking" for x in src)} lots) inside the Center bbox')
 

@@ -22,6 +22,7 @@ import { toPts, inside, area } from './geom.js';
 import { createMinimap } from './minimap.js';
 import { runTownWorld } from './town-world.js';
 import { buildGrass } from './grass.js';
+import { buildPoolsCourts, poolClock } from './pools-courts.js';
 import { setPlace } from './hud.js'; // title screen and HUD (runs on import)
 
 const $ = id => document.getElementById(id);
@@ -68,6 +69,8 @@ async function main() {
   const buildings = buildBuildings(data, heightAt, new Set(Object.keys(LANDMARKS)));
   const landmarks = buildLandmarks(buildings.records, heightAt);
   scene.add(buildings.group, landmarks.group);
+  const pools = buildPoolsCourts(data.areas, heightAt); // swimming pools and tennis / basketball / pickleball courts
+  scene.add(pools.group);
 
   bar(0.8, 'Trees and sky'); await tick();
   const trees = buildTrees(data, heightAt, buildings, ground);
@@ -132,14 +135,14 @@ async function main() {
     player.update(dt);
     const fc = window.toolkit?.freeCam; // debug: a free camera { pos: [x, y, z], at: [x, y, z] }
     if (fc) { camera.position.set(...fc.pos); camera.lookAt(...fc.at); }
-    sky.update(camera.position); trees.update(camera.position); grass.update(dt, player.pos, camera);
+    sky.update(camera.position); trees.update(camera.position); grass.update(dt, player.pos, camera); poolClock.value += dt;
     place(performance.now());
     streets.update?.(camera.position);
     minimap.update();
     post.render(dt);
   };
   const minimap = createMinimap({ data, player, camera, mobile }); // round map top-left; M or a tap opens the full map
-  const info = { name, mobile, buildings: buildings.stats, landmarks: landmarks.stats, trees: trees.stats, grass: grass.info, shadows: shadows.info };
+  const info = { name, mobile, buildings: buildings.stats, landmarks: landmarks.stats, pools: pools.stats, trees: trees.stats, grass: grass.info, shadows: shadows.info };
   installDebug({ renderer, frame, player, heightAt, info });
   window.toolkit.map = minimap;
   window.toolkit.shadows = shadows; // shadows.info.force = true redraws the sun map every frame (bench the worst case)

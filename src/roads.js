@@ -176,6 +176,13 @@ export function* surfaceFieldSteps(data, field, renderer, styleTransform = null,
       const j = (i + 2) % r.length; stamp(pave, r[i], r[i + 1], r[j], r[j + 1], 0, 5);
     }
   }
+  // swimming pools (pools-courts.js): a DECK m concrete deck round the coping, painted as footway (the water sheet
+  // covers the inside); none round an above-ground pool (ag)
+  const DECK = 1.1;
+  for (const a of data.areas || []) if (a.k === 'pool' && !a.ag) {
+    const r = a.rings[0];
+    for (let i = 0; i + 1 < r.length; i += 2) { const j = (i + 2) % r.length; stamp(walk, r[i], r[i + 1], r[j], r[j + 1], DECK, 5); }
+  }
   yield;
   const inPave = cx.getImageData(0, 0, nx, nz).data;
   // downtown frontage: between a downtown street's sidewalk and the shopfronts behind it is all paving (the Center has

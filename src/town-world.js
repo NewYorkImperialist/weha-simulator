@@ -27,6 +27,7 @@ import { placeTreesSteps, createTreeRenderer } from './trees.js';
 import { streetsSteps } from './streets.js';
 import { surfaceFieldSteps } from './roads.js';
 import { grassSteps, landmarkLowTris } from './grass.js';
+import { buildPoolsCourts, poolClock } from './pools-courts.js';
 import { buildSky } from './sky.js';
 import { createPlayer } from './player.js';
 import { createTouch, guardContext, isMobile } from './touch.js';
@@ -271,6 +272,9 @@ export async function runTownWorld({ canvas, bar }) {
     phase = 'streets';
     const streets = yield* streetsSteps({ data: { paths: A.paths }, heightAt, buildings: masks, mobile, streetData: A.streets, surface, rect, origin: centerOrigin, quiet: true, material: streetMat });
     const centerTile = hits(centerBox, rect);
+    phase = 'pools'; // the tile's own pools and courts (areas owned by this tile), on the shared solid material
+    const pools = buildPoolsCourts(T.data.areas, heightAt, { material: streetMat });
+    yield;
     phase = 'terrain';
     const terrain = buildTerrainTile(field, rect, ground.texture); // (before the grass: it hands the terrain its turf mask)
     yield;
@@ -304,7 +308,7 @@ export async function runTownWorld({ canvas, bar }) {
     const streetSegs = [];
     for (const p of T.data.paths) if (p.n && p.k === 'road') for (let i = 0; i + 3 < p.p.length; i += 2) streetSegs.push([p.p[i], p.p[i + 1], p.p[i + 2], p.p[i + 3], p.w / 2 + 5, p.n]);
     const named = T.data.areas.filter(a => a.name && a.k !== 'paving').map(a => ({ name: a.name, rings: a.rings.map(toPts), box: a.box, size: Math.abs(area(toPts(a.rings[0]))) }));
-    return { terrain, buildings, streets, grass, ground, surface, place, painted, landmarks: tileLm, streetSegs, named, osm: T.osm,
+    return { terrain, buildings, streets, grass, ground, surface, place, painted, landmarks: tileLm, pools, streetSegs, named, osm: T.osm,
       bytes: Math.round(((x1 - x0) * tier.paint) ** 2 * 4 * 1.33 + surface.nx * surface.nz * 4 * 1.33 + (x1 - x0) * (z1 - z0) * 4) };
   }
 
@@ -314,6 +318,7 @@ export async function runTownWorld({ canvas, bar }) {
     B.terrain.receiveShadow = true;
     group.add(B.terrain, B.buildings.group, B.streets.group, B.grass.mesh);
     if (B.landmarks) group.add(B.landmarks.group); // (after the four the debug tools index by position)
+    if (B.pools.group.children.length) group.add(B.pools.group);
     scene.add(group);
     B.group = group; B.trees = treeR.add(B.place);
     T.built = B; T.state = 'built';
@@ -471,7 +476,7 @@ export async function runTownWorld({ canvas, bar }) {
     const P = [performance.now()]; // per-part times of the slowest frame (debug: toolkit.town.stats.slow)
     plan(player.pos.x, player.pos.z); P.push(performance.now());
     pump(loaded ? tier.budget : 45); P.push(performance.now());
-    grassClock.value += dt;
+    grassClock.value += dt; poolClock.value += dt;
     sky.update(camera.position); treeR.update(camera.position); P.push(performance.now());
     for (const T of tiles.values()) if (T.built) { T.built.streets.update?.(camera.position); T.built.grass.update(dt, player.pos, camera); }
     P.push(performance.now());

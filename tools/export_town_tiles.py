@@ -17,7 +17,7 @@ TILE_SIZE = 1000.0
 # keys written into the tiles / manifest by the stage-4a enrichment tools (tools/town_trees.py, tools/town_ortho.py);
 # a re-export keeps them from the previous files, so the enrichment does not have to be re-run after an export
 ENRICH_TILE_KEYS = ('trees_lidar', 'landcover_2023')
-ENRICH_MANIFEST_KEYS = ('trees_lidar', 'landcover_2023', 'sidewalks_2023')
+ENRICH_MANIFEST_KEYS = ('trees_lidar', 'landcover_2023', 'sidewalks_2023', 'pools_courts_2023')
 ENRICH_CREDITS = ('CT ECO / UConn (2023 orthoimagery and lidar surface, CC0 1.0)',)
 SOURCES = {
     'osm': os.path.join(ROOT, 'data', 'weha-town.json'),
@@ -198,7 +198,9 @@ def main():
                 v=old.get('streets',{}).get('nodes',{}).get(k)
                 if v: tile['streets']['nodes'][k]=v
             # imagery-derived areas (k:'paving' parking lots etc., src 'ortho-2023') are appended after the OSM areas
-            tile['areas']+= [a for a in old.get('areas',[]) if a.get('src')=='ortho-2023']
+            tile['areas']+= [a for a in old.get('areas',[]) if a.get('src')=='ortho-2023' and a.get('k') not in ('pool','court')]
+            # pools and courts written by town_pools_courts.py (OSM and ortho-2023 sources alike)
+            tile['areas']+= [a for a in old.get('areas',[]) if a.get('k') in ('pool','court')]
             for c in old.get('credits',[]):
                 if c in ENRICH_CREDITS and c not in tile['credits']: tile['credits'].append(c)
         with open(path,'w') as f: json.dump(tile,f,separators=(',',':'),ensure_ascii=False)

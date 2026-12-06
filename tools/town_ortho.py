@@ -322,7 +322,7 @@ def main():
             b = data['buildings'][i]
             if math.floor(cen[i, 0] / 1000) == ix and math.floor(cen[i, 1] / 1000) == iz:
                 b['roof_rgb'] = rgb; b['roof_colour'] = palette(rgb); b['roof_px'] = n
-        old = [ar for ar in tile['areas'] if ar.get('src') != 'ortho-2023']
+        old = [ar for ar in tile['areas'] if ar.get('src') != 'ortho-2023' or ar.get('k') != 'paving']   # (keeps town_pools_courts.py's pools)
         new = [{'k': 'paving', 'lc': lc, 'src': 'ortho-2023', 'rings': ring_flat(p)} for lc in ('parking', 'driveway') for p in out[lc]]
         gx = ix * 1000 + (np.arange(500) + 0.5) * 2; gz = iz * 1000 + (np.arange(500) + 0.5) * 2
         GX, GZ = np.meshgrid(gx, gz); ras[~contains_xy(town, GX, GZ)] = 0
