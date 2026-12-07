@@ -25,6 +25,42 @@ export const R3 = {
 export function makeR3(ctx) {
   const K = makeE2(ctx);
 
+  // A ring hip that cannot spike: sheds() slopes 'ring' hips in from the outline with insetRing(), and on a plan with
+  // short jogs or narrow parts the inset ring folds over itself (a vertex thrown metres out: long slivers in the sky).
+  // Drop jogs under 0.8 m first, then shrink the inset until no edge of the inset ring reverses. Installed on the
+  // inner kit object, so sheds() in this builder uses it.
+  const baseHip = K.K.hip;
+  function simplify(r) {
+    let q = K.dedup(r);
+    for (let pass = 0; pass < 4 && q.length > 4; pass++) {
+      const out = q.filter((p, i) => {
+        const a = q[(i + q.length - 1) % q.length], b = q[(i + 1) % q.length];
+        const l1 = Math.hypot(p[0] - a[0], p[1] - a[1]), l2 = Math.hypot(b[0] - p[0], b[1] - p[1]);
+        const cr = Math.abs((p[0] - a[0]) * (b[1] - p[1]) - (p[1] - a[1]) * (b[0] - p[0])) / (l1 * l2 || 1);
+        return !(Math.min(l1, l2) < 0.8 || cr < 0.05);
+      });
+      if (out.length < 4 || out.length === q.length) { if (out.length >= 3) q = out; break; }
+      q = out;
+    }
+    return q;
+  }
+  function insetOk(q, k) {
+    const p = K.K.insetRing(q, k);
+    for (let i = 0; i < q.length; i++) {
+      const j = (i + 1) % q.length, dx = q[j][0] - q[i][0], dz = q[j][1] - q[i][1], ex = p[j][0] - p[i][0], ez = p[j][1] - p[i][1];
+      if (dx * ex + dz * ez < 0.1 * (dx * dx + dz * dz)) return false;
+      if (Math.hypot(p[i][0] - q[i][0], p[i][1] - q[i][1]) > Math.abs(k) * 2.2) return false;
+    }
+    return true;
+  }
+  function safeHip(r, y0, y1, inset, col, capCol = col) {
+    const q = simplify(r);
+    let k = inset;
+    for (let i = 0; i < 8 && k > 0.25 && !insetOk(q, k); i++) k *= 0.7;
+    baseHip(q, y0, y1, k, col, capCol);
+  }
+  K.K.hip = safeHip;
+
   // balcony slabs with dark rails in bays along s0..s1 of edge frame E, one row per storey from y0 every `step`
   function balc(E, s0, s1, y0, step, n, { bay = 6, w = 2.6, dp = 1.4, slab = R3.white, rail = R3.railDark } = {}) {
     E.bays(s0, s1, bay, c => {
@@ -57,6 +93,11 @@ export function makeR3(ctx) {
 
   // one parameterised building per table row (town-rest3-fill.js): sheds() massing and its own windows, then extras
   function fill(r, o) {
+    // a pitched roof over the fitted rectangle overhangs an L / T plan (the rectangle covers the yard): slope those in
+    // from the outline instead
+    if ((o.shape === 'gabled' || o.shape === 'hipped') && o.hip !== 'ring' && K.fit(r).fill < 0.82) o = { ...o, shape: 'hipped', hip: 'ring' };
+    // a low shop / garage / shed is one storey (sheds() counts 4.4-5.8 m walls as two)
+    if (o.storeys == null && o.kind !== 'apts' && o.kind !== 'office' && o.h < 6.5) o = { ...o, storeys: 1 };
     const pitched = o.shape === 'gabled' || o.shape === 'hipped';
     const ev = pitched ? Math.max(2.8, Math.min(o.eave ?? o.h - 2.5, o.h - 1.0)) : o.h;
     const custom = o.panels || o.balc || o.cornice || o.name || o.doors;
@@ -101,5 +142,5 @@ export function makeR3(ctx) {
     return q && q.length >= 3 ? q : null;
   }
 
-  return { ...K, K, R3, balc, porch, belfry, fill, wb };
+  return { ...K, K, R3, hip: safeHip, balc, porch, belfry, fill, wb };
 }

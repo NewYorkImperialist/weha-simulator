@@ -132,7 +132,7 @@ export const FILL = {
   'ct23/977496/0': { front: [0.06, 1.00], h: 10.2, shape: 'gabled', eave: 7.0, kind: 'office', wall: R3.brickTan, rc: '#655961' }, // 1932 other / commercial, brick, CT gabled 10.2 eave 7.0; Lowell Road 26 m
   'ct23/977497/0': { front: [0.06, 1.00], h: 10.6, shape: 'hipped', eave: 7.1, kind: 'office', wall: R3.vinylWhite, rc: '#84848c', porch: { w: 5, dp: 2.2, y: 2.8 } }, // 1880 other / commercial, wood, CT hipped 10.6 eave 7.1; Warrenton Avenue 38 m. Street View Jul 2024: a white house with a front porch
   // Prospect Ave: the 1939 utility building (Georgian brick)
-  'ct23/988309/0': { front: [0.06, 1.00], h: 11.5, shape: 'hipped', kind: 'office', wall: R3.brickOrange, rc: '#959397', eave: 8.4, porch: { w: 3.2, dp: 1.4, y: 3.6 } }, // 1939 civic / utility, brick, CT mixed 13.3; Lowell Road 109 m. Street View Jul 2024: a two-storey Georgian brick block, hipped roof, centred door with a white surround and a balcony over it
+  'ct23/988309/0': { front: [0.06, 1.00], h: 11.5, shape: 'hipped', kind: 'office', wall: R3.brickOrange, rc: '#959397', eave: 8.4, storeys: 2, porch: { w: 3.2, dp: 1.4, y: 3.6 } }, // 1939 civic / utility, brick, CT mixed 13.3; Lowell Road 109 m. Street View Jul 2024: a two-storey Georgian brick block, hipped roof, centred door with a white surround and a balcony over it
   // Prospect Ave south of Fern St: two commercial houses and two apartment blocks
   'ct23/976583/0': { front: [-1.00, -0.01], h: 12.2, shape: 'hipped', eave: 7.7, kind: 'office', wall: '#8a8f86', rc: '#855556' }, // 1870 other / commercial, stucco, CT hipped 12.2 eave 7.2; Highland Street 116 m
   'ct23/976592/0': { front: [0.08, 1.00], h: 11.2, shape: 'flat', kind: 'apts', wall: R3.brickTan, rc: '#505463' }, // 1970 apartments / apartments, concrete, CT flat 11.2; Farmington Avenue 85 m
@@ -320,7 +320,7 @@ export const FILL = {
   'ct23/980371/0': { front: [-0.10, 1.00], h: 7.7, shape: 'flat', kind: 'office', wall: W.block, rc: '#5c606c' }, // 1972 office / commercial, concrete, CT flat 7.7; Darcy Street 41 m
   'ct23/988410/0': { front: [-0.99, 0.15], h: 5.0, shape: 'gabled', eave: 3.8, kind: 'shop', wall: W.brick, rc: '#585d6a' }, // 1925 other / commercial, brick, CT gabled 5.0 eave 2.9; Oakwood Avenue 31 m
   'ct23/729036/0': { front: [0.06, -1.00], h: 4.3, shape: 'hipped', eave: 3.3, kind: 'office', wall: W.block, rc: '#6f6e72' }, // 1955 civic / exempt_public, concrete, CT hipped 4.3 eave 3.3; Flatbush Avenue 18 m
-  'ct23/980354/0': { front: [0.07, -1.00], h: 4.1, shape: 'flat', kind: 'office', wall: R3.brickDeep, rc: '#434857', name: 'CONNECTICUT VETERINARY CENTER', nameH: 0.35, nameCol: '#1f3f6f', nameY: 3.0 }, // 1972 office / commercial, concrete, CT flat 4.1; Flatbush Avenue 23 m. Street View Sep 2024: one-storey brick, the name on the corner
+  'ct23/980354/0': { front: [0.07, -1.00], h: 4.1, shape: 'flat', kind: 'office', wall: R3.brickDeep, rc: '#434857', name: 'CONNECTICUT VETERINARY CENTER', nameH: 0.3, nameCol: '#1f3f6f', nameY: 3.62 }, // 1972 office / commercial, concrete, CT flat 4.1; Flatbush Avenue 23 m. Street View Sep 2024: one-storey brick, the name on the corner
   // 610 South Quaker Lane (1951 commercial)
   'ct23/728976/0': { front: [0.09, -1.00], h: 5.7, shape: 'flat', kind: 'shop', wall: R3.brickDeep, rc: '#5a5d6a' }, // 1951 commercial / commercial, concrete, CT flat 5.7; Hampton Avenue 22 m. Street View Sep 2024: brick with a stucco sign band
 };

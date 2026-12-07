@@ -59,7 +59,12 @@ export function hamiltonHeights(ctx) {
       e.box(-0.2, e.len + 0.2, 14.7, 15.2, -0.2, 0.3, R3.limestone);
       if (e.len > 4) K.winRows(e, 1.2, e.len - 1.2, K.storeys(4, 14.4, 1.6, { sill: 0.8, head: 0.7 }), { bay: 3.0, w: 1.2, frame: R3.white, sill: true, muntin: true });
     }
-    K.hip(K.insetRing(K.dedup(r), -0.5), 15.0, 21.6, 5.2, R3.slateGrey, R3.slateGrey);
+  }
+  // hipped roofs per arm (a ring hip on the cross plan threw its re-entrant corners out by inset / 0.35)
+  for (const q of [K.wb(2806, null, null, -614), K.wb(null, -614, null, -599), K.wb(2806, -599, null, null)]) {
+    if (!q) continue;
+    const f = K.fit(q), w = Math.min(f.t1 - f.t0, f.s1 - f.s0);
+    K.hipRect(f.F, f.t0, f.t1, f.s0, f.s1, 15.0, 15.0 + Math.min(6.6, w * 0.32), R3.slateGrey, 0.5);
   }
   if (C) brickBlock(K, C, 9.0, 2, { wall: R3.brickOrange, others: oth(C) });
   // the entrance on the north arm's end (Street View Aug 2022): four tall Ionic columns to the third floor, a flat
