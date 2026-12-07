@@ -806,3 +806,30 @@ User: "all of the parking lots dont look correct as if they would if they were o
   the ring's land is lit (the ring's trees cast none), so the town road still reads navy against a grey ribbon by day;
   at night and with shadows off the join is seamless. A first try clipped all grass past the line instead; it left a
   visible edge in the lawns and was dropped. Golden frame elsewhere unchanged (pixel diff Center 0.000, Bishops 0.002).
+- 2026-12-07 — three.js r170 -> r187 (GTA-pivot prep, docs/GTA-PIVOT-PLAN.md step 1). vendor/three is now the npm
+  three@0.187.0 tarball (sha512 checked against the registry and gta-ref's pnpm-lock): build/three.module.js plus
+  build/three.core.js (r171+ splits the build; the module imports the core), the same examples/jsm subset as before
+  (19 files three removed since r170 are gone; 46 helper files the kept addons now import came in; still no libs/), and
+  loaders/HDRLoader.js for the GTA code. npm no longer ships minified builds, so the two build files are 2.1 MB
+  unminified (r170's was a 0.68 MB min build; GitHub Pages gzips them); vendor/three 4.5 -> 7.3 MB. No source change was
+  needed: every chunk we include (colorspace_fragment, common, the four skinning chunks) has the same text, the
+  GLSL1 defines (gl_FragColor, texture2D) are still there, and the APIs we call (WebGLRenderTarget / DepthTexture with
+  compare, copyTextureToTexture's region form, mergeGeometries, initTexture, extensions.has) are unchanged. Checks
+  (?time=golden, vs 00ceb68): freeCam screenshots at 6 spots (spawn, Center, Bishops Corner, a house street, an aerial,
+  west side) desk and phone: every before/after difference sits inside the before/before noise (desk mean |d| 0-0.1/255
+  with the walking avatar the only big patch; phone 0.02-0.4 vs 0.06-0.52 base-vs-base); console clean desk and phone;
+  35-spot sweep no warnings desk and phone (max build step 172 ms vs 174 ms before); ab2 phone medians within 0..+0.2
+  ms except bimodal frames (both builds flip between ~6 and ~8 ms); ab2 desktop was dominated by other agents' load
+  (load average 7-35, frames 10-35 ms) and showed no direction (r187 median lower in 8, equal in 2, higher in 5 of 15 view-runs).
+- 2026-12-07 — The town as a library (GTA-pivot prep step 1, second half). src/town-world.js now exports
+  `createTown({ renderer, scene, camera, start, onProgress, tileSteps })`, which streams the town and owns no loop,
+  player, HUD, shadows or post: `update(dt, focus, { budget })` once a frame, `heightAt`, `deckAt`,
+  `colliders.buildings` / `colliders.obstacles` (the building grid; pools and court fences), `withinBoundary`,
+  `builtAt`, `spawn`, `on('tile' | 'ring' | 'loaded', fn)` and `ready()` (the API list is in the comment above it).
+  `runTownWorld` is now WeHa's page on top of it (renderer, player, minimap via the tileSteps hook and 'tile' removed
+  events, sun-map redraws on 'tile' / 'ring', place names, title, debug toolkit, the frame loop); hud.js is imported
+  lazily there so importing createTown touches no DOM. The tile-building code is unchanged. Checks vs 00ceb68
+  (?time=golden): the 6 freeCam spots desk and phone differ only by the idle avatar's sway and the fading hint (as
+  base-vs-base); console clean; 35-spot sweeps clean desk and phone (max step 42 / 36 ms); ab2 vs 00ceb68 with both
+  changes on a quieter machine: phone -0.1..+0.2 ms, desk -0.2..+0.5 ms (bishops +0.5 with overlapping spreads); a bare test page (renderer.render, no post or
+  shadows) boots the town, reports colliders and tile events and streams to Bishops Corner.
