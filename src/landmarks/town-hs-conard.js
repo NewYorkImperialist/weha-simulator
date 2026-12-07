@@ -30,7 +30,7 @@ const C = { brick: '#8e4535', spandrel: '#d8d3c6', endWall: '#e9e5dc', roofWhite
 // brick tones: the 1957 parts a little darker than the 1998 additions
 const TONE = { bar: '#8a4434', arm: '#8a4434', low: '#8e4636', south: '#954b39', shaft: '#954b39', plant: '#8a4434', gym: '#8e4535', glass: '#8e4535' };
 
-export function conardMain(ctx) {
+export function* conardMain(ctx) {   // (a generator: yields between massing blocks)
   const K = makeHS(ctx, { fast: true }), F = K.frame(O, DEG), R = F.rect, at = F.xz;
   const ry = -DEG * Math.PI / 180;
   const B = (t0, t1, s0, s1, h, kind, opts = {}) => { const b = K.block(R(t0, t1, s0, s1), h, { wall: TONE[kind] ?? C.brick, ...opts }); b.kind = kind; b.tr = [t0, t1, s0, s1]; return b; };
@@ -105,7 +105,7 @@ export function conardMain(ctx) {
     for (const y of floors) E.plane(r0 + 0.05, r1 - 0.05, y - 0.03, y + 0.03, 0.11, '#c9c4b9');
     if (stripe) E.box(r0 - 0.02, r1 + 0.02, stripe[0], stripe[1], -0.1, 0.16, stripe[2]);
   };
-  K.buildBlocks((E, b, runsAt) => {
+  yield* K.buildBlocksSteps((E, b, runsAt) => {
     const f = facing(E), top = b.h - (b.opts.copH ?? 0.75);
     if (b.kind !== 'glass') for (const [r0, r1] of runsAt(0.45)) base(E, r0, r1);
     if (b.kind === 'bar' || b.kind === 'arm') {
@@ -249,6 +249,7 @@ export function conardMain(ctx) {
   for (let i = 0; i < LIGHTS.length; i += 2) K.lotLight(LIGHTS[i], LIGHTS[i + 1], 9, ry, 2);
   for (let i = 0; i < CARS.length; i += 3) K.car(CARS[i], CARS[i + 1], CARS[i + 2], K.CAR_COLS[Math.floor(K.hash(CARS[i], CARS[i + 1]) * K.CAR_COLS.length)]);
   for (const x of [472, 485.5, 499]) K.schoolBus(x, 2988 - (x - 437) * 4 / 74 - 1.4, Math.atan2(-0.998, 0.054));
+  yield 'lm-part';
   return K.mesh();
 }
 
