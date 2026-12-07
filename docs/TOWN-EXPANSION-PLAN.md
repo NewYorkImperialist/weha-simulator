@@ -629,3 +629,36 @@ User: "all of the parking lots dont look correct as if they would if they were o
   stay 28 MB. No console errors desktop or phone.
 - Open: rows the photo can't see (lots shaded or empty in the April 2023 flight) stay plain; angled stalls are drawn
   square to their lines; at the 5:10 PM golden-hour light the 12 cm lines are faint from street level.
+
+### 2026-12-07: recognisable buildings, the remaining sections and C entries (REST3)
+- New builders (src/landmarks/town-rest3-*.js, index town-rest3-index.js, kit town-rest3-kit.js on makeE2), commits 3bc6014,
+  7411745, 907288c, 01088e7, d622f16, 394269f. Every A, B and C entry left in Bishops Corner fringe, North Main north / Bloomfield /
+  Albany, USJ edge / Steele / Fern, Farmington Ave east / Prospect north, Farmington Ave west, Park Rd, Prospect Ave south and
+  Trout Brook / New Park / Flatbush, plus the C entries left in Center gaps, Civic and Campuses: 239 keys (Center ids build on
+  both routes). Hand-built: Saint Mary Home (four DSM-height parts) and its boiler house, Hamilton Heights (cross plan, slate
+  hips per arm, the Ionic portico, the copper cupola), the garden center on Albany Ave (shop + glass greenhouse), Agudas Achim's
+  2025 building, the Charter Oak Blvd plant (four roof monitors), the New Park Ave fuel canopy. The other 232 keys are rows of a
+  fill table (town-rest3-fill.js, one `fill()` call each: `sheds()` plus balconies, porches, panels, roll-up doors, names, a
+  belfry), many with a Street View note; the Oakwood / Vanderbilt / Andover industrial cluster got 42 more footprints than the
+  survey listed. Apartment rows carry no street numbers.
+- References: Google Street View Jun 2024 - Aug 2025 (scratch only, never committed or used as textures), CT 3D 2023, CT ECO
+  2023 ortho + DSM, CAMA, OSM. Guessed (flagged in the headers and row notes): Wampanoag Country Club and the Hartford Golf Club
+  buildings (no Street View), the Starkel Rd senior apartments being rebuilt in 2024 (modelled as the 2023 one-storey building), the Center rows' roofs, the
+  Saint Peter Claver rectory, Agudas Achim's finished colours (under construction in Aug 2025), Hamilton's eave height, trim and missing dormers,
+  Saint Mary's courtyard roofs and north-block colour, the Charter Oak monitors' glazing and docks, Butterworth Dorm (DSM only),
+  and the wall / roof colours of every row without a note.
+- Kit fixes (town-rest3-kit.js): `safeHip` replaces the ring hip that `sheds()` uses: it drops sub-0.8 m and collinear points
+  and shrinks the inset until the inset ring keeps its edge directions (Hamilton's cross plan threw long sky slivers). A gabled
+  or hipped row whose ring fills under 82% of its fitted rect gets a ring hip instead of a gable that overhangs the L; rows under
+  6.5 m default to one storey.
+- Checks on a clean worktree (149ab9c + these commits; 01088e7's Butterworth row needs 377b207 and was checked on the main
+  checkout): every key builds, 375k triangles in all, largest 11.8k (all builders under 25 ms in isolation, so no generators);
+  no console errors or warnings on `/` (21 areas) and `?data=weha`, desktop and phone; flick.mjs at 13 close views: at par
+  except edge speckle on the new window frames (+0.2k px at two apartment views) after fixing a door / window fight at
+  Hamilton. Bench (same-browser alternating A/B vs 149ab9c, medians; load 8-13, so desktop ms is noisy): desktop at
+  6 views bishops -0.2, Farmington Ave east +0.6 (min +0.1), Hamilton -1.1 (9-rep rerun), Steele Rd +0.2, New Park -1.5, an
+  industrial aerial -1.2; phone -0.3 to +0.2 ms; +1 to +17 draw calls per view (new 150 m batch cells; New Park is the +17),
+  +4k to +53k triangles. Sheets (Street View | before | after): scratchpad rest3/ver/sheet-north.png, sheet-usj.png,
+  sheet-east.png, sheet-south.png, sheet-center.png.
+- Left: ct23/740269/0 (the second Cornerstone footprint, use unknown) is still not built; the C rows are massing plus kit
+  detail, not individual facades.
