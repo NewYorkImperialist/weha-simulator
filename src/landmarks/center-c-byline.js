@@ -7,8 +7,9 @@
 // 19 m: a tall glazed shop storey with white piers under a white fascia band, then four apartment floors in bays of
 // charcoal brick, wood-look cladding and big white-framed windows; a slim charcoal-brick corner tower on the west end
 // (with its circular B mark), and a flat roof whose east half cantilevers out as a thin white canopy with a
-// wood soffit. Flat dark membrane roof (2023+ aerial).
-import { CC, makeCC } from './center-c-kit.js';
+// wood soffit. Flat dark membrane roof (2023+ aerial). Stores pass 2026-12-06 (Google Street View / Maps (Sep 2024 and 2025 captures, viewed 2026-12-06; visual reference only, not textures)): THE BYLINE stacked down the
+// corner tower, the B mark set on its disc; the shops listed for lease (commercialsearch.com), no tenant found.
+import { CC, makeCC, makeShop } from './center-c-kit.js';
 
 export default function byline(ctx) {
   const C = makeCC(ctx), { kit } = C, foot = kit.foot;
@@ -70,14 +71,22 @@ export default function byline(ctx) {
   for (const y of floors.slice(1)) for (const [a0, a1] of [[3.3, 7.3], [15.3, 19.85], [26.3, 32.4]]) span(a0, a1, y - 0.05, y + 0.35, -0.1, 0.18, WHITE);
   // Street View at 924 Farmington clearly shows the adjacent 920 Byline tower, its round B logo, and the 920
   // address on the shop fascia. Keep these as a handful of merged, low-poly sign pieces rather than photo texture.
-  const logoS = S(1.48), logoY = C.Y(11.9);
+  const logoS = S(1.48), logoY = 10.4;   // under the stacked name (metres above base; the tower top is at 16.4)
   C.disc(E, logoS, logoY, 0.59, 0.35, '#eeeae2', 16);
   C.disc(E, logoS, logoY, 0.50, 0.39, '#20262c', 16);
-  // compact block B inside the circular mark
-  span(1.39, 1.51, 11.48, 12.32, 0.44, 0.49, WHITE);
-  for (const [y0, y1] of [[12.20, 12.32], [11.85, 11.97], [11.48, 11.60]]) span(1.46, 1.79, y0, y1, 0.44, 0.49, WHITE);
-  span(1.70, 1.82, 12.02, 12.20, 0.44, 0.49, WHITE);
-  span(1.70, 1.82, 11.60, 11.85, 0.44, 0.49, WHITE);
+  // compact block B inside the circular mark (relative to the disc centre: the strokes used to be absolute heights)
+  const Ly = v => logoY + (v - 11.9);
+  span(1.39, 1.51, Ly(11.48), Ly(12.32), 0.44, 0.49, WHITE);
+  for (const [y0, y1] of [[12.20, 12.32], [11.85, 11.97], [11.48, 11.60]]) span(1.46, 1.79, Ly(y0), Ly(y1), 0.44, 0.49, WHITE);
+  span(1.70, 1.82, Ly(12.02), Ly(12.20), 0.44, 0.49, WHITE);
+  span(1.70, 1.82, Ly(11.60), Ly(11.85), 0.44, 0.49, WHITE);
+  // Street View (Sep 2024 / 2025): THE BYLINE in white, stacked down the charcoal corner tower above the B mark, and a
+  // wood sign over the entrance walk on the west side. The shops: ~10,000 sq ft listed for lease (commercialsearch.com);
+  // no tenant found by Dec 2026, so the glass stays empty with a FOR LEASE board (a guess).
+  const SH = makeShop(ctx, C);
+  [...'BYLINE'].forEach((ch, i) => SH.text(E, S(1.48), 14.9 - i * 0.62, ch, { h: 0.5, col: '#f4f2ec', d: 0.38 }));
+  SH.text(E, S(1.48), 15.55, 'THE', { h: 0.3, col: '#f4f2ec', d: 0.38, w: 1.6 });
+  SH.board(E, S(10.5), 0.9, 2.1, 1.6, [['FOR LEASE', 0.2, '#f4f2ec'], ['RETAIL', 0.2, '#f4f2ec']], { col: '#b8322c', d: 0.12, pad: 0.1 });
   // address in small raised strokes on the white fascia, centered over the west storefront
   const segs = {
     top: [0.10, 0.28, 0.45, 0.34], mid: [0.10, 0.00, 0.45, 0.06], bot: [0.10, -0.27, 0.45, -0.21],

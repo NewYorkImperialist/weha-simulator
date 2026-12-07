@@ -7,8 +7,10 @@
 //   behind Bank of America, ~5 m below Farmington. Brick is a guess.
 // - w448501119, w59651245: one-storey service buildings (~2.9 m and ~2.6 m) behind the Max's / Chipotle block, west of
 //   Firehouse Square. Painted block / brick is a guess.
-// - w156131644, 932 Farmington Ave (commercial): a gabled 1.5-storey building, ridge along Farmington (LiDAR: ridge
-//   ~7 m over the base, eaves ~4.8 m), dark shingle roof in the aerial. Clapboard colours are a guess.
+// - w156131644, 932 Farmington Ave: Gong cha (bubble tea). A gabled one-storey shop, ridge along Farmington (LiDAR:
+//   ridge ~7 m over the base, eaves ~4.8 m). Facade, awnings, sign and bistro sets from Google Street View / Maps (Sep 2024 and 2025 captures, viewed 2026-12-06; visual reference only, not textures).
+// - Molloy's front (bay window, porch, red doors, sign, EXIT sign) is from the same Street View pass; the old portico
+//   was a guess and is gone.
 // - w155558229, Beacon Bank, 927 Farmington Ave (OSM + beaconbank.com; drive-through and ATM): LiDAR shows a taller
 //   front block on Farmington (~7 m, flat) and a lower block behind (~4.3 m). Red brick and the drive-up canopy on the
 //   east side are guesses.
@@ -19,6 +21,7 @@
 // - w183643573, 901 Farmington Ave: a 1966 three-storey office building (14,050 sq ft; listings). LiDAR ~9.4 m, flat.
 //   Ribbon windows and brick spandrels are a guess.
 import { CF, makeCF, flatBlock, shopfront, punched, ribbon, door, shutters } from './center-f-kit.js';
+import { makeShop } from './center-c-kit.js';
 
 const NORTH = [-0.33, -0.94], SOUTH = [0.33, 0.94];
 
@@ -39,29 +42,53 @@ export const rearMaxB = ctx => plainBox(ctx, 1.62, '#8f5643', { rows: g => [[g +
 
 // 932 Farmington: gabled, the long side on the street
 export function farm932(ctx) {
-  const C = makeCF(ctx), { kit, Y } = C;
+  // Gong cha (bubble tea & more), from Street View (Sep 2024 / 2025): a side-gabled one-storey shop facing the lot on
+  // Farmington, charcoal shingle roof, white board siding over the windows, red brick piers and ends, white panels under
+  // big white-framed windows, two red awnings and a black name board; red bistro sets on the walk.
+  const C = makeCF(ctx), { kit, Y } = C, SH = makeShop(ctx, C);
   const L = C.local(150.95, -138.7, -0.3313);
-  const WALL = '#d9cdb4', TRIM = CF.white, ROOF = CF.roofShingle;
+  const WALL = '#efebe3', TRIM = CF.white, ROOF = '#3d3e44', BRICK = '#9a5040', RED = '#c3262d';
   const eave = Y(-3.5), ridge = Y(-1.2);
   kit.prism(kit.ring, kit.foot, eave, WALL);
   L.gable(-10.1, 10.1, -4.8, 4.8, eave, ridge, ROOF, WALL, { along: 'a', oa: 0.35, ob: 0.5, trimCol: TRIM });
+  const F = L.faceA(-10.1, 10.1, 4.8, 1), g = SH.gy(...L.W(0, 6.5));
   for (const e of kit.edges()) {
-    const m = e.at(e.len / 2, 1.5), g = ctx.heightAt(m[0], m[1]) - kit.base;
-    e.box(-0.1, e.len + 0.1, kit.foot, 0.7, -0.2, 0.06, '#8e877c');
-    for (const s of [0.05, e.len - 0.05]) e.box(s - 0.12, s + 0.12, 0.7, eave - 0.1, -0.05, 0.1, TRIM);
-    const rows = [[1.3, 3.2]];
-    punched(e, 1.0, e.len - 1.0, rows, { bay: e.len > 12 ? 2.8 : 2.6, w: 1.1, glass: CF.glassUp, sill: TRIM, frame: TRIM });
-    shutters(e, 1.0, e.len - 1.0, rows, { bay: e.len > 12 ? 2.8 : 2.6, w: 1.1, col: '#2f3d4a' });
+    if (e.len < 2) continue;
+    for (const s of [0.05, e.len - 0.05]) e.box(s - 0.35, s + 0.35, g + 0.2, eave - 0.1, -0.1, 0.12, BRICK);
+    if (-e.nx * Math.sin(L.ang) + e.nz * Math.cos(L.ang) > 0.7) {             // the front: a low brick course, white panels
+      e.box(-0.1, e.len + 0.1, kit.foot, g + 0.2, -0.2, 0.08, BRICK);
+      e.box(0.3, e.len - 0.3, g + 0.2, g + 0.9, -0.1, 0.06, '#f1ede4');
+      continue;
+    }
+    e.box(-0.1, e.len + 0.1, kit.foot, g + 0.9, -0.2, 0.08, BRICK);                    // brick base on the other sides
+    if (e.len > 6) punched(e, 1.5, e.len - 1.5, [[g + 1.1, g + 2.4]], { bay: 3.4, w: 1.2, glass: CF.glassUp, sill: TRIM, frame: TRIM });
   }
-  const F = L.faceA(-10.1, 10.1, 4.8, 1);
-  door(F, F.S(0), 0, { w: 1.3, h: 2.5, col: '#3c3330', trim: TRIM });
-  F.box(F.S(-1.6), F.S(1.6), 2.95, 3.1, -0.1, 1.0, TRIM);
-  C.pediment(F, F.S(-1.6), F.S(1.6), 3.1, 0.6, 0.6, 1.0, TRIM);
-  // a gable-end attic window toward Main St and toward the east
-  for (const [a, dir] of [[-10.1, -1], [10.1, 1]]) {
-    const G = L.faceB(-4.8, 4.8, a, dir);
-    G.plane(G.S(-0.5), G.S(0.5), eave + 0.4, eave + 1.4, 0.04, CF.glassUp);
+  const A = (a0, a1, y0, y1, d0, d1, col) => F.box(Math.min(F.S(a0), F.S(a1)), Math.max(F.S(a0), F.S(a1)), y0, y1, d0, d1, col);
+  const P = (a0, a1, y0, y1, d, col) => F.plane(Math.min(F.S(a0), F.S(a1)), Math.max(F.S(a0), F.S(a1)), y0, y1, d, col);
+  // board siding lines on the white band over the windows
+  for (let y = g + 2.95; y < eave - 0.2; y += 0.3) A(-10, 10, y, y + 0.04, 0.02, 0.07, '#dcd7cd');
+  // brick piers and the bays between them: windows over white panels, the glass door left of centre
+  for (const a of [-6.4, -4.8, 2.6, 3.6]) A(a - 0.3, a + 0.3, g + 0.2, eave - 0.1, -0.1, 0.14, BRICK);
+  for (const [a0, a1] of [[-9.7, -6.7], [-4.5, -0.9], [-0.9, 2.3], [3.9, 6.8], [6.8, 9.7]]) {
+    A(a0 + 0.05, a1 - 0.05, g + 0.9, g + 1.0, -0.05, 0.16, TRIM);          // sill
+    P(a0 + 0.15, a1 - 0.15, g + 1.0, g + 2.45, 0.05, '#2f3640');
+    A(a0 + 0.05, a1 - 0.05, g + 2.45, g + 2.6, -0.05, 0.12, TRIM);
+    for (const a of [a0 + 0.1, a1 - 0.1]) A(a - 0.06, a + 0.06, g + 1.0, g + 2.45, 0.05, 0.12, TRIM);
   }
+  A(-6.1, -5.1, g, g + 2.3, 0.05, 0.11, '#2f3640');                                   // the door
+  A(-6.2, -5.0, g + 2.3, g + 2.45, 0.05, 0.13, TRIM);
+  A(-5.8, -5.4, g + 0.9, g + 2.0, 0.11, 0.16, '#efe9dc');                               // its poster
+  // the two red awnings: a shed slope and a valance
+  for (const [a0, a1] of [[-9.9, 2.4], [3.8, 9.9]]) {
+    L.prismB([[4.8, g + 2.95], [4.8, g + 2.85], [5.9, g + 2.35], [5.9, g + 2.45]], a0, a1, RED);
+    L.box(a0, a1, g + 2.1, g + 2.45, 5.86, 5.92, RED);
+  }
+  // the black name board with the red logo square at its east end
+  const y0 = g + 2.95, y1 = Math.min(eave - 0.15, g + 3.75);
+  SH.board(F, F.S(-4.2), y0, y1, 5.6, [['GONG CHA', 0.4, '#f6f3ec'], ['BUBBLE TEA & MORE', 0.23, '#f6f3ec']], { col: '#121214', d: 0.16 });
+  A(-1.75, -1.25, y0 + 0.15, y1 - 0.15, 0.22, 0.28, RED);
+  // red bistro sets on the walk
+  for (const a of [-7.6, -3.0, 5.2]) { const [x, z] = L.W(a, 6.4); SH.set(x, z, SH.gy(x, z), 2, { col: '#b3262c', chair: '#c0302e', r: 0.3, ry: L.ang }); }
   return kit.mesh();
 }
 
@@ -144,25 +171,36 @@ export function molloy(ctx) {
     }
   };
   for (const e of E) if (e.len > 2.5 && e.street < 0.5) dress(e, flat);
+  // Farmington front, from Street View (Sep 2024): no portico; a white-framed bay window at the west end, plain brick,
+  // and a porch under a flat roof on white square posts in front of red double doors with oval glass and sidelights.
+  const SH = makeShop(ctx, C), F = L.faceA(-7.8, 6.85, 13.9, 1), g = SH.gy(...L.W(0, 16));
+  const A = (a0, a1, y0, y1, d0, d1, col) => F.box(Math.min(F.S(a0), F.S(a1)), Math.max(F.S(a0), F.S(a1)), y0, y1, d0, d1, col);
   for (const e of kit.edges(front)) {
     if (e.street === undefined) e.street = e.nx * SOUTH[0] + e.nz * SOUTH[1];
-    if (e.street > 0.8) {                        // Farmington front: portico in the middle, windows either side
-      dress({ ...e, bays: (s0, s1, w, fn) => e.bays(s0, s1, w, (c, bw, i, n) => { if (Math.abs(c - e.len / 2) > 3.2) fn(c, bw, i, n); }) }, eave);
-      e.box(-0.1, e.len + 0.1, kit.foot, 0.55, -0.2, 0.08, '#cfc6b6');
-    } else if (e.len > 2.5) dress(e, eave);
+    if (e.street > 0.8) e.box(-0.1, e.len + 0.1, kit.foot, 0.55, -0.2, 0.08, '#cfc6b6');
+    else if (e.len > 2.5) dress(e, eave);
   }
-  // portico: four columns, a pediment, steps
-  const c = -0.5, yT = eave + 0.2;
-  L.box(c - 3.4, c + 3.4, -0.5, 0.45, 13.8, 16.6, '#d8d0c2');
-  for (const a of [-2.8, -0.95, 0.95, 2.8]) { const [x, z] = L.W(c + a, 16.0); C.column(x, z, 0.24, 0.45, yT - 0.6, TRIM); }
-  L.box(c - 3.2, c + 3.2, yT - 0.6, yT, 13.8, 16.4, TRIM);                                  // entablature
-  L.prismA([[c - 3.4, yT], [c + 3.4, yT], [c, yT + 1.6]], 13.7, 16.5, TRIM);                  // pediment
-  L.prismA([[c - 3.75, yT - 0.08], [c + 3.75, yT - 0.08], [c, yT + 1.85], [c, yT + 2.0], [c - 3.75, yT + 0.05]], 13.6, 16.75, ROOF);
-  L.prismA([[c, yT + 1.85], [c + 3.75, yT - 0.08], [c + 3.75, yT + 0.05], [c, yT + 2.0]], 13.6, 16.75, ROOF);
-  const P = L.faceA(c - 2, c + 2, 13.85, 1);
-  door(P, P.S(c), 0.45, { w: 1.7, h: 2.6, col: '#2b2422', trim: TRIM });
-  // cupola-like chimney on the ridge, a colonial touch seen as a dark bump in the LiDAR's east end
-  L.box(4.2, 5.2, ridge - 1.0, ridge + 1.0, 8.2, 9.3, BR);
+  // the bay window: a shallow white box with three tall sashes
+  L.box(-7.6, -3.7, g + 0.55, g + 3.0, 13.9, 14.55, TRIM);
+  for (let k = 0; k < 3; k++) { const a0 = -7.4 + k * 1.24; A(a0, a0 + 1.1, g + 0.8, g + 2.75, 0.7, 0.72, '#4a5563'); }
+  L.box(-7.75, -3.55, g + 3.0, g + 3.2, 13.85, 14.75, TRIM);
+  // the porch: a flat white roof out from the eaves on two square posts, a stone step, the red doors
+  L.box(-0.9, 6.95, eave - 0.45, eave, 13.9, 16.3, TRIM);
+  for (const a of [-0.6, 6.55]) L.box(a - 0.16, a + 0.16, g, eave - 0.45, 15.85, 16.17, TRIM);
+  L.box(1.0, 4.6, g - 0.4, g + 0.18, 13.9, 15.4, '#cbc4b8');
+  A(1.4, 4.2, g + 0.18, g + 2.65, 0.06, 0.12, TRIM);                              // door surround
+  A(2.0, 3.6, g + 0.18, g + 2.5, 0.12, 0.17, '#6a1f22');                          // the red double doors
+  for (const a of [2.4, 3.2]) A(a - 0.22, a + 0.22, g + 1.2, g + 2.05, 0.17, 0.23, '#c9b98a');   // oval glass (as panes)
+  for (const a of [1.7, 3.9]) A(a - 0.22, a + 0.22, g + 0.3, g + 2.4, 0.12, 0.16, '#55606c');  // sidelights
+  // the sign in the front bed: a grey board with a gabled cap on a post, and the teal EXIT sign by the drive
+  { const [x, z] = L.W(1.0, 19.6);
+    kit.box(x, g, z, 0.12, 1.0, 0.12, '#b5b2ab');
+    const [Fs, Bs] = SH.monument(x, z, g + 1.0, -L.ang - 0.25, 1.5, 1.0, { col: '#8f8e8a', base: '#8f8e8a' });
+    for (const E of [Fs, Bs]) SH.board(E, 0.75, g + 1.3, g + 2.2, 1.4, [['MOLLOY', 0.3, '#2d2c2b'], ['FUNERAL HOME', 0.17, '#2d2c2b']], { col: '#e6e2d8', d: 0.06, pad: 0.1 });
+    const [xe, ze] = L.W(7.6, 19.0);
+    kit.box(xe, g, ze, 0.1, 1.5, 0.1, '#efece4');
+    const [Ex] = SH.monument(xe, ze, g + 1.25, -L.ang - 0.6, 0.8, 0.3, { col: '#43b4c9', base: '#efece4' });
+    SH.text(Ex, 0.4, g + 1.55, 'EXIT', { h: 0.2, col: '#16222b', d: 0.06, bold: 0.2 }); }
   return kit.mesh();
 }
 
