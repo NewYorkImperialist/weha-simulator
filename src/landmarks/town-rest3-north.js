@@ -57,7 +57,10 @@ export function hamiltonHeights(ctx) {
       if (e.len < 1.5) continue;
       e.box(-0.05, e.len + 0.05, K.foot, 1.6, -0.2, 0.08, R3.limestone);
       e.box(-0.2, e.len + 0.2, 14.7, 15.2, -0.2, 0.3, R3.limestone);
-      if (e.len > 4) K.winRows(e, 1.2, e.len - 1.2, K.storeys(4, 14.4, 1.6, { sill: 0.8, head: 0.7 }), { bay: 3.0, w: 1.2, frame: R3.white, sill: true, muntin: true });
+      const rows = K.storeys(4, 14.4, 1.6, { sill: 0.8, head: 0.7 }), wo = { bay: 3.0, w: 1.2, frame: R3.white, sill: true, muntin: true };
+      if (r === A && e.len > 15 && K.facing(e, [0, -1]) > 0.85) {         // the portico front: no windows behind the doorway
+        K.winRows(e, 1.2, e.len / 2 - 1.6, rows, wo); K.winRows(e, e.len / 2 + 1.6, e.len - 1.2, rows, wo);
+      } else if (e.len > 4) K.winRows(e, 1.2, e.len - 1.2, rows, wo);
     }
   }
   // hipped roofs per arm (a ring hip on the cross plan threw its re-entrant corners out by inset / 0.35)
