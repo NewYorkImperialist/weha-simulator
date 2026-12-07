@@ -717,3 +717,9 @@ User: "all of the parking lots dont look correct as if they would if they were o
   hips leaned toward the ring's start). Ring length is kept (hip() pairs vertices by index). Aerial A/B over 10 views:
   no visible change beyond shadow noise.
 - Bench vs 615c832 (same-browser A/B medians, 4 views): desktop -1.0 to +0.3 ms, phone -0.1 to +0.3 ms.
+- Follow-up: the grass phase's first step (~20-24 ms) was landmarkLowTris scanning every landmark triangle of the tile
+  for the turf mask in one go; it is now landmarkLowTrisSteps (yields every ~20k triangles, also inside a big merged
+  batch). Hall and Conard (town-hs-hall.js, town-hs-conard.js) step block by block like the other schools. Over 8
+  teleports the worst streamed step is now ~24 ms (the merge after a landmark); the slowest single builders left are
+  hand-built houses at ~20 ms (residence 3, Black Bamboo). Bench vs 2fa6bbe: desktop -0.7 to +0.1 ms, phone 0 to
+  -0.1 ms; no console errors.
