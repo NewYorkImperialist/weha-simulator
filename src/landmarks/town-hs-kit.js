@@ -10,6 +10,7 @@
 // - site structures: aluminium bleachers, a press box, stadium light poles, a scoreboard, a flagpole, dugouts.
 // Everything is built in kit space (y from building.base) and merged into one mesh on the shared material.
 import { makeCD } from './center-d-kit.js';
+import { addLamp } from '../lamp-pools.js';
 
 export const HS = {
   brick: '#a2543d', brickDark: '#8a4533', brickTan: '#b98a68', coping: '#cfc1a0', metal: '#cbc3ab', soffit: '#e2dccb',
@@ -547,6 +548,7 @@ export function makeHS(ctx, { fast = false } = {}) {
   function lotLight(x, z, H = 9, ry = 0, heads = 2) {
     const g = gy(x, z), L = loc(x, z, ry);
     K.cyl(x, z, 0.32, 0.3, g - 0.4, g + 0.75, HS.conc, 8);
+    addLamp(ctx, x, z, 'pole', Math.min(1, 0.6 + 0.2 * heads));  // its pool of light at night (lamp-pools.js)
     K.box(x, g + 0.75, z, 0.16, H - 0.75, 0.16, '#4b4e53', ry);
     for (let i = 0; i < heads; i++) {
       const sd = heads === 1 ? 1 : (i ? 1 : -1), [ax, az] = L(sd * 0.55, 0), [hx, hz] = L(sd * 1.05, 0);
@@ -559,6 +561,7 @@ export function makeHS(ctx, { fast = false } = {}) {
   function lampPost(x, z, H = 4.6) {
     const g = gy(x, z);
     K.cyl(x, z, 0.3, 0.32, g - 0.3, g + 0.45, '#b9b4a8', 10);
+    addLamp(ctx, x, z, 'globe');
     K.cyl(x, z, 0.09, 0.06, g + 0.45, g + H, '#5b5e63', 8);
     K.cyl(x, z, 0.12, 0.2, g + H, g + H + 0.12, '#5b5e63', 8);
     K.cyl(x, z, 0.17, 0.17, g + H + 0.12, g + H + 0.5, '#f4ead0', 8);

@@ -5,6 +5,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { palette, paint, solidMaterial } from '../look.js';
+import { lampPools } from '../lamp-pools.js';
 import exampleTower from './example.js';
 import blueBackBarnes from './blue-back-barnes.js';
 import blueBackCheesecake from './blue-back-cheesecake.js';
@@ -255,12 +256,12 @@ export function buildLandmarks(records, heightAt, opts) {
 }
 // the same as a generator (yields after each landmark and each merged batch), for the streamed town
 export function* buildLandmarksSteps(records, heightAt, { batch = true } = {}) {
-  const material = solidMaterial(), group = new THREE.Group(), built = [];
+  const material = solidMaterial(), group = new THREE.Group(), built = [], lamps = []; // lamps: pools of light (lamp-pools.js addLamp)
   for (const rec of records) {
     const build = LANDMARKS[rec.id];
     if (!build) continue;
     try {
-      let obj = build({ THREE, building: rec, heightAt, palette, paint, mergeGeometries, material });
+      let obj = build({ THREE, building: rec, heightAt, palette, paint, mergeGeometries, material, lamps });
       if (obj && typeof obj.next === 'function') obj = yield* obj; // a heavy builder can be a generator: it yields 'lm-part' between sections
       obj.name = `landmark:${rec.id}`;
       group.add(obj);
@@ -269,6 +270,8 @@ export function* buildLandmarksSteps(records, heightAt, { batch = true } = {}) {
     yield 'lm-build';
   }
   if (batch) yield* batchByCellSteps(group, material, batch === true ? 150 : batch);
+  const pools = lampPools(lamps, heightAt);   // one draw call for every lamp's pool of light at night
+  if (pools) group.add(pools);
   let triangles = 0, drawCalls = 0;
   group.traverse(o => { if (o.isMesh) { drawCalls++; const g = o.geometry; triangles += (g.index ? g.index.count : g.attributes.position.count) / 3; } });
   return { group, stats: { landmarks: built, drawCalls, triangles } };

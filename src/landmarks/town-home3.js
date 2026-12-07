@@ -23,6 +23,7 @@
 // Guessed: the sides beyond what the oblique view shows, the back, the porch and deck details, the garage walls and
 // doors, colours under shade.
 import { makeBC } from './town-bishops-kit.js';
+import { addLamp } from '../lamp-pools.js';
 
 const C = {
   siding: '#ebe8e1', sidingLine: '#d3cfc6', trim: '#f5f3ee', brick: '#b06f58', brickDark: '#94563f', mortarCap: '#b9aea0',
@@ -149,6 +150,7 @@ export default function* residence3(ctx) {
   }
   function lamp(E, s, y, d0) {
     E.bx(s - 0.05, s + 0.05, y - 0.1, y + 0.1, d0 - 0.02, d0 + 0.1, C.iron);
+    addLamp(ctx, ...E.at(s, d0 + 1.2), 'wall', 0.7);           // a small pool on the steps at night (lamp-pools.js)
     E.bx(s - 0.03, s + 0.03, y + 0.02, y + 0.06, d0 + 0.1, d0 + 0.2, C.iron);
     E.bx(s - 0.1, s + 0.1, y - 0.04, y + 0.28, d0 + 0.18, d0 + 0.38, C.lampGlass);
     E.bx(s - 0.13, s + 0.13, y + 0.28, y + 0.35, d0 + 0.16, d0 + 0.4, C.iron);

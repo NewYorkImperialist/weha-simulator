@@ -12,6 +12,7 @@
 // - storefronts, sign boards with simple painted names (a 5x7 block font: flat planes, no logos), rooftop units,
 //   gas-station canopies, pylon signs, parking-lot light poles, the double-globe lamp posts on the plaza walks.
 import { makeCG } from './center-g-kit.js';
+import { addLamp } from '../lamp-pools.js';
 
 export const BC = {
   white: '#ece8df', offwhite: '#e2ddd2', cream: '#e6d6b4', tan: '#cdb48e', beige: '#d8c7a6', stucco: '#e9dcc0',
@@ -150,6 +151,7 @@ export function makeBC(ctx) {
   function pole(x, z, { h = 9.5, heads = 2, ry = 0, col = BC.pole } = {}) {
     const y = gy(x, z);
     K.box(x, y - 0.3, z, 0.7, 0.9, 0.7, BC.concrete);          // concrete pier
+    addLamp(ctx, x, z, 'pole', Math.min(1, 0.6 + 0.2 * heads));  // its pool of light at night (lamp-pools.js)
     K.box(x, y + 0.6, z, 0.18, h - 0.6, 0.18, col);
     const c = Math.cos(ry), s = Math.sin(ry);
     for (let i = 0; i < heads; i++) {
@@ -165,6 +167,7 @@ export function makeBC(ctx) {
   function globeLamp(x, z, { ry = 0 } = {}) {
     const y = gy(x, z);
     K.cyl(x, z, 0.16, 0.12, y - 0.2, y + 0.6, BC.charcoal, 6);
+    addLamp(ctx, x, z, 'globe');
     K.cyl(x, z, 0.07, 0.06, y + 0.6, y + 3.9, BC.charcoal, 6);
     const c = Math.cos(ry), s = Math.sin(ry);
     K.box(x, y + 3.85, z, 1.3, 0.08, 0.08, BC.charcoal, -ry);

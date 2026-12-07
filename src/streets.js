@@ -23,6 +23,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { solidMaterial } from './look.js';
 import { inside, closest, hash } from './geom.js';
 import { prototypes, signal, COL } from './streets/props.js';
+import { lampPools, POOL } from './lamp-pools.js';
 import { Markings, laneMarkings, buildCurbsSteps, surface, roadChains, PAINT, walkSidesSteps } from './roads.js';
 
 const CELL = 300, FAR_CELL = 450; // near props per 300 m cell, lamps + signals per 450 m
@@ -276,10 +277,12 @@ export function* streetsSteps({ data, heightAt, buildings, mobile, streetData, s
   }
 
   // ---- lamps ------------------------------------------------------------------------------------------------------
+  const pools = [];
   const lampAt = (x, z, mapped) => {
     const at = settle(x, z, 0.4, 0.9); if (!at) return false;
     if (!free(at[0], at[1], mapped ? 1 : 3.5)) return false;
     put(P.lamp, at[0], at[1], 0, 1, true, 0.1); taken.push([at[0], at[1], mapped ? 4 : 1]); count('lamps');
+    if (own(at[0], at[1])) pools.push(at[0], at[1], ...POOL.acorn);   // its pool of light at night (lamp-pools.js)
     return at;
   };
   for (const [x, z] of pts(N.lamp)) lampAt(x, z, true);
@@ -399,6 +402,8 @@ export function* streetsSteps({ data, heightAt, buildings, mobile, streetData, s
     group.add(mesh); furniture.push(mesh);
   }
   for (const g of Object.values(P)) g.dispose();
+  const poolMesh = lampPools(pools, heightAt);
+  if (poolMesh) group.add(poolMesh);
   const nearMax = mobile ? 170 : 260, farMax = mobile ? 650 : 950;
   const curbMax = mobile ? 300 : 420;
   const update = cam => {

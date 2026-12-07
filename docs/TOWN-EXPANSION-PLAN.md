@@ -769,3 +769,17 @@ User: "all of the parking lots dont look correct as if they would if they were o
   'lm-part' between sections (10 and 9 yields; same geometry). Per-landmark build step, two runs each: residence 3
   23-32 ms in one step -> worst 4.2-5.9 ms (12 steps); Black Bamboo ~21 ms -> worst 4.6-6.4 ms (11 steps). phases2
   over the two teleports: landmarks:lm-build max 37.6 -> 19.6 ms (the rest of that step is other landmarks in the tile).
+- 2026-12-07 — Pools of light under the lamps at night (src/lamp-pools.js). Each pool is one instance of a small disc
+  (3 rings x 16 spokes) draped on the ground through 9 heightAt samples (biquadratic in the vertex shader), drawn
+  additively after the opaque pass (depth test on, no depth write, polygon offset -2/-6, 12 cm lift), falling off as a
+  lamp over flat ground does ((h^2/(h^2+d^2))^1.5, windowed to 0 at the rim), dimmed by the fog's amount and by uNight.
+  The shared material reports visible = (uNight > 0), so by day nothing is drawn. One draw call per streets tile (the
+  acorn lamps, streets.js) and one per landmarks batch: builders get ctx.lamps and kits push pools with addLamp() from
+  the Bishops kit's pole() / globeLamp(), the schools kit's lotLight() / lampPost(), the police HQ's pier globes and
+  residence 3's door lanterns. Kinds: acorn r 8 m, globe 7, pole 14, wall lantern 3.5. Pools never cast shadows (the
+  landmarks group turns castShadow on for all its meshes: the pool mesh pins it false). Not done: light on the lower
+  walls (would need the lamps in every wall shader or a depth pass). Checks: flick at night over 6 views (Center x2,
+  Bishops x2, a house street, the north seam) base vs after 50/231/23/69/17/6 -> 55/231/21/65/17/6 px (no new
+  fighting); no console errors desk/phone. Cost: same-page pools on/off at 21:00 (load average 6-8 from other jobs, so
+  +-0.5-1 ms noise): desktop -1.0..+0.6 ms, phone -0.1..+0.8 ms (median about +0.3); the disc instead of the square
+  cut the fill by ~40 %. ?time=golden: the material is hidden, frame unchanged.

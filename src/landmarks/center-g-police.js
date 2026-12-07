@@ -12,6 +12,7 @@
 // hall eaves 6.6 / hip ridge 10.9 running along the building, the south block 5.8, its east wing 1.6, the rounded west
 // bay 2.2, the sally port -1.1 with a 3.5 block on its east side.
 import { makeCG, CG } from './center-g-kit.js';
+import { addLamp } from '../lamp-pools.js';
 
 const BRICK = '#a04936', STONE = '#e3d9c5', WHITE = '#efebe2', GLASS = '#3c4758', ROOF = '#7b8087', DARK = '#3a3a40';
 
@@ -111,7 +112,7 @@ export default function policeHQ(ctx) {
       e.box(-0.15, L + 0.15, top - 1.6, top - 1.3, -0.2, 0.2, STONE);
       e.box(-0.2, L + 0.2, top - 0.3, top + 0.1, -0.2, 0.22, STONE);
       // globe lamps on the piers
-      for (const s of [1.3, L - 1.3]) { e.box(s - 0.06, s + 0.06, 2.7, 3.3, 0, 0.5, DARK); const [x, z] = e.at(s, 0.55); G.cyl(x, z, 0.3, 0.3, 3.2, 3.75, '#fff3d6', 8); }
+      for (const s of [1.3, L - 1.3]) { e.box(s - 0.06, s + 0.06, 2.7, 3.3, 0, 0.5, DARK); const [x, z] = e.at(s, 0.55); G.cyl(x, z, 0.3, 0.3, 3.2, 3.75, '#fff3d6', 8); addLamp(ctx, ...e.at(s, 2.0), 'wall'); }
       // entrance landing and steps on the tower's north side
       for (let i = 0; i < 5; i++) e.box(L + 0.3, L + 4.8, G.foot, 0.75 - i * 0.15, -0.2, 3.2 - i * 0.5, '#c9c2b6');
     }
