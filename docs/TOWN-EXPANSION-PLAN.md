@@ -341,3 +341,223 @@ Everything is within 0.5 ms except the desktop view at the Trout Brook interchan
 - The 829 ms `pools` step from the QA sweep doesn't reproduce. Measured alone, pools and courts build in 2-7 ms per tile, and the phase peaks at 15 ms; the sweep had several pages loading at once.
 - The real worst step was a landmark: the Elizabeth Park rose garden (w914416161) built in one 100-147 ms step. Landmark builders may now be generators (`function*`, yielding `'lm-part'`); `buildLandmarksSteps` runs them across frames and the sync `buildLandmarks` drains them. The rose garden yields between its sections; its worst step is now about 16 ms.
 - The town's worst build step over a teleport route is now about 31 ms, down from 90-103 ms. The next-slowest builders are w88854462 (~39 ms), w138368403, ct23/857566/0 and ct23/856282/0 (~30 ms). They can be split the same way if driving shows hitches.
+
+## Recognisable buildings still to hand-build (2026-12-07)
+Survey of what is left after the landmark passes so far (466 registry keys). Method: an Overpass bbox download of every
+named amenity / shop / office / healthcare / leisure / building in the town, CT CAMA addresses and use codes for every
+2023 footprint, and every non-residential footprint (CAMA commercial, exempt, industrial, utility, large apartments)
+in the town tiles and in data/weha.json, minus every id already in src/landmarks (keys and comments). Private houses
+are left out. Ids: `ct23/...` = CT 2023 footprint (town route); `w...` / `r...` inside the Center bbox = Center OSM id
+(data/weha.json). x,z = town metres (x = (lon + 72.757333) * 82976, z = (41.762585 - lat) * 111132), footprint
+centroid. Priority: A very visible / often visited, B notable, C minor. Names come from OSM or CAMA use; "?" = use
+not confirmed. "+" lists extra footprints of the same building or site.
+
+Already complete (nothing recognisable left): Blue Back Square, Bishops Corner shopping (all four corners), Corbins
+Corner, Prospect Plaza / Kane St, Park Rd main strip, Farmington Ave west commercial (Stop & Shop, CVS plaza), all 11
+public elementary, 3 middle and 2 high schools, Elizabeth Park, Westmoor Park, Beachland, USJ main campus, Kingswood
+Oxford main campus, ASD's gyms / dorms / cupola, the Zachs campus, Colt / Home Depot / BJ's / Aldi.
+Outside the town tiles (no footprint; do not build): Westfarms mall and UConn Health (Farmington), most of the
+University of Hartford, Watkinson, Saint Thomas Seminary (Bloomfield), Walmart on Flatbush Ave and the fast-food
+pads on the east side of Prospect Ave (Hartford), Temple Sinai and the BAPS mandir (Newington).
+
+### West Hartford Center (gaps; Center ids) — 14 entries
+| Building | Footprint id | x,z | Pri |
+|---|---|---|---|
+| Church of Saint Peter Claver, 47 Pleasant St (+ rectory w418255993) | w417923421 | 220,46 | A |
+| Luna Pizza, 999 Farmington Ave | w59665214 | 968,229 | A |
+| One West Hartford apartments, 950 Trout Brook Dr | w1452908808 | 1692,87 | A |
+| The Camelot, 900 Farmington Ave (5 storeys) | w183728306 | 1649,-101 | B |
+| 45 South Main St (Mia's Medical Spa, massage) | w60417456 | 1149,412 | B |
+| North Main shop row, 43-57 N Main (+ w166379411, w166379412, w166379413, w919292735) | w166379415 | 1219,-265 | B |
+| 75 North Main St, commercial | w919292869 | 1192,-513 | C |
+| 124 LaSalle Rd (Mailman Media) + Pegasus Place, 8 Ellsworth Rd (w447116228) | w447116227 | 1119,459 | C |
+| 69 South Main St + 91 South Main St (w919403174) | w446873124 | 1139,578 | C |
+| Farmington Ave shops 1014 / 1034 / 1038 / 1043 (+ w919302128, w919302719, w919302193) | w919301927 | 850,201 | C |
+| 10 Arapahoe Rd shop; 75 Brace Rd office (w155513146) | w1576649143 | 991,358 | C |
+| 130 Loomis Dr (senior living?) | w155556504 | 1453,-503 | B |
+| Beit Mordechai Sepharadic, 1137 Trout Brook Dr | w919293313 | 1586,-655 | C |
+| Kingswood Oxford: three small buildings, 125 Kingswood Rd (+ w919292687, w919292875) | w156262508 | 1863,376 | C |
+
+### Campuses and private schools — 16 entries
+| Building | Footprint id | x,z | Pri |
+|---|---|---|---|
+| ASD Cogswell Building, 151 North Main St | r12813805 | 435,-788 | A |
+| ASD Boatner Building | ct23/856486/0 | 527,-840 | B |
+| ASD Cook Lodge | ct23/735375/0 | 400,-914 | C |
+| ASD Butterworth Dorm (town OSM id; centroid just inside the Center bbox, check it renders at all) | w166615396 | 687,-820 | C |
+| ASD small buildings, 137 N Main (+ w167030002, w167030004 Center; ct23/735421/0, ct23/735205/0 town) | w167030003 | 618,-758 | C |
+| Northwest Catholic High School, 29 Wampanoag Dr (+ ct23/724551/0) | ct23/856284/0 | 380,-4070 | A |
+| Renbrook School, 2865 Albany Ave (+ ct23/739197/0) | ct23/739202/0 | -1650,-2765 | B |
+| Solomon Schechter Day School, 26 Buena Vista Rd | ct23/856608/0 | -726,1247 | B |
+| USJ: The School for Young Children, 238 Steele Rd | ct23/856194/0 | 2787,-2045 | B |
+| USJ: Facilities Office and Garage | ct23/722491/0 | 2008,-2104 | C |
+| Former UConn campus, 1800 Asylum Ave: the two remaining buildings (+ ct23/725007/0) | ct23/725075/0 | 1458,-1900 | C |
+| University of Hartford (in-town part): Auerbach Computer and Administrative Center | ct23/974492/0 | 3358,-3695 | B |
+| University of Hartford: Andrews / Olmsted / Barlow / Crandall halls block, 228 Bloomfield Ave | ct23/974497/0 | 3301,-4119 | B |
+| University of Hartford: Bates House | ct23/974494/0 | 3255,-3646 | C |
+| Saint Mark the Evangelist school / parish building, 471 Quaker Lane South (+ ct23/730445/0) | ct23/730551/0 | 2204,1638 | B |
+| Conard: three-storey 1957 school building, 110 Beechwood Rd (+ ct23/732561/0) | ct23/732555/0 | 491,2787 | B |
+
+### Civic (town and public, anywhere) — 10 entries
+| Building | Footprint id | x,z | Pri |
+|---|---|---|---|
+| West Hartford Fire Department Station 1, 563 Prospect Ave | ct23/976676/0 | 3408,-170 | A |
+| West Hartford Fire Department Station 5, 51 Berkshire Rd | ct23/732598/0 | 320,3243 | A |
+| Shield Street Post Office, 121 Shield St | ct23/981234/0 | 3153,3913 | A |
+| Cornerstone Aquatics Center, 37 Buena Vista Rd (+ ct23/740269/0) | ct23/856625/0 | -940,1533 | A |
+| Public Works yard, 17 Brixton St (+ ct23/988428/0, ct23/981307/0, ct23/981281/0, ct23/981284/0, ct23/981302/0) | ct23/988438/0 | 3148,3290 | B |
+| Public Works buildings, 12 Brixton St + 705 Oakwood Ave (ct23/981694/0) | ct23/981724/0 | 3109,3170 | C |
+| Flatbush Avenue CTfastrak station shelter | ct23/980327/0 | 3373,2331 | B |
+| Rockledge maintenance building, 289 South Main (+ ct23/732309/0) | ct23/734077/0 | 696,2228 | C |
+| Wolcott Park building (2025), 1341 New Britain Ave | ct23/734453/0 | 651,3764 | C |
+| Town building at Eisenhower Park, 33 Sheep Hill Dr (use ?) | ct23/724534/0 | 458,-3920 | C |
+
+### Bishops Corner (fringe) — 7 entries
+| Building | Footprint id | x,z | Pri |
+|---|---|---|---|
+| Federation Square (senior apartments), 2 Starkel Rd | ct23/856297/0 | 871,-2890 | B |
+| Senior apartments, 10 Starkel Rd | ct23/725485/0 | 1100,-2804 | C |
+| Senior apartments, 60 Starkel Rd (beside Station 4) | ct23/725537/0 | 1084,-2695 | C |
+| Apartments, 747 North Main St | ct23/725396/0 | 742,-2691 | C |
+| Office, 312 North Main St (2017) | ct23/725152/0 | 917,-2268 | C |
+| 1820 house, commercial, 2558 Albany Ave | ct23/856301/0 | 569,-2594 | C |
+| Shops, 2575 Albany Ave + 25 Flagg Rd (ct23/734643/0) | ct23/725490/0 | 442,-2552 | C |
+
+### North Main north / Bloomfield Ave / Albany Ave — 11 entries
+| Building | Footprint id | x,z | Pri |
+|---|---|---|---|
+| Beth El Temple, 2626 Albany Ave | ct23/856511/0 | 25,-2742 | A |
+| Three-storey 1926 commercial building, 2600 Albany Ave (+ ct23/789299/0) | ct23/856503/0 | 182,-2655 | B |
+| Saint Mary Home (5 storeys), 2021 Albany Ave (+ ct23/722460/0) | ct23/856237/0 | 2616,-2343 | B |
+| Office, 2281 Albany Ave | ct23/789800/0 | 1774,-2587 | C |
+| Congregation Agudas Achim (2025 building), 1244 North Main St | ct23/696726/0 | 589,-4508 | B |
+| Wampanoag Country Club clubhouse (2025), 60 Wampanoag Dr (+ ct23/735634/0, ct23/735640/0, ct23/735641/0, ct23/735642/0) | ct23/735635/0 | 164,-4180 | B |
+| 1760 building (exempt), 1116 North Main St | ct23/724547/0 | 735,-4073 | C |
+| Commercial building, 993 North Main St (+ ct23/724562/0) | ct23/724564/0 | 762,-3591 | C |
+| Hartford Golf Club clubhouse, 134 Norwood Rd (+ pool snack bar ct23/856202/0, tennis pro shop ct23/721171/0, locker rooms ct23/721172/0) | ct23/856203/0 | 2509,-3736 | B |
+| Brookdale West Hartford, 22 Simsbury Rd | ct23/720960/0 | 2828,-3920 | B |
+| Apartments, 160 Simsbury Rd | ct23/695855/0 | 1803,-4395 | C |
+
+### USJ edge / Steele Rd / Fern St — 4 entries
+| Building | Footprint id | x,z | Pri |
+|---|---|---|---|
+| 2015 apartment complex, 243 Steele Rd: seven 3-storey blocks + clubhouse (ct23/722497/0, ct23/721459/0, ct23/856240/0, ct23/721460/0, ct23/856209/0, ct23/721053/0, ct23/721054/0, ct23/721055/0) | ct23/722497/0 | 2484,-2113 | B |
+| Five-storey 1989 residence, 253 Steele Rd (+ ct23/721061/0, ct23/721760/0) | ct23/856217/0 | 2452,-2273 | B |
+| Hamilton Heights, 1 Hamilton Heights Dr (1906, 4 storeys; + condo ct23/856223/0) | ct23/856222/0 | 2807,-607 | B |
+| Condo building (1928), 180 Fern St | ct23/975994/0 | 3245,-991 | C |
+
+### Farmington Ave east / Prospect Ave north (Highland St) — 13 entries
+| Building | Footprint id | x,z | Pri |
+|---|---|---|---|
+| Prospect Ave row by Farmington Ave: 557 Prospect three-storey office (+ ct23/976675/0) | ct23/976766/0 | 3337,-144 | B |
+| 521 / 527 / 543 Prospect Ave, 1855-1922 commercial (+ ct23/977498/0, ct23/979070/0) and 8 Lowell Rd (ct23/977496/0) | ct23/977497/0 | 3412,-23 | B |
+| Utility building (1939), 571 Prospect Ave | ct23/988309/0 | 3400,-197 | C |
+| 639 / 643 Prospect Ave commercial (+ ct23/976583/0); apartments 633 / 637 Prospect (ct23/976592/0, ct23/988305/0) | ct23/976582/0 | 3378,-482 | C |
+| Hughes Health and Rehabilitation, 29 Highland St (+ 39 Highland, ct23/975916/0) | ct23/988525/0 | 3201,-545 | B |
+| Coolidge Gym, 18 Highland St | ct23/976773/0 | 3295,-442 | C |
+| Kingdom Hall of Jehovah's Witnesses, 30 Highland St | ct23/976771/0 | 3304,-546 | C |
+| Five High apartments, 5 Highland St (+ condo 15 Highland ct23/988307/0) | ct23/976605/0 | 3225,-373 | B |
+| Farmington Ave apartment blocks 684-716 (ct23/976770/0, ct23/976604/0, ct23/988306/0, ct23/976640/0, ct23/976639/0) + 711 (ct23/976729/0) | ct23/976729/0 | 3047,-270 | B |
+| Farmington Ave apartment blocks 745-787 + 3 Arnoldale Rd (ct23/789772/0, ct23/789788/0, ct23/856242/0, ct23/789771/0, ct23/857600/0) | ct23/789772/0 | 2799,-248 | C |
+| 727 Farmington Ave (1898 commercial) | ct23/988528/0 | 2956,-265 | C |
+| 17 South Highland St (1920 commercial) + 22 Fennway (ct23/976704/0) | ct23/976761/0 | 3233,-238 | C |
+| 784 Farmington Ave, small commercial | ct23/722155/0 | 2524,-283 | C |
+
+### Farmington Ave west — 2 entries
+| Building | Footprint id | x,z | Pri |
+|---|---|---|---|
+| Eagle Rock Apartments, 1248 Farmington Ave (ct23/740034/0, ct23/740187/0, ct23/740228/0, ct23/740188/0) | ct23/740187/0 | -899,831 | B |
+| 1216 Farmington Ave (1925 commercial) | ct23/740006/0 | -583,758 | C |
+
+### Park Rd (and its west end in the Center data) — 9 entries
+| Building | Footprint id | x,z | Pri |
+|---|---|---|---|
+| Saint Mary's Knanaya Syrian Orthodox Church | ct23/723099/0 | 2567,710 | C |
+| Church building (1930), 31 West Beacon St | ct23/977809/0 | 3407,499 | C |
+| 639 Park Rd (1918 commercial) | ct23/730970/0 | 1236,1074 | C |
+| 14 Oakwood Ave (1955 commercial) + 17 Oakwood Ave (ct23/722996/0) | ct23/977948/0 | 2935,575 | C |
+| 222 Whiting Lane + 208 Park Rd (ct23/724175/0) + 190 South Quaker Lane (ct23/729996/0), small shops | ct23/722974/0 | 2818,567 | C |
+| Apartments 360-372 Park Rd (Center: w730053976-w730053979) + 371 Park Rd (w919403667) | w730053977 | 2223,741 | C |
+| Apartments, 1351 Boulevard (Center: + w919402408, w919403700) | w919402989 | 2249,508 | C |
+| Apartments, 227 South Quaker Lane (Center: + w730053981) | w730053980 | 2307,675 | C |
+| Apartments, 51 Caya Ave / 70 Kane St (ct23/978041/0) | ct23/978802/0 | 3293,1510 | C |
+
+### Prospect Ave south (Boulevard to New Park) — 3 entries
+| Building | Footprint id | x,z | Pri |
+|---|---|---|---|
+| Prospect Ave shops 41 / 75 / 85 / 105 / 117 (ct23/978808/0, ct23/978810/0, ct23/978780/0, ct23/978778/0) | ct23/978842/0 | 3482,1794 | C |
+| 1895 exempt building, 26 Caya Ave | ct23/978914/0 | 3400,1464 | C |
+| 160 Oakwood Ave (exempt, 1964) + 161 / 191 Oakwood Ave shops (ct23/978995/0, ct23/979488/0) | ct23/978031/0 | 3064,1077 | C |
+
+### Trout Brook / New Park Ave / Flatbush — 12 entries
+| Building | Footprint id | x,z | Pri |
+|---|---|---|---|
+| Gas station canopy, 456 New Park Ave | ct23/980419/0 | 3412,2204 | B |
+| 443 / 450 / 453 New Park Ave (A & S Auto) + 437 (ct23/980433/0, ct23/980418/0, ct23/980171/0) | ct23/980421/0 | 3375,2139 | B |
+| 526 / 528 New Park Ave (+ ct23/988449/0) | ct23/980342/0 | 3191,2672 | C |
+| New Park Ave strip 554-611 (JunkPot Studio etc.): ct23/728634/0, ct23/728635/0, ct23/728636/0, ct23/728637/0, ct23/981624/0, ct23/981723/0, ct23/856422/0, ct23/728623/0, ct23/728594/0, ct23/728624/0, ct23/980555/0, ct23/988416/0, ct23/980563/0, ct23/980570/0, ct23/988417/0, ct23/980490/0, ct23/980566/0, ct23/988421/0, ct23/981625/0 | ct23/980555/0 | 2892,2940 | B |
+| Business park, 580 New Park Ave (ct23/980549/0, ct23/980547/0, ct23/980548/0, ct23/980567/0, ct23/980568/0) | ct23/980547/0 | 2956,3015 | C |
+| 635 New Park Ave plant: Play It Again Sports, Oxford Caster (ct23/856384/0, ct23/856376/0, ct23/730318/0, ct23/729399/0) | ct23/730231/0 | 2522,3365 | B |
+| Small shops 631-643 New Park Ave by GastroPark (ct23/730234/0, ct23/730232/0, ct23/729666/0, DollHouse Salon ct23/729475/0) | ct23/730232/0 | 2642,3372 | C |
+| Offices, 47 Chelton Ave (+ ct23/728617/0) | ct23/728618/0 | 2542,3023 | C |
+| Industrial plant, 1 Charter Oak Blvd (1942, 21,600 m2; + ct23/730233/0, ct23/856374/0) | ct23/856417/0 | 2594,2541 | B |
+| Oakwood / Vanderbilt / Reed / Tolles / Newfield industrial blocks (about 25 footprints; largest ct23/988422/0, ct23/988445/0, ct23/988409/0, ct23/988451/0, ct23/981626/0; Value Office Furniture ct23/980545/0; Central Trade Park ct23/981630/0) | ct23/988422/0 | 3303,2919 | C |
+| 470 Oakwood Ave offices (+ ct23/980371/0); 690 Flatbush (ct23/988410/0); 877 Flatbush exempt (ct23/729036/0) | ct23/980354/0 | 3085,2236 | C |
+| 610 South Quaker Lane (1951 commercial) | ct23/728976/0 | 2302,2091 | C |
+
+### Elmwood / New Britain Ave — 19 entries
+| Building | Footprint id | x,z | Pri |
+|---|---|---|---|
+| Stop & Shop + Dollar Tree, 176 Newington Rd (2011) | ct23/856403/0 | 2220,4135 | A |
+| Its three pad buildings, 176 Newington Rd (+ ct23/729862/0, ct23/729861/0) | ct23/729863/0 | 2018,4053 | B |
+| Harbor Freight Tools, 983 New Britain Ave (10,150 m2) | ct23/988439/0 | 3205,3734 | A |
+| AutoZone, 997 New Britain Ave | ct23/981221/0 | 2984,3634 | A |
+| Gulf + OakLand Fresh Market, 956 New Britain Ave | ct23/988434/0 | 3282,3487 | A |
+| Dunkin', 970 New Britain Ave (+ 974, ct23/981226/0) | ct23/981301/0 | 3203,3513 | A |
+| NAPA Auto Parts 985 + 987 New Britain Ave (ct23/981223/0) | ct23/981224/0 | 3066,3596 | B |
+| AutoMax, 988 New Britain Ave | ct23/981225/0 | 3070,3532 | B |
+| 1006 / 1009 / 1012 New Britain Ave (ct23/981218/0, ct23/981219/0) | ct23/988436/0 | 2916,3546 | B |
+| Family Dollar 939 + 937 / 945 / 949 New Britain Ave (ct23/981078/0, ct23/981114/0, ct23/981320/0) | ct23/981119/0 | 3405,3504 | B |
+| Digital Sound Auto Repair 946 + 918 / 927 / 930 / 932 / 942 New Britain Ave (ct23/981074/0, ct23/988431/0, ct23/981080/0, ct23/981120/0, ct23/981110/0) | ct23/981305/0 | 3341,3461 | B |
+| 1030 New Britain Ave (T&T Nail Supply), next to the built nb1030 | ct23/856394/0 | 2791,3500 | B |
+| Elmwood shop row 1129-1172 New Britain Ave by Pepe's: ct23/732176/0, ct23/732179/0, ct23/732675/0, ct23/732674/0, ct23/732943/0, ct23/732884/0, ct23/732944/0, ct23/732885/0, ct23/732616/0, ct23/732617/0, ct23/732614/0, ct23/732613/0, ct23/732620/0, ct23/789545/0, ct23/789546/0 | ct23/732885/0 | 1864,3286 | B |
+| 1086 / 1109 New Britain Ave shops (ct23/729691/0); 1088 (exempt, by St. Brigid, ct23/730281/0); 1056 (ct23/1216786/0) | ct23/729692/0 | 2372,3361 | C |
+| South St shops and the 2021 units at 27 South St: ct23/729481/0, ct23/729479/0, ct23/729690/0, ct23/730282/0, ct23/729483/0, ct23/729484/0, ct23/856395/0, ct23/729634/0, ct23/729488/0, ct23/729487/0 | ct23/729690/0 | 2837,3675 | C |
+| 138 Shield St (1981, 7,550 m2; + ct23/981230/0, ct23/729490/0) | ct23/981229/0 | 2950,3807 | B |
+| Central Rock Gym, 99 Shield St | ct23/981488/0 | 3101,4157 | B |
+| Industrial blocks: 60 Woodlawn St (ct23/856413/0, 20,100 m2), 1 Carney Rd (ct23/856416/0), Shield St / Custer / Cody / Brook St (ct23/729838/0, ct23/729830/0, ct23/981574/0, ct23/988447/0, ct23/988437/0, ct23/981617/0, ct23/730267/0, ct23/730009/0, ct23/729896/0); Hartford Boiler Repair (ct23/981612/0); Lighthouse Tabernacle (ct23/729726/0); 1031 NBA second building (ct23/729486/0); 130 South St exempt (ct23/856400/0); 80 Shield St exempt (ct23/988441/0) | ct23/856413/0 | 2413,3911 | C |
+| Apartment blocks: 1078 New Britain Ave (ct23/729689/0), 13 Grove St (ct23/789480/0, ct23/732682/0), 189 Newington Rd (ct23/729857/0), 158 Newington Rd / 47 Prescott St (ct23/857558/0, ct23/729856/0, ct23/729876/0), 107 / 114 Hillcrest Ave and 5 Steven St (ct23/981477/0, ct23/981479/0, ct23/981508/0, ct23/981553/0, ct23/981506/0) | ct23/729689/0 | 2437,3391 | C |
+
+### South Main / New Britain Ave west / Corbins fringe — 7 entries
+| Building | Footprint id | x,z | Pri |
+|---|---|---|---|
+| Sarah Whitman Hooker Homestead (1720), 1237 New Britain Ave | ct23/733189/0 | 1242,3437 | B |
+| 1840 building, commercial, 1260 New Britain Ave | ct23/732971/0 | 1080,3387 | C |
+| Apartments, 142 South Main St (1988) | ct23/730900/0 | 1256,1193 | B |
+| Apartments 99-115 South Main St (Center: + w446877764, w446878482, w446878496) | w446877763 | 1034,799 | B |
+| Apartments 194 Woodrow St / 16 Sedgwick Rd (Center: + w446886474); 130 South Main exempt (w919403799) | w446886475 | 968,995 | C |
+| Two 1989 three-storey buildings, 1 Chatfield Dr (senior living? + ct23/856473/0) | ct23/789447/0 | 156,3931 | B |
+| Army Reserve Center second building, 700 Quaker Lane South; 902 Quaker Lane South (ct23/730271/0); 100 Mayflower St (ct23/732133/0); 10 Berkshire Rd apartments (ct23/734565/0) | ct23/729049/0 | 2376,2342 | C |
+
+### Totals and work estimate
+| Area | Entries | A | B | C | Builder files (approx.) |
+|---|---|---|---|---|---|
+| Center gaps | 14 | 3 | 4 | 7 | 2 |
+| Campuses and private schools | 16 | 2 | 8 | 6 | 3 |
+| Civic | 10 | 4 | 2 | 4 | 2 |
+| Bishops Corner fringe | 7 | 0 | 1 | 6 | 1 |
+| North Main north / Bloomfield / Albany | 11 | 1 | 6 | 4 | 2 |
+| USJ edge / Steele / Fern | 4 | 0 | 3 | 1 | 1 |
+| Farmington Ave east / Prospect north | 13 | 0 | 5 | 8 | 2 |
+| Farmington Ave west | 2 | 0 | 1 | 1 | 1 (fold into another) |
+| Park Rd | 9 | 0 | 0 | 9 | 1 |
+| Prospect Ave south | 3 | 0 | 0 | 3 | 1 (fold into Park Rd) |
+| Trout Brook / New Park / Flatbush | 12 | 0 | 5 | 7 | 3 |
+| Elmwood / New Britain Ave | 19 | 5 | 10 | 4 | 4 |
+| South Main / NBA west / Corbins fringe | 7 | 0 | 4 | 3 | 1 |
+| **Total** | **127** | **15** | **49** | **63** | **about 22** |
+
+An entry is one building or one tight group (a shop row, a campus cluster); counting the "+" footprints it is about
+360 footprints, more than half of them C-grade industrial blocks, apartment blocks and small shops that can share a
+parameterised kit (one massing builder fed a table, as town-extra2-southst.js does). Realistic order: the 15 A entries
+(about 4 files), then the B entries corridor by corridor (about 10 files), then the C kits (about 8 files).
