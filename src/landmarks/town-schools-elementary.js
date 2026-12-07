@@ -19,7 +19,7 @@ export const aiken = school('aiken', {
 });
 
 // Braeburn, 45 Braeburn Rd (1956, one storey, CAMA concrete with a shingle roof; low tan roofs over skewed wings)
-export const braeburn = school('braeburn', {
+export const braeburn = school('braeburn', { smooth: 1.2,
   style: 'ribbon', seed: 22, look: { wall: SC.blockWarm, roof: SC.roofTan, coping: '#8c7a66', spandrel: SC.panelBlue, canopy: SC.navy },
   doors: [[56, 28, { w: 3.6, cw: 7, label: 'BRAEBURN SCHOOL' }], [104, 98, { w: 2.4 }]],
   sign: { t: 70, s: 8, face: [0.3, -1], lines: ['BRAEBURN', 'ELEMENTARY SCHOOL'], panel: SC.navy },
