@@ -114,7 +114,7 @@ export function makeR3(ctx) {
           if (e.len > 6) e.bays(1.0, e.len - 1.0, 3.6, c => { e.box(c - 1.3, c + 1.3, 0, 2.6, -0.1, 0.08, o.doors); e.box(c - 1.45, c + 1.45, 2.6, 2.75, -0.1, 0.14, R3.white); });
           continue;
         }
-        if (o.panels && e.len > 9) e.bays(0.8, e.len - 0.8, bay * 3, (c, bw) => e.box(c - bw / 6 - 0.15, c + bw / 6 + 0.15, 0.4, ev - 0.35, -0.1, 0.06, o.panels));
+        if (o.panels && e.len > 9) e.bays(0.8, e.len - 0.8, bay * 3, (c, bw) => e.box(c - bw / 6 - 0.15, c + bw / 6 + 0.15, 0.52, ev - 0.35, -0.1, 0.06, o.panels));
         K.winRows(e, 0.8, e.len - 0.8, ys, { bay, w: o.winW ?? 1.2, frame: o.frame ?? E2.white, sill: !o.panels && o.sill !== false, muntin: false, d: 0.06 });
         if (e === fE) {
           K.door(e, e.len / 2, 1.8, 2.4, o.doorCol ?? '#3a2f2a');
