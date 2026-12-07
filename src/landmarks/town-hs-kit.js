@@ -231,9 +231,12 @@ export function makeHS(ctx, { fast = false } = {}) {
     for (const b of blocks) { const k = inset.get(b); b.inset = k || 0; if (k) b.ring = K.insetRing(b.ring, k); }
   }
   // build all registered blocks; dress(E, b, runsAt(y)) is called per wall edge
-  function buildBlocks(dress) {
+  function buildBlocks(dress) { const g = buildBlocksSteps(dress); while (!g.next().done); }
+  // the same, yielding 'lm-part' after each block (a big school's walls and dressing took ~25 ms in one step)
+  function* buildBlocksSteps(dress) {
     staggerCoplanar();
     for (const b of blocks) {
+      yield 'lm-part';
       const { wall = HS.brick, roof = HS.roofGravel, coping = HS.coping, copH = 0.75, proj = 0.12, y0 = null, ribs = 1.4, ribCol = '#c2b391' } = b.opts;
       const yb = y0 ?? K.foot;
       // skin: the core is inset by `skin` and the dress callback wraps a brick skin with real openings (skinWall)
@@ -792,7 +795,7 @@ export function makeHS(ctx, { fast = false } = {}) {
     for (const sd of [-1, 1]) { const [x, z] = FF.W(sd * EZ, 0), [bx, bz] = FF.W(sd * EZ + sd, 0); goalpost(x, z, FF.B, [bx - x, bz - z]); }
   }
 
-  return { ...K, K, HS, gy, frame, pos, inside, inBlock, blocks, block, buildBlocks, openRuns, coverAt, ribbon, punched, letters, bleachers, lightPole, scoreboard, flagpole, dugout, rtu,
+  return { ...K, K, HS, gy, frame, pos, inside, inBlock, blocks, block, buildBlocks, buildBlocksSteps, openRuns, coverAt, ribbon, punched, letters, bleachers, lightPole, scoreboard, flagpole, dugout, rtu,
     hash, tint, winUnit, entrance, skinWall, louvre, downspout, wallPack, band, rtu2, exhaustFan, hatch, ventPipe, duct, roofScatter,
     lotLight, lampPost, bench, bikeRack, trashCan, bollard, planter, postSign, car, CAR_COLS, schoolBus, bleacherAisles, bleacherBack, pressBox, goalpost,
     L0, L1, L2, L3, fieldFrame, drapePoly, rectAB, drapeStrip, loopPts, flatText, stadiumPaint };

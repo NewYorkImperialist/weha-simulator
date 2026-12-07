@@ -63,7 +63,7 @@ const FONT = {
   '.': [[[1.6, 0.3], [2.4, 0.3]]], '-': [[[1, 3], [3, 3]]], "'": [[[2, 6], [2, 4.6]]], '&': [[[4, 0], [0, 5], [1, 6], [2, 5], [0, 2], [0, 0], [3, 0], [4, 2]]],
 };
 
-export function makeSchool(ctx, spec) {
+export function* makeSchool(ctx, spec) {
   const K = makeHS(ctx), { THREE } = ctx;
   const toW = spec.toWorld || (p => p);   // (Center route) town metres -> the record's frame
   const O = toW(spec.O), F = K.frame(O, spec.deg), at = F.xz, ry = -spec.deg * Math.PI / 180;
@@ -177,7 +177,7 @@ export function makeSchool(ctx, spec) {
   }
 
   // ---- dress every open wall
-  K.buildBlocks((E, b, runsAt) => {
+  yield* K.buildBlocksSteps((E, b, runsAt) => {
     if (E.len < 1.2 || b.kind === 'plain') return;
     const top = runsAt(b.h - 0.4);
     if (!top.length) return;
@@ -312,6 +312,7 @@ export function makeSchool(ctx, spec) {
     for (let s = s0; s < s1 - 1.6; s += 2.6) { const [x, z] = at((t0 + t1) / 2, s + 0.8); K.add(new THREE.BoxGeometry(t1 - t0, 0.08, 1.7).rotateX(-0.18).rotateY(ry).translate(x, y + 0.45, z), HS.solar); }
   }
 
+  yield 'lm-part';
   if (spec.sign) sign(spec.sign);
   if (spec.flag) { const [x, z] = at(...spec.flag); K.flagpole(x, z, spec.flagH ?? 10.5); }
   for (const p of spec.play || []) playground(...p);

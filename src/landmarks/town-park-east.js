@@ -20,7 +20,7 @@ import { makePK, PK } from './town-park-kit.js';
 const O = [3359.8, 673.5], U = [121.9, 33.0];
 
 // ct23/988327/1: the whole complex outline (one CT footprint): motherhouse, chapel and the 2023 addition
-export function onePark(ctx) {
+export function* onePark(ctx) {   // (a generator: ~35 ms in one step before)
   const K = makePK(ctx);
   const F = K.axes(O, U), R = (t0, t1, s0, s1) => K.part(F, t0, t1, s0, s1);
   const north = [-F.v[0], -F.v[1]], south = F.v.slice(), east = F.u.slice();
@@ -32,6 +32,7 @@ export function onePark(ctx) {
   const southBar = R(-8.5, 168, 61, 83);
   const dressOld = e => { if (K.facing(e, north) > 0.8 && e.len > 30) K.dormers(e, 3, e.len - 3, 14.6, 3.2, 4.0, { n: 14, w: 1.4, h: 1.5, col: PK.white, roof: slate }); };
   K.hall(nr, { eave: 14.6, ridge: 18.6, n: 4, wall: brick, roofCol: slate, trim: lime, others: [wa, ca, pav], bay: 3.3, w: 1.25, dress: dressOld, skip: (e, i, k, n) => K.facing(e, north) > 0.8 && k === 0 && Math.abs(i - n * 0.505) < 2 });
+  yield 'lm-part';
   K.hall(wa, { eave: 14.6, ridge: 18.2, n: 4, wall: brick, roofCol: slate, trim: lime, others: [nr], bay: 3.3, w: 1.25 });
   K.hall(ca, { eave: 15.4, ridge: 20.0, n: 4, wall: brick, roofCol: slate, trim: lime, others: [nr, southBar], bay: 3.3, w: 1.25 });
   K.block(stub, 6.8, { wall: brick, coping: lime, cap: PK.membraneDark, others: [nr, wa], n: 2, bay: 3.2, w: 1.2 });
@@ -47,6 +48,7 @@ export function onePark(ctx) {
   // chimneys on the ridges
   for (const [t, s] of [[8, 6.3], [30, 6.3], [78, 6.3], [19.8, 30]]) { const [x, z] = F.xz(t, -s); K.chimney(x, z, 16.5, 19.6, 1.0, 1.8, PK.brickDark); }
 
+  yield 'lm-part';
   // ---- the stone chapel: nave north-south with its gable on Park Rd, a transept at the south end
   const nave = K.gableBlock(F, 111, 124.5, -46, 0.5, 11.5, 19.2, { along: 's', wall: stone, roof: slate, ov: 0.4 });
   for (const E of nave.ends) {
@@ -63,6 +65,7 @@ export function onePark(ctx) {
   const tr = K.gableBlock(F, 105.5, 133.5, -45.5, -28, 10.5, 17.2, { along: 't', wall: stone, roof: slate, ov: 0.4 });
   for (const E of tr.ends) K.archWindow(E, E.len / 2, 2.6, 3.5, 9.0, { glass: PK.stained, frame: PK.castStone, d: 0.04 });
 
+  yield 'lm-part';
   // ---- the 2023 addition: brownstone-coloured brick over a louvred parking level, a stepped-back grey 4th level
   const newWing = (r, others) => {
     const E = K.flat(r, 18.2, PK.brownstone, { cap: PK.membrane, coping: PK.panelGrey, others });
@@ -86,9 +89,9 @@ export function onePark(ctx) {
     return E;
   };
   const eastBlock = R(146, 168, 23.5, 61), white = R(88.5, 101.5, 12.5, 61);
-  newWing(southBar, [eastBlock, ca, wa]);
+  newWing(southBar, [eastBlock, ca, wa]); yield 'lm-part';
   newWing(eastBlock, [southBar]);
-  newWing(white, [nr, southBar]);
+  newWing(white, [nr, southBar]); yield 'lm-part';
   // the main entry: a two-storey glass curtain wall on the east end of the north range, toward the drop-off circle
   const entry = R(100.5, 106.5, 0.5, 11);
   K.prism(entry, K.foot, 7.6, PK.glassBlue);
