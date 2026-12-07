@@ -357,7 +357,7 @@ export function* streetsSteps({ data, heightAt, buildings, mobile, streetData, s
   const ramp = (x, z) => xw.some(c => { const dx = x - c.x, dz = z - c.z; return Math.abs(dx * c.ux + dz * c.uz) < c.span / 2 + 2 && Math.abs(-dx * c.uz + dz * c.ux) < 2.1; });
   const tRoads = performance.now();
   yield 's-props';
-  const curbs = yield* buildCurbsSteps({ heightAt, material, ramp, surface: SF, rect });
+  const curbs = yield* buildCurbsSteps({ heightAt, material, ramp, surface: SF, rect, lots: lots?.raised }); // (+ the lots' raised curbs)
   yield 's-curbs';
   group.add(curbs.group);
   const oneSegs = [];
@@ -370,16 +370,17 @@ export function* streetsSteps({ data, heightAt, buildings, mobile, streetData, s
   const onCrosswalk = (x, z) => xw.some(c => { const dx = x - c.x, dz = z - c.z; return Math.abs(dx * c.ux + dz * c.uz) < c.span / 2 + 1 && Math.abs(-dx * c.uz + dz * c.ux) < 3.2; });
   laneMarkings(mk, SF?.chains || roadChains(data.paths || []), oneway, onCrosswalk);
   yield 's-lanes';
-  // parking lots (the streamed town's tiles: tools/town_parking.py): white stall lines across each stall row, read off
-  // the 2023 aerial photo, and a concrete curb line round the lot and its islands. A tile draws the rows and curbs whose
-  // middle is its own, whole (no clip: the tool already gave each to one tile).
+  // parking lots (the streamed town's tiles: tools/town_parking.py): white stall lines (15 cm) across each stall row, read
+  // off the 2023 aerial photo, and a flush concrete curb line along lot edges against other paving, drives and buildings
+  // (islands and edges against lawn get a raised curb: lots.raised, swept with the street curbs above). A tile draws
+  // the rows and curbs whose middle is its own, whole (no clip: the tool already gave each to one tile).
   if (lots) {
     const R = lots.rows || [];
     for (let i = 0; i + 5 < R.length; i += 6) {
       const ax = R[i], az = R[i + 1], bx = R[i + 2], bz = R[i + 3], d = R[i + 4], n = R[i + 5], L = Math.hypot(bx - ax, bz - az);
       if (L < 1 || n < 1) continue;
       const nx = -(bz - az) / L * d, nz = (bx - ax) / L * d; // d m deep, to the left of a -> b (negative: right)
-      for (let j = 0; j <= n; j++) { const x = ax + (bx - ax) * j / n, z = az + (bz - az) * j / n; mk.strip(x, z, x + nx, z + nz, 0.06, PAINT.stall, 2.8); }
+      for (let j = 0; j <= n; j++) { const x = ax + (bx - ax) * j / n, z = az + (bz - az) * j / n; mk.strip(x, z, x + nx, z + nz, 0.075, PAINT.stall, 2.8); }
       count('stallRows'); counts.stalls = (counts.stalls || 0) + n;
     }
     for (const c of lots.curbs || []) for (let i = 0; i + 3 < c.length; i += 2) mk.strip(c[i], c[i + 1], c[i + 2], c[i + 3], 0.08, PAINT.curb, 3);

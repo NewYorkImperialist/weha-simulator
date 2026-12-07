@@ -7,9 +7,10 @@
 import * as THREE from 'three';
 import { U, LIGHT, FOG, palette } from './look.js';
 
-// hard surfaces (sRGB): fresh dark asphalt on the main streets, older paler asphalt elsewhere, warm grey lots, concrete
+// hard surfaces (sRGB): fresh dark asphalt on the main streets, older paler asphalt elsewhere, lots and driveways a lighter
+// warm mid grey (the 2023 photo has them as pale as the streets or paler; warm so the violet shade keeps them grey), concrete
 // walks, West Hartford Center's red brick paver bands, granite curbs
-const SURF = { asphalt: '#58585d', asphaltRes: '#68676a', lot: '#706d68', concrete: '#bdb7aa', brick: '#73453b', mortar: '#968b7d', curb: '#b6b1a8' };
+const SURF = { asphalt: '#58585d', asphaltRes: '#68676a', lot: '#8e877c', concrete: '#bdb7aa', brick: '#73453b', mortar: '#968b7d', curb: '#b6b1a8' };
 
 // Turf: one description of the lawn, shared by the ground shader here and the grass blades (grass.js), so a blade's
 // root is exactly the ground's colour under it and the ground beyond the blades is their average. Everything is

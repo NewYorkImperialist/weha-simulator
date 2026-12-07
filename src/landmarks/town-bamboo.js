@@ -498,7 +498,7 @@ export default function* blackBamboo(ctx) {
   // stalls: perpendicular to the building, wheel stops at the sidewalk end; the access aisle hatched at the west end
   const st0 = PV - 0.15, stL = (t) => SW(t) + 0.55;
   const lines = [1.9, 4.6, 7.3, 10.0, 12.7];
-  for (const t of lines) stripe([t, st0], [t, stL(t)], 0.11, C.stripe);
+  for (const t of lines) stripe([t, st0], [t, stL(t)], 0.15, C.stripe);
   for (let i = 0; i < lines.length - 1; i++) { const t = (lines[i] + lines[i + 1]) / 2; tsBox(t - 0.85, t + 0.85, stL(t) + 0.35, stL(t) + 0.55, gyTS(t, stL(t) + 0.45) - 0.05, gyTS(t, stL(t) + 0.45) + 0.13, C.stop); }
   {   // hatched aisle t -0.4..1.9
     const a0 = -0.4, a1 = 1.9, s1 = st0, s0 = stL(0.75);

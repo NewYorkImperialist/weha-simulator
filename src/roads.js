@@ -301,11 +301,40 @@ const CURB_CELL = 1e5; // one mesh: ~100k triangles cost less than the draw call
 // a sloped back that runs into the sidewalk or tree lawn
 const SEC = [[0.0, -0.04], [0.025, 0.145], [0.17, 0.15], [0.42, -0.03]];
 const CURB_COL = [new THREE.Color('#b9b4ab'), new THREE.Color('#aaa59c')]; // granite downtown, concrete elsewhere
+// a parking lot's raised curb (tools/town_parking.py `raised`: islands and lot edges against lawn), from the lot's edge
+// outward: a 15 cm square concrete curb, then the soil banked up behind it
+const SEC_LOT = [[0.0, -0.04], [0.012, 0.15], [0.15, 0.15], [0.34, -0.03]];
+
+// one curb run r ([[x, z], ...]) swept along the section sec ([offset, height]), out = the unit side the section runs
+// to at each point ([ox, oz]); pushes flat-shaded quads into o {P, N, C}. Returns the triangle count.
+function sweep(o, r, outs, sec, c, heightAt) {
+  const ring = r.map((q, i) => {
+    const g = heightAt(q[0], q[1]), [ox, oz] = outs[i], l = Math.hypot(ox, oz) || 1; // (offsets may be mitred; normals unit)
+    return sec.map(([d, y]) => [q[0] + ox * d, g + y, q[1] + oz * d, ox / l, oz / l]);
+  });
+  let tris = 0;
+  for (let i = 0; i + 1 < ring.length; i++) for (let s = 0; s < sec.length - 1; s++) {
+    const A0 = ring[i][s], A1 = ring[i][s + 1], B0 = ring[i + 1][s], B1 = ring[i + 1][s + 1];
+    // flat normal of this facet: across the section (outward, up), lifted
+    const dd = sec[s + 1][0] - sec[s][0], dy = sec[s + 1][1] - sec[s][1], L = Math.hypot(dd, dy) || 1;
+    const nh = -dy / L, nv = dd / L; // perpendicular in the (outward, up) plane
+    const nx3 = A0[3] * nh, nz3 = A0[4] * nh;
+    // wind the quad so its front faces along the facet normal (the material culls back faces)
+    const ux = B0[0] - A0[0], uy = B0[1] - A0[1], uz = B0[2] - A0[2], wx = B1[0] - A0[0], wy = B1[1] - A0[1], wz = B1[2] - A0[2];
+    const cx3 = uy * wz - uz * wy, cy3 = uz * wx - ux * wz, cz3 = ux * wy - uy * wx;
+    const order = cx3 * nx3 + cy3 * nv + cz3 * nz3 >= 0 ? [A0, B0, B1, A0, B1, A1] : [A0, B1, B0, A0, A1, B1];
+    for (const q of order) { o.P.push(q[0], q[1], q[2]); o.N.push(q[3] * nh, nv, q[4] * nh); o.C.push(c.r, c.g, c.b); }
+    tris += 2;
+  }
+  return tris;
+}
 
 // surface: the field to trace (default: the page's surface()); rect [x0, z0, x1, z1]: trace only the marching-squares
 // cells whose middle lies inside it (a streamed tile owns its rect; its field runs on past it into the neighbours).
 export const buildCurbs = opts => drain(buildCurbsSteps(opts));
-export function* buildCurbsSteps({ heightAt, material, ramp = () => false, surface: S = SURFACE, rect = null }) {
+// lots: raised lot curbs, flat polylines [x, z, x, z, ...] with the lot (paving) on their left (x east, z south: left
+// of a -> b is (-dz, dx)); closed rings repeat their first point. Swept with SEC_LOT into the same meshes.
+export function* buildCurbsSteps({ heightAt, material, ramp = () => false, surface: S = SURFACE, rect = null, lots = null }) {
   if (!S) return { group: new THREE.Group(), stats: {} };
   const { road, cls, nx, nz, x0, z0, RES } = S;
   let ci0 = 0, ci1 = nx - 1, cj0 = 0, cj1 = nz - 1; // cell (i, j) spans texel centres i..i+1, middle at x0 + (i + 1) * RES
@@ -396,30 +425,34 @@ export function* buildCurbsSteps({ heightAt, material, ramp = () => false, surfa
       let r = simplify(r0, 0.04); if (r.length < 2) continue;
       r = resample(r, 5);
       const c = curbedAt(r[0][0], r[0][1]) >= 2 ? CURB_COL[0] : CURB_COL[1];
-      const ring = r.map((q, i) => {
+      const outs = r.map((q, i) => {
         const a = r[Math.max(0, i - 1)], b = r[Math.min(r.length - 1, i + 1)], dx = b[0] - a[0], dz = b[1] - a[1], l = Math.hypot(dx, dz) || 1;
         let ox = dz / l, oz = -dx / l;
         if (S.roadSd(q[0] + ox * 0.4, q[1] + oz * 0.4) < S.roadSd(q[0] - ox * 0.4, q[1] - oz * 0.4)) { ox = -ox; oz = -oz; } // outward: away from the road
-        const g = heightAt(q[0], q[1]);
-        return SEC.map(([d, y]) => [q[0] + ox * d, g + y, q[1] + oz * d, ox, oz]);
+        return [ox, oz];
       });
-      const o = out(r[0][0], r[0][1]);
-      for (let i = 0; i + 1 < ring.length; i++) for (let s = 0; s < SEC.length - 1; s++) {
-        const A0 = ring[i][s], A1 = ring[i][s + 1], B0 = ring[i + 1][s], B1 = ring[i + 1][s + 1];
-        // flat normal of this facet: across the section (outward, up), lifted
-        const dd = SEC[s + 1][0] - SEC[s][0], dy = SEC[s + 1][1] - SEC[s][1], L = Math.hypot(dd, dy) || 1;
-        const nh = -dy / L, nv = dd / L; // perpendicular in the (outward, up) plane
-        const nx3 = A0[3] * nh, nz3 = A0[4] * nh;
-        // wind the quad so its front faces along the facet normal (the material culls back faces)
-        const ux = B0[0] - A0[0], uy = B0[1] - A0[1], uz = B0[2] - A0[2], wx = B1[0] - A0[0], wy = B1[1] - A0[1], wz = B1[2] - A0[2];
-        const cx3 = uy * wz - uz * wy, cy3 = uz * wx - ux * wz, cz3 = ux * wy - uy * wx;
-        const order = cx3 * nx3 + cy3 * nv + cz3 * nz3 >= 0 ? [A0, B0, B1, A0, B1, A1] : [A0, B1, B0, A0, A1, B1];
-        for (const q of order) {
-          o.P.push(q[0], q[1], q[2]); o.N.push(q[3] * nh, nv, q[4] * nh); o.C.push(c.r, c.g, c.b);
-        }
-        tris += 2;
-      }
+      tris += sweep(out(r[0][0], r[0][1]), r, outs, SEC, c, heightAt);
     }
+  }
+  // raised lot curbs: outward = right of travel; corners mitred (offset / cos of the half angle, at most 2x) so a small
+  // island's curb keeps its width round the corner. Points every 2.5 m at most, to follow the ground.
+  for (const f of lots || []) {
+    if ((++nl & 63) === 0) yield;
+    let p = []; for (let i = 0; i + 1 < f.length; i += 2) p.push([f[i], f[i + 1]]);
+    if (p.length < 2) continue;
+    const closed = p.length > 3 && Math.hypot(p[0][0] - p[p.length - 1][0], p[0][1] - p[p.length - 1][1]) < 0.01;
+    p = resample(p, 2.5);
+    const n = p.length, outs = p.map((q, i) => {
+      const prev = i > 0 ? p[i - 1] : closed ? p[n - 2] : null, next = i < n - 1 ? p[i + 1] : closed ? p[1] : null;
+      const seg = (a, b) => { const dx = b[0] - a[0], dz = b[1] - a[1], l = Math.hypot(dx, dz) || 1; return [dz / l, -dx / l]; }; // right of a -> b
+      const r0 = prev ? seg(prev, q) : seg(q, next), r1 = next ? seg(q, next) : r0;
+      let ox = r0[0] + r1[0], oz = r0[1] + r1[1]; const l = Math.hypot(ox, oz);
+      if (l < 1e-3) return r1;
+      ox /= l; oz /= l;
+      const k = Math.min(2, 1 / Math.max(0.5, ox * r1[0] + oz * r1[1]));
+      return [ox * k, oz * k];
+    });
+    tris += sweep(out(p[0][0], p[0][1]), p, outs, SEC_LOT, CURB_COL[1], heightAt);
   }
   const group = new THREE.Group(); group.name = 'curbs';
   for (const c of cells.values()) {

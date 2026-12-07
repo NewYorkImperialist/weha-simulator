@@ -250,7 +250,7 @@ export default function wholeFoods(ctx) {
     }
   }
   const paint = lotPaint(ctx.heightAt);
-  const ln = (t0, s0, t1, s1, w = 0.1, yellow = false) => paint.line(XZ(t0, s0), XZ(t1, s1), w, yellow);
+  const ln = (t0, s0, t1, s1, w = 0.15, yellow = false) => paint.line(XZ(t0, s0), XZ(t1, s1), w, yellow); // (15 cm stall lines, as the town lots)
 
   // the raised walk along the north front (wider round the entrance porch) and under the pergola, yellow curb face
   const curbFace = out => (out[1] > 0 ? YELLOW : CURB);

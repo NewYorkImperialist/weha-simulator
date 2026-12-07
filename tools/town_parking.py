@@ -25,18 +25,26 @@ tools/town_ortho.py traced from the photo's pixel classes.
    stall rows (one ~5.5 m deep or two back to back); along each band, the strong stretches are where stalls are painted.
    A lot with no clear rhythm but OSM parking aisles gets rows 3.5 m either side of each aisle; a lot with neither stays
    plain asphalt (yards, school play areas, loading docks).
+2b. West Hartford Center (CENTER box): small lots behind the shops, half shaded and half full in the photo, where one
+   rhythm per lot often fails. Candidate rows run along both sides of every OSM parking aisle (3.4 m off its line),
+   the photo's rows, and along each straight lot edge (backs to the edge); each is kept where the photo shows the
+   2.45-3.05 m rhythm along it (row_evidence, which also places the lines), stalls on the lot, off the aisles, off lit
+   lawn and off stalls already placed (aisle rows first). A lit green slot past a row's end becomes an island.
 3. Islands: a stall-sized slot just past a row's end that the photo shows green (NDVI > 0.15) becomes a grass island;
    so does the stall slot under each real tree standing in the lot (a 2023 lidar top >= 5 m tall with a >= 2 m crown and
    canopy round it, at least 1.5 m inside the lot; a round island where no row runs). trees.js drops real trees deep in
    paving, but not on an island, so those trees come back. Light poles and box trucks have no crown and get none.
-4. Curbs: the lot outline (not along streets, driveways or buildings) and every island get a concrete curb line.
+4. Curbs: the lot outline (not along streets, driveways or buildings) and every island get a curb. Islands, and lot
+   edges with lawn outside (raised_split: nothing paved in the tile data and lit NDVI over 0.08 just outside), get a
+   raised one (parking.raised, drawn as 15 cm concrete curbs); the rest stay a flush concrete line (parking.curbs).
 Lots hand-painted by a landmark (KEEP_OUT) get none of 2-4.
 
 Per tile (data/tiles/weha-town/*.json):
   areas: k 'paving' lc 'parking' src 'ortho-2023' (cleaned; clean: 1), src 'osm-parking' (OSM multipolygon lots);
          k 'island' src 'lot' rings (grass islands cut out of the paving by roads.js)
   parking: {rows: [ax, az, bx, bz, d, n, ...] (a stall row: front line a -> b on the aisle side, n stalls, d m deep to
-            the left of a -> b, negative = right), curbs: [[x, z, ...], ...] (polylines)}
+            the left of a -> b, negative = right), curbs: [[x, z, ...], ...] (flush polylines),
+            raised: [[x, z, ...], ...] (raised curbs, the paving on their left; islands closed)}
   Rows and curbs belong to the tile of their midpoint and are drawn whole by it (streets.js, as road paint).
 """
 import argparse, json, math, os, sys, time
@@ -280,6 +288,31 @@ SURFACE_SKIP = ('grass', 'gravel', 'dirt', 'unpaved', 'ground', 'fine_gravel', '
 def kept_out(x, z): return any(b[0] <= x <= b[2] and b[1] <= z <= b[3] for b in KEEP_OUT)
 
 
+# West Hartford Center (town metres [x0, z0, x1, z1]: Farmington Ave / LaSalle / South Main / Isham / Memorial / Raymond,
+# the hand-built Center landmarks' ground): tight lots behind the shops, half in shadow and half full in the April photo,
+# where the whole-lot rhythm often fails; they are laid from their aisles and edges instead (center_rows)
+CENTER = [700, -460, 1900, 620]
+
+
+def in_center(x, z): return CENTER[0] <= x <= CENTER[2] and CENTER[1] <= z <= CENTER[3]
+
+
+def ndvi_window(frame, ortho, ix, iz, margin=160.0):
+    """NDVI of the photo over a tile and a margin wide enough for the lots it owns: f(points (n, 2) local) -> (n,)
+    (0 off the window, NaN in shadow)"""
+    X0, Y1, w, h = tile_window(frame, ix, iz, 1.0, margin)
+    O = ortho.read(X0, Y1, w, h)
+    R, N = O[0].astype(np.float32), O[3].astype(np.float32)
+    nd = (N - R) / np.maximum(N + R, 1)
+    nd[O[:3].mean(0) < 60] = np.nan   # (shadow reads green in NDVI: 0.2-0.3 over shaded asphalt; unknown there)
+    del O, R, N
+    def at(q):
+        Xs, Ys = frame.local_to_sp(q[:, 0], q[:, 1]); c = np.floor(Xs - X0).astype(int); r = np.floor(Y1 - Ys).astype(int)
+        ok = (c >= 0) & (c < w) & (r >= 0) & (r < h)
+        out = np.zeros(len(q), np.float32); out[ok] = nd[r[ok], c[ok]]; return out
+    return at
+
+
 def poly_of(rings):
     from shapely.geometry import Polygon
     r = [np.asarray(f).reshape(-1, 2) for f in rings]
@@ -353,7 +386,119 @@ def clean_tile(frame, ortho, ix, iz, raw, osm_lots, streets, blds, margin=25.0):
     return clip_own(polys, region, 30)
 
 
-def lot_layout(frame, ortho, dsm, dem, lot, blds, trees, osm_aisles):
+def row_evidence(g, to_px, a, b, d, okf=None):
+    """the stall rhythm along one candidate row (front line a -> b, d m deep, signed as in the rows), from the photo:
+    [(u0, u1, n)] runs of stalls along a -> b (metres from a), lines where the photo puts them. g: brightness; to_px(x, z)
+    -> (col, row) arrays. A run starts where the 2.45-3.05 m rhythm is clear (demodulated amplitude / local RMS over
+    RHYTHM) for at least 5 m and runs on through weaker stretches (empty stalls, a dark car) while it is still there."""
+    from scipy import ndimage as ndi
+    L = float(np.linalg.norm(b - a))
+    if L < 5: return []
+    t = (b - a) / L; nrm = np.array([-t[1], t[0]]); step = 0.15
+    u = np.arange(0, L, step); vs = np.linspace(0.08, 0.92, 7) * d
+    P_ = a[None, None, :] + u[None, :, None] * t + vs[:, None, None] * nrm                # (v, u, 2)
+    c, r = to_px(P_[..., 0].ravel(), P_[..., 1].ravel())
+    prof = ndi.map_coordinates(g, [r, c], order=1, cval=np.nan).reshape(len(vs), len(u))
+    prof = np.nanmean(prof, 0)
+    if okf is not None: prof = np.where(okf(u), prof, np.nan)
+    good = np.isfinite(prof)
+    if good.sum() * step < 5: return []
+    z = np.where(good, prof - np.nanmean(prof), 0)
+    s3 = 3 / step; wt = ndi.gaussian_filter(good.astype(float), s3) + 1e-3
+    z = np.where(good, z - ndi.gaussian_filter(z, s3) / wt, 0)
+    sig = 2.5 / step; w2 = ndi.gaussian_filter(good.astype(float), sig) + 1e-3
+    rms = np.sqrt(ndi.gaussian_filter(z * z, sig) / w2) + 2.0
+    best = None
+    for P in np.linspace(2.45, 3.05, 13):
+        ph = 2 * math.pi * u / P
+        A = (ndi.gaussian_filter(z * np.cos(ph), sig) - 1j * ndi.gaussian_filter(z * np.sin(ph), sig)) / w2
+        E = np.where(good, np.abs(A) / rms, 0)
+        sc = np.sort(E)[-max(1, int(len(E) * 0.4)):].mean()
+        if best is None or sc > best[0]: best = (sc, P, A, E)
+    _, P, A, E = best
+    seed = runs(E > RHYTHM + 0.03, gap=int(3 / step), minlen=int(5 / step))
+    weak = E > 0.08
+    out = []
+    for a0, a1 in seed:
+        while a0 > 0 and weak[a0 - 1]: a0 -= 1
+        while a1 < len(u) and weak[a1]: a1 += 1
+        if out and a0 <= out[-1][1]: out[-1] = (out[-1][0], max(a1, out[-1][1])); continue
+        out.append((a0, a1))
+    res = []
+    for a0, a1 in out:
+        phi = np.angle(A[a0:a1].mean()); off = -phi / (2 * math.pi) * P
+        ja = math.ceil((u[a0] - off) / P - 0.25); jb = math.floor((u[a1 - 1] - off) / P + 0.25)
+        u0, u1 = max(0.0, off + ja * P), min(L, off + jb * P)
+        n = round((u1 - u0) / P)
+        if n >= 2: res.append((u0, u0 + n * P, n))
+    return res
+
+
+def center_rows(frame, g, to_px, lot, area_, aisles, fft_rows, veg):
+    """stall rows for a West Hartford Center lot (step 2b): candidates along each side of every OSM parking aisle in the
+    lot (3.4 m off its line) and along the lot's own straight edges (backs to the edge), plus the photo-rhythm rows,
+    each kept where the photo shows the stall rhythm along it (row_evidence), stalls on the lot, off the aisles and off
+    stalls already placed (aisle rows first: OSM aisles fix the real direction; then the photo's rows; then edges)"""
+    from shapely.geometry import Polygon, Point
+    from shapely.ops import unary_union
+    ok_area = area_.buffer(0.4)
+    lanes = unary_union([ln.buffer(2.6, cap_style=2) for ln in aisles]) if aisles else None
+    cands = []
+    for ln in aisles:
+        q = ln.intersection(lot.buffer(2.0))
+        for g_ in (getattr(q, 'geoms', None) or [q]):
+            if g_.is_empty or g_.geom_type != 'LineString': continue
+            cs = np.asarray(g_.simplify(0.5).coords)
+            for i in range(len(cs) - 1):
+                a, b = cs[i], cs[i + 1]; L = np.linalg.norm(b - a)
+                if L < 6: continue
+                t = (b - a) / L; lf = np.array([-t[1], t[0]])
+                for sd in (1, -1): cands.append(('aisle', a + lf * sd * 3.4 - t * 1.5, b + lf * sd * 3.4 + t * 1.5, sd * STALL_D))
+    for a, b, n, d in fft_rows: cands.append(('photo', a, b, d, n))
+    for ring in [p.exterior for p in parts(area_)] + [r for p in parts(area_) for r in p.interiors]:
+        cs = np.asarray(ring.simplify(0.6).coords)
+        for i in range(len(cs) - 1):
+            a, b = cs[i], cs[i + 1]; L = np.linalg.norm(b - a)
+            if L < 8: continue
+            t = (b - a) / L; lf = np.array([-t[1], t[0]]); m = (a + b) / 2
+            inw = lf if area_.contains(Point(*(m + lf * 0.5))) else -lf
+            a2, b2 = a + t * 0.4 + inw * STALL_D, b - t * 0.4 + inw * STALL_D
+            cands.append(('edge', a2, b2, -STALL_D if (inw @ lf) > 0 else STALL_D))
+    taken, out = [], []
+    for c in cands:
+        kind, a, b, d = c[:4]
+        t = (b - a) / max(np.linalg.norm(b - a), 1e-6); nrm = np.array([-t[1], t[0]])
+        if kind == 'photo': spans = [(0.0, float(np.linalg.norm(b - a)), c[4])]
+        else:
+            def okf(u, a=a, t=t, nrm=nrm, d=d):   # only where the slot lies on the lot
+                from shapely import contains_xy
+                p = a[None, :] + u[:, None] * t + nrm * d * 0.5
+                return contains_xy(area_, p[:, 0], p[:, 1])
+            spans = row_evidence(g, to_px, a, b, d, okf)
+        for u0, u1, n in spans:
+            W_ = (u1 - u0) / n; flags = []
+            for j in range(n):
+                p0 = a + t * (u0 + j * W_); p1 = p0 + t * W_
+                q = Polygon([p0, p1, p1 + nrm * d, p0 + nrm * d])
+                inner = Polygon([p0 + t * 0.25 + nrm * d * 0.05, p1 - t * 0.25 + nrm * d * 0.05, p1 - t * 0.25 + nrm * d * 0.95, p0 + t * 0.25 + nrm * d * 0.95])
+                okk = q.area > 0 and q.intersection(ok_area).area / q.area >= 0.8
+                okk = okk and not any(inner.intersection(s).area > 0.15 * inner.area for s in taken if s.distance(inner) < 0.01)
+                if okk and kind != 'aisle' and lanes is not None: okk = inner.intersection(lanes).area < 0.2 * inner.area
+                if okk:   # not a planted strip (a green slot is an island's place, not a stall's)
+                    cc, rr = to_px(np.array([q.centroid.x]), np.array([q.centroid.y]))
+                    ci, ri = int(cc[0]), int(rr[0])
+                    if 0 <= ri < veg.shape[0] and 0 <= ci < veg.shape[1]: okk = veg[max(0, ri - 2):ri + 3, max(0, ci - 2):ci + 3].mean() < 0.5
+                flags.append(okk)
+            for j0, j1 in runs(flags, gap=0, minlen=2):
+                pa, pb = a + t * (u0 + j0 * W_), a + t * (u0 + j1 * W_)
+                out.append((pa, pb, d, j1 - j0))
+                for j in range(j0, j1):
+                    p0 = a + t * (u0 + j * W_); p1 = p0 + t * W_
+                    taken.append(Polygon([p0, p1, p1 + nrm * d, p0 + nrm * d]))
+    return out
+
+
+def lot_layout(frame, ortho, dsm, dem, lot, blds, trees, osm_aisles, center=False):
     """rows, islands (local metres) of one lot polygon"""
     from scipy import ndimage as ndi
     from rasterio.transform import from_origin
@@ -382,7 +527,22 @@ def lot_layout(frame, ortho, dsm, dem, lot, blds, trees, osm_aisles):
     out_rows, out_isl = [], []
     ok_area = area_.buffer(0.4)
     cand = [(np.array(loc(*rw['a'])), np.array(loc(*rw['b'])), rw['n'], rw['d'] * PX) for rw in rows]
-    if not cand and osm_aisles:
+    if center:
+        def to_px(xs, zs):
+            Xs, Ys = frame.local_to_sp(np.asarray(xs, float), np.asarray(zs, float)); return Xs - X0 - 0.5, Y1 - Ys - 0.5
+        veg = (ndvi > 0.15) & (g >= 60)   # (lit only: shadow reads green in NDVI)
+        out_rows = center_rows(frame, g, to_px, lot, area_, osm_aisles, cand, veg)
+        # islands: a green stall-sized slot just past either end of a row
+        for a, b, d, n in out_rows:
+            L = np.linalg.norm(b - a); t = (b - a) / L; nrm = np.array([-t[1], t[0]]); W_ = L / n
+            for p0 in (a - t * W_, b):
+                p1 = p0 + t * W_
+                q = Polygon([p0 + t * 0.15 + nrm * d * 0.03, p1 - t * 0.15 + nrm * d * 0.03, p1 - t * 0.15 + nrm * d * 0.97, p0 + t * 0.15 + nrm * d * 0.97])
+                if not q.is_valid or q.intersection(lot).area < 0.5 * q.area or any(i.intersects(q) for i in out_isl): continue
+                cc, rr = to_px(np.array([q.centroid.x]), np.array([q.centroid.y])); ci, ri = int(cc[0]), int(rr[0])
+                if 3 <= ri < h - 3 and 3 <= ci < w - 3 and veg[ri - 3:ri + 4, ci - 2:ci + 3].mean() > 0.45: out_isl.append(q)
+        cand = []
+    if not cand and osm_aisles and not center:
         # no stall rhythm in the photo, but OSM maps the lot's aisles: a row of stalls either side of each straight run
         for ln in osm_aisles:
             q = ln.intersection(lot.buffer(2.0))
@@ -438,6 +598,65 @@ def curbs_of(lot, others, block):
     return out
 
 
+def paving_left(line, paved):
+    """line with the paving (polygon `paved`) on its left: x east, z south, left of a -> b = (-tz, tx), as rows' d"""
+    from shapely.geometry import LineString, Point
+    cs = np.asarray(line.coords)
+    if len(cs) < 2 or line.length < 0.1: return line
+    h = line.length / 2; m = np.asarray(line.interpolate(h - 0.05).coords[0]); m2 = np.asarray(line.interpolate(h + 0.05).coords[0])
+    t = (m2 - m) / max(np.linalg.norm(m2 - m), 1e-9); lf = np.array([-t[1], t[0]]); c = (m + m2) / 2
+    return line if paved.contains(Point(*(c + lf * 0.3))) else LineString(cs[::-1])
+
+
+def raised_split(line, lot, hard, ndvi_at, step=0.5):
+    """split one lot-edge curb line into (raised, painted) pieces: raised where what lies outside the lot is lawn, in
+    the tile data (no paving, pitch, pool, path, road, sidewalk or building at 0.5, 1.2 or 2 m out) and in the photo (lit
+    NDVI over 0.6-1.8 m out above 0.08; in shadow, the nearest lit reading along the edge); runs under 3 m join their neighbours. raised pieces have the lot on their left."""
+    from shapely.geometry import LineString, Point
+    from shapely import points as spoints
+    line = paving_left(line, lot)
+    L = line.length
+    if L < 1: return [], [line]
+    us = np.linspace(0, L, max(2, int(L / step) + 1))
+    P_ = np.array([line.interpolate(u).coords[0] for u in us])
+    T = np.gradient(P_, axis=0); T /= np.maximum(np.linalg.norm(T, axis=1, keepdims=True), 1e-9)
+    out = np.c_[T[:, 1], -T[:, 0]]                                   # right of travel: away from the lot
+    soft = np.ones(len(us), bool)
+    for k in (0.5, 1.2, 2.0):
+        q = P_ + out * k
+        hit = np.zeros(len(us), bool)
+        if hard is not None:
+            ii, _ = hard.query(spoints(q[:, 0], q[:, 1]), predicate='intersects'); hit[ii] = True
+        soft &= ~hit
+    with np.errstate(all='ignore'):
+        nd = np.nanmean([ndvi_at(P_ + out * k) for k in (0.6, 1.2, 1.8)], axis=0)
+    # in shadow the photo can't tell: carry the nearest lit reading along the line (none at all: trust the tile data)
+    known = np.isfinite(nd)
+    if not known.any(): nd = np.where(soft, 1.0, 0.0)
+    elif not known.all():
+        ki = np.flatnonzero(known); i_ = np.arange(len(nd)); j = np.clip(np.searchsorted(ki, i_), 1, len(ki) - 1) if len(ki) > 1 else np.zeros(len(nd), int)
+        if len(ki) > 1: j = np.where(np.abs(ki[j - 1] - i_) <= np.abs(ki[j] - i_), j - 1, j)
+        nd = nd[ki[j]]
+    flag = soft & (nd > 0.08)
+    # tidy: short runs of either kind join their neighbours
+    n3 = int(3 / step)
+    for val in (True, False):
+        r_ = runs(flag == val, gap=0, minlen=1)
+        for a0, a1 in r_:
+            if a1 - a0 < n3 and a0 > 0 and a1 < len(flag): flag[a0:a1] = not val
+    raised, painted = [], []
+    proj = [line.project(Point(c)) for c in line.coords]
+    for val, dst in ((True, raised), (False, painted)):
+        for a0, a1 in runs(flag == val, gap=0, minlen=1):
+            # pieces meet halfway between samples; the line's own corners between are kept
+            u0 = us[a0] if a0 == 0 else (us[a0 - 1] + us[a0]) / 2
+            u1 = us[-1] if a1 >= len(us) else (us[a1 - 1] + us[a1]) / 2
+            if u1 - u0 < 0.5: continue
+            cs = [line.interpolate(u0).coords[0]] + [c for c, uu in zip(line.coords, proj) if u0 < uu < u1] + [line.interpolate(u1).coords[0]]
+            dst.append(LineString(cs))
+    return raised, painted
+
+
 def run(a):
     from shapely.geometry import Polygon, box, LineString
     from shapely.strtree import STRtree
@@ -476,7 +695,7 @@ def run(a):
         if not same: add_osm.setdefault(owner(p), []).append(p)
     osm_polys = [p for _, p in lots_osm] + [q for v in add_osm.values() for q in v]
     ot = STRtree(osm_polys)
-    rows, islands, curbs, clean = [], [], [], {}
+    rows, islands, curbs, raised, clean = [], [], [], [], {}
     aisles = [LineString(np.asarray(x['p']).reshape(-1, 2)) for x in osm['aisles'] if len(x['p']) >= 4]
     at_ = STRtree(aisles)
     for k, tid in enumerate(sorted(work)):
@@ -504,27 +723,36 @@ def run(a):
         tpts = [(d_[i], d_[i + 1], d_[i + 2], d_[i + 3]) for i in range(0, len(d_), stv)]
         tt = STRtree([Polygon([(x - .1, z - .1), (x + .1, z - .1), (x + .1, z + .1)]) for x, z, _, _ in tpts]) if tpts else None
         allmine = [p for _, p in mine] + osm_near
+        # what a lot edge can meet besides lawn (raised_split): paving, pitches, pools, paths, streets, buildings
+        hard = [p for dx in (-1, 0, 1) for dz in (-1, 0, 1) for ar in tiles.get(tile_id(ix + dx, iz + dz), {}).get('areas', [])
+                if ar.get('k') in ('paving', 'pitch', 'pool', 'water') for p in [poly_of(ar['rings'])] if p is not None and p.intersects(sq)]
+        hard += [LineString(np.asarray(q['p']).reshape(-1, 2)).buffer((q.get('w') or 2) / 2 + 0.3, cap_style=2) for q in tn['paths'] if len(q['p']) >= 4]
+        hard_t = STRtree(hard + streets + blds + [p for _, p in mine] + osm_near)
+        ndvi_at = ndvi_window(fr, ortho, ix, iz)
         for src, lot in mine:
             c = lot.representative_point()
             if kept_out(c.x, c.y) or lot.area < 60: continue
             bl = unary_union([blds[j] for j in bt_.query(lot)]) if bt_ is not None and len(bt_.query(lot)) else None
             trees = [tpts[j] for j in tt.query(lot)] if tt is not None else []
-            r_, i_ = lot_layout(fr, ortho, dsm, dem, lot, bl, trees, [aisles[j] for j in at_.query(lot) if aisles[j].intersects(lot)])
+            r_, i_ = lot_layout(fr, ortho, dsm, dem, lot, bl, trees, [aisles[j] for j in at_.query(lot) if aisles[j].intersects(lot)], center=in_center(c.x, c.y))
             rows += [r for r in r_ if not kept_out(*((r[0] + r[1]) / 2))]
             islands += [i for i in i_ if not kept_out(i.centroid.x, i.centroid.y)]
             others = [o for o in allmine if o is not lot and o.distance(lot) < 1.0] + [p for p in drv if p.distance(lot) < 1.0]
             block = unary_union([g for g in [st_u, bl] if g is not None]) if (st_u is not None or bl is not None) else None
-            curbs += [cb for cb in curbs_of(lot, others, block) if not kept_out(*cb.interpolate(0.5, normalized=True).coords[0])]
+            for cb in curbs_of(lot, others, block):
+                if kept_out(*cb.interpolate(0.5, normalized=True).coords[0]): continue
+                r2, p2 = raised_split(cb, lot, hard_t, ndvi_at); raised += r2; curbs += p2
         print(f'  {tid}: {len(clean[tid])} photo lots, {len(mine)} lots; {len(rows)} rows, {len(islands)} islands so far ({k + 1}/{len(work)}, {time.time() - t0:.0f} s)', flush=True)
-    for i in islands: curbs.append(i.exterior)
+    for i in islands: raised.append(paving_left(LineString(i.exterior.coords), i.buffer(3).difference(i)))
     # distribute: rows and curbs by their midpoint, islands by their centroid
-    per = {tid: {'rows': [], 'curbs': [], 'islands': []} for tid in want}
+    per = {tid: {'rows': [], 'curbs': [], 'raised': [], 'islands': []} for tid in want}
     for a_, b_, d, n in rows:
         m_ = (a_ + b_) / 2; tid = tile_id(math.floor(m_[0] / 1000), math.floor(m_[1] / 1000))
         if tid in per: per[tid]['rows'] += [round(float(a_[0]), 2), round(float(a_[1]), 2), round(float(b_[0]), 2), round(float(b_[1]), 2), round(float(d), 2), int(n)]
-    for cb in curbs:
-        m_ = cb.interpolate(0.5, normalized=True); tid = tile_id(math.floor(m_.x / 1000), math.floor(m_.y / 1000))
-        if tid in per: per[tid]['curbs'].append([round(v, 2) for xy in cb.coords for v in xy])
+    for key, L_ in (('curbs', curbs), ('raised', raised)):
+        for cb in L_:
+            m_ = cb.interpolate(0.5, normalized=True); tid = tile_id(math.floor(m_.x / 1000), math.floor(m_.y / 1000))
+            if tid in per: per[tid][key].append([round(v, 2) for xy in cb.coords for v in xy])
     for i in islands:
         c = i.centroid; tid = tile_id(math.floor(c.x / 1000), math.floor(c.y / 1000))
         if tid in per: per[tid]['islands'].append(i)
@@ -536,16 +764,17 @@ def run(a):
         new += [{'k': 'paving', 'lc': 'parking', 'src': 'osm-parking', 'rings': ring_flat(p)} for p in add_osm.get(tid, [])]
         new += [{'k': 'island', 'src': 'lot', 'rings': ring_flat(p)} for p in per[tid]['islands']]
         # (after the other imagery paving, the order export_town_tiles.py writes)
-        out[tid] = {'areas': keep + new, 'parking': {'rows': per[tid]['rows'], 'curbs': per[tid]['curbs']}}
+        out[tid] = {'areas': keep + new, 'parking': {'rows': per[tid]['rows'], 'curbs': per[tid]['curbs'], 'raised': per[tid]['raised']}}
         counts[tid] = {'photo_lots': len(clean.get(tid, [])), 'osm_added': len(add_osm.get(tid, [])), 'rows': len(per[tid]['rows']) // 6,
-                       'stalls': sum(per[tid]['rows'][5::6]), 'islands': len(per[tid]['islands']), 'curbs': len(per[tid]['curbs'])}
-    tot = {k: sum(c[k] for c in counts.values()) for k in ('photo_lots', 'osm_added', 'rows', 'stalls', 'islands', 'curbs')}
+                       'stalls': sum(per[tid]['rows'][5::6]), 'islands': len(per[tid]['islands']), 'curbs': len(per[tid]['curbs']),
+                       'raised': len(per[tid]['raised'])}
+    tot = {k: sum(c[k] for c in counts.values()) for k in ('photo_lots', 'osm_added', 'rows', 'stalls', 'islands', 'curbs', 'raised')}
     print('totals', tot, f'({time.time() - t0:.0f} s)')
     if a.dry: return out
     if a.tiles:
         prev = json.load(open(os.path.join(TILES_DIR, 'manifest.json'))).get('parking_2023') or {}
         counts = {**prev.get('per_tile', {}), **counts}
-        tot = {k: sum(c[k] for c in counts.values()) for k in tot}
+        tot = {k: sum(c.get(k, 0) for c in counts.values()) for k in tot}
     meta = {'tool': 'tools/town_parking.py', 'built': time.strftime('%Y-%m-%d'), 'sources': {'lots': 'OSM amenity=parking (data/weha-town-parking-osm.json) and CT ECO 2023 orthoimagery',
             'rows': 'CT ECO 2023 orthoimagery (stall rhythm)', 'islands': 'orthoimagery NDVI, 2023 lidar canopy and tree tops'},
             'licence': 'CC0 1.0 (CT ECO 2023 orthoimagery and lidar); outlines use OSM (ODbL)', 'counts': tot, 'per_tile': counts,
