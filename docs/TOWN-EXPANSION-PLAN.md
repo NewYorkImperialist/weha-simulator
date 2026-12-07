@@ -765,3 +765,28 @@ User: "all of the parking lots dont look correct as if they would if they were o
 - Decisions delegated to me (user, 2026-12-07: "make a call"): stall stripes 15 cm; rebuild the Center-only lots like
   the rest of town; raised curbs where the real lot has them, paint elsewhere; lighter, less blue asphalt; parcel ids
   stay in git history; the GTA pivot forks a new repo, WeHa stays live.
+- 2026-12-07 — Parking lots, round two (the delegated calls above). Stall lines 12 -> 15 cm (streets.js; Whole Foods and
+  Black Bamboo's hand-painted stalls too). Lots and driveways (terrain.js SURF.lot) #706d68 -> #8e877c: the 2023 photo
+  has lot asphalt neutral grey and as pale as the streets or paler ((124-133, 121-129, 127-134) median over Bishops,
+  Center, Elmwood, Corbins); warm so the violet golden-hour shade reads slate grey rather than navy (a shaded Bishops
+  pixel (28,25,44) -> (42,37,55) at the first try, lit (64,46,30) -> (84,61,40)); streets unchanged, so lots stay paler
+  than roads and aisles. Curbs (tools/town_parking.py raised_split, roads.js SEC_LOT): every island and every lot edge
+  with lawn outside (nothing paved, no path, street or building at 0.5 / 1.2 / 2 m out in the tile data, and lit NDVI over
+  0.08 just outside; shadow reads green in NDVI, so shaded stretches take the nearest lit reading along the edge) is a
+  raised 15 x 15 cm concrete curb with the soil banked behind it, swept into each tile's existing curb mesh (no new draw
+  calls); the rest stay the flush concrete line. 8,228 raised pieces, 7,738 flush. Center lots (CENTER box, step 2b in
+  the tool): candidate rows along both sides of every OSM aisle, the photo's rows, and along each straight lot edge, each
+  kept where the 2.45-3.05 m rhythm shows along it (which also places the lines), off the aisles, lawn and stalls already
+  placed; lit green slots past a row's end become islands. Center tiles x+000_z+000 / x+001_z+000 / x+001_z-001: 284 ->
+  623 rows, 142 -> 282 islands; town 3,766 -> 4,105 rows, 26,628 -> 27,990 stalls, 1,032 -> 1,172 islands. Outside the
+  Center rows, islands and lot outlines come out byte-identical (73 of 76 tiles), the landcover archive unchanged.
+  Tiles 23.05 -> 23.43 MB. lot-paint.js needed no change (the Center lots are baked like the rest of town now).
+  Sources: OSM amenity=parking / parking_aisle (ODbL), CT ECO 2023 orthophoto and lidar (CC0); Google satellite and the
+  ortho overlays for checking (scratch only).
+  Checks (clean worktree vs 00ceb68, ?time=golden): no console errors desktop or phone; flick at 8 views (air 120 m and
+  eye level at a raised curb, Bishops / Corbins / Elmwood / Center): 299-841 px eye vs 199-832 base (edge speckle along the
+  curb tops, no fighting faces), air 2556-6660 vs 2525-6591; bench A/B medians desktop (9 reps) -1.7 to +0.5 ms (Center eye
+  +0.5, Corbins eye +0.3, the rest within +-0.1 or faster; load ~5), phone (5 reps) -0.4 to +0.3 ms; worst tile build
+  step over 4 teleports 24.8 ms (landmarks; base 23.7), streets steps under 14 ms.
+  Left: the ?data=weha Center-only route still draws no stall paint (it never did; the town route is the default);
+  angled stalls are still drawn square; shaded lawn edges with no lit reading along them stay flush.
