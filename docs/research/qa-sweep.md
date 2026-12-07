@@ -121,7 +121,7 @@
 
 ### Batch D: Center storefronts (Farmington Ave north side, east of Main) **[in flux]**
 
-**#3 S2: Z-fighting on the north-side storefront facade east of Main St, about 60 m from spawn.**
+**#3 S2 [fixed 2026-12-07: the bank's arched windows, center-a-bank.js]: Z-fighting on the north-side storefront facade east of Main St, about 60 m from spawn.**
 - **Scan result:** `flick/f01-center-spawn-zf.png`, 1572 flickering pixels. The facade's sign and awning band shimmers
   red in the scan. It is the only real z-fight found: the other 13 flick views show 9-192 pixels, all single-pixel
   anti-aliasing speckle on edges.
@@ -149,7 +149,7 @@
 
 ### Batch F: the town line (src/town-ring.js, src/grass.js, road surface)
 
-**#5 S2: Town roads end at the municipal line and continue as grey, kerbless ring ribbons, and town grass blades grow
+**#5 S2 [checked 2026-12-07: lighting, see the plan]: Town roads end at the municipal line and continue as grey, kerbless ring ribbons, and town grass blades grow
 over the asphalt there.**
 - **Where:**
   - spot s105, North Main St at the north line (549.3, -4799.1): `img/s105-b.png`, `img/s105-c.png`;
@@ -201,7 +201,7 @@ over the asphalt there.**
 
 ### Batch I: Center garage and Blue Back Square **[in flux]**
 
-**#9 S3: Town Center Parking Garage has a grass floor inside.**
+**#9 S3 [fixed 2026-12-07]: Town Center Parking Garage has a grass floor inside.**
 - **What:** from the ground floor you see grass under the decks and sky through the decks: the deck undersides are
   not drawn, as if single-sided.
 - **Where:** spot c08 (1170, 250), src/landmarks/center-d-garage.js (registered at landmarks/index.js:96).
@@ -210,7 +210,7 @@ over the asphalt there.**
 - **Fix:** add a ground slab, or add the footprint to the grass keep-outs (grass.js `landmarkLowTris`), and give the
   decks undersides. Today a player cannot enter (footprint collision), but a GTA-style drive-in would.
 
-**#10 S3: Grass runs right up to the Whole Foods arcade wall.**
+**#10 S3 [checked 2026-12-07: a service gap, left]: Grass runs right up to the Whole Foods arcade wall.**
 - **What:** grass where a sidewalk or plaza paving is expected. The stand point may be just inside the arcade line.
 - **Where:** spot c03 (1480, 235).
 - **Screenshot:** `img/c03-b.png`
@@ -219,7 +219,7 @@ over the asphalt there.**
 
 ### Batch J: school and campus builders (src/landmarks/town-schools-elementary.js, town-extra2-ko.js)
 
-**#11 S3: Thin brick-red lines run across flat roofs where wings meet.**
+**#11 S3 [fixed 2026-12-07 in town-hs-kit.js; KO no longer shows it]: Thin brick-red lines run across flat roofs where wings meet.**
 - **Cause:** an interior wall's top or coping shows through, flush with the roof. It reads as a crack from the air.
 - **Where:**
   - Webster Hill (`websterHill`, ct23/856440/0): `img/s063-c.png`, freeCam `{pos:[1213,74.9,2163.3], at:[1283,4.9,2093.3]}`;
@@ -236,7 +236,7 @@ over the asphalt there.**
 
 ### Batch K: src/streets.js (curbs)
 
-**#13 S3: A kerb strip runs across a driveway mouth onto the carriageway at Railroad Place.**
+**#13 S3 [no longer reproduces 2026-12-07]: A kerb strip runs across a driveway mouth onto the carriageway at Railroad Place.**
 - **Where:** spot s012.
 - **Screenshot:** `img/s012-b.png`
 - **Repro:** `/?at=2634.6,3614.9&face=2603.7,3666.4`, or freeCam `{pos:[2634.6,-26.1,3614.9], at:[2603.7,-25,3666.4]}`.

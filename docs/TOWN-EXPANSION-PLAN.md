@@ -685,3 +685,24 @@ User: "all of the parking lots dont look correct as if they would if they were o
   -0.2, 0, +0.6), phone -0.1 to +0.3 ms; draw calls +3 to +8 desktop, +0 to +4 phone; triangles +1k to +41k. New build
   steps (lots, dressing) at most 3 ms; buildings 15.8 ms vs 14.8 ms.
 - Left: fences are post-and-rail only (no pickets); driveways are asphalt only; corner lots take the nearest street.
+
+### 2026-12-07: QA sweep, the rest (docs/research/qa-sweep.md #3, #5, #9-#14)
+- #11 roof cracks (fixed, town-hs-kit.js): every flat-roofed block's membrane stops 0.3 m inside its wall line, so
+  where two wings of the same height meet (Webster Hill's two 5.0 m halves) the brick wall tops showed as a red line
+  across the roof. Each block now fills that margin, plus any coplanar-stagger inset, along walls closed by a
+  neighbour. Kingswood Oxford's hipped hall (another kit) shows no crack on the current build.
+- #3 Center z-fight (fixed, center-a-bank.js): the flicker was the Bank of America's arched windows: frame, glass and
+  muntins began on the wall plane and fought it through the see-through glass. They now start 5 cm inside the wall.
+  Flick scan: 2980 -> 611 fight px close up (the rest is edge speckle by the signal pole), 1710 -> 678 from spawn.
+- #9 garage (fixed, center-d-garage.js): a concrete ground floor that follows the slope (it keeps the grass off
+  through the low-triangle mask), and the three decks as slabs with undersides. From inside it reads as a garage.
+- #10 Whole Foods grass: the repro point is the service gap between the Lofts and the Cheesecake Factory block, not a
+  frontage; the street side is lot, planting strip and wall. Left as is.
+- #13 curb across a driveway: no longer reproduces after the road-data rework (the curbs return into the drive).
+- #5 town line: the navy town roads next to the warm ring ribbons are lighting, not paint: at the default 5:10 PM sun
+  the tree-dense town tile at the north line is in long cast shadow while the open land outside is lit. The south
+  junction (s103) reads continuous at eye level. Left: no taper of the town road into the ribbon; the player cannot
+  cross the line.
+- #12 stair-stepped school footprints and #14 LOD pops: not done (S3, cosmetic).
+- Checks: no console errors; bench vs 12712fa (same-browser A/B medians, 5 views): desktop -0.2 to +0.3 ms except the
+  in-garage camera +1.0 ms (the new slabs fill the frame; free-camera only), phone -0.1 to +0.4 ms.
