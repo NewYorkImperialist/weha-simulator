@@ -38,7 +38,7 @@ export const bugbee = school('bugbee', {
 
 // Charter Oak International Academy, 425 Oakwood Ave (2016 rebuild of the 1927 school): a round two-storey building
 // with radial wings round a courtyard (the courtyard's low roofs are left out), white roofs with solar rows.
-export const charterOak = school('charteroak', {
+export const charterOak = school('charteroak', { smooth: 1.2,
   style: 'modern', seed: 24, skipBelow: 3, look: { wall: SC.brick, roof: SC.roofWhite, base: SC.stone, canopy: SC.aluDark },
   doors: [[50, 0, { w: 5, depth: 4, cw: 11.4, label: 'CHARTER OAK INTERNATIONAL ACADEMY' }]],
   sign: { t: 48, s: 116, face: [0, 1], lines: ['CHARTER OAK', 'INTERNATIONAL ACADEMY'], panel: '#2f5d3a' },
@@ -108,7 +108,7 @@ export const whiting = school('whiting', {
 
 // Henry A. Wolcott, off Wolcott Rd (1957; brick, one storey, a taller gym / multipurpose block in the middle, the
 // skewed north-east wing)
-export const wolcott = school('wolcott', {
+export const wolcott = school('wolcott', { smooth: 1.2,
   style: 'ribbon', seed: 31, look: { wall: SC.brick, roof: SC.roofGrey, spandrel: SC.panelBlue, canopy: SC.navy },
   kinds: [[55, 50, 'gym']],
   doors: [[72, 132, { w: 3.6, cw: 7, label: 'WOLCOTT SCHOOL' }], [0, 75, { w: 2.4 }], [82, 10, { w: 2.4 }]],

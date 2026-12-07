@@ -63,6 +63,27 @@ const FONT = {
   '.': [[[1.6, 0.3], [2.4, 0.3]]], '-': [[[1, 3], [3, 3]]], "'": [[[2, 6], [2, 4.6]]], '&': [[[4, 0], [0, 5], [1, 6], [2, 5], [0, 2], [0, 0], [3, 0], [4, 2]]],
 };
 
+// Douglas-Peucker on a closed ring of [t, s]: split at vertex 0 and the vertex farthest from it, simplify each chain
+function simplifyRing(r, eps) {
+  if (r.length < 5) return r;
+  const n = r.length, d2 = (a, b) => (a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2;
+  let far = 1; for (let i = 2; i < n; i++) if (d2(r[i], r[0]) > d2(r[far], r[0])) far = i;
+  const chain = pts => {
+    const keep = new Uint8Array(pts.length); keep[0] = keep[pts.length - 1] = 1;
+    const st = [[0, pts.length - 1]];
+    while (st.length) {
+      const [i, j] = st.pop(), a = pts[i], b = pts[j], ex = b[0] - a[0], ez = b[1] - a[1], L = Math.hypot(ex, ez) || 1e-9;
+      let best = -1, bd = eps;
+      for (let k = i + 1; k < j; k++) { const d = Math.abs((pts[k][0] - a[0]) * ez - (pts[k][1] - a[1]) * ex) / L; if (d > bd) { bd = d; best = k; } }
+      if (best >= 0) { keep[best] = 1; st.push([i, best], [best, j]); }
+    }
+    return pts.filter((_, k) => keep[k]);
+  };
+  const A = chain(r.slice(0, far + 1)), B = chain(r.slice(far).concat([r[0]]));
+  const out = A.concat(B.slice(1, -1));
+  return out.length >= 3 ? out : r;
+}
+
 export function* makeSchool(ctx, spec) {
   const K = makeHS(ctx), { THREE } = ctx;
   const toW = spec.toWorld || (p => p);   // (Center route) town metres -> the record's frame
@@ -72,7 +93,9 @@ export function* makeSchool(ctx, spec) {
   const rng = (() => { let s = spec.seed ?? 7; return () => ((s = Math.imul(s ^ (s >>> 15), 2246822507) + 0x9e3779b9 >>> 0) / 4294967296); })();
 
   // ---- massing (parts outside this record's own footprint belong to a neighbour's record: skipped)
-  const ringOf = flat => { const r = []; for (let i = 0; i + 1 < flat.length; i += 2) r.push(at(flat[i], flat[i + 1])); return r; };
+  // spec.smooth (m): a Douglas-Peucker pass over each part's outline first. The CT footprints are traced from a raster,
+  // so a diagonal wall arrives as a staircase of ~1 m steps and its parapet read stair-stepped (Charter Oak, Wolcott)
+  const ringOf = flat => { let p = []; for (let i = 0; i + 1 < flat.length; i += 2) p.push([flat[i], flat[i + 1]]); if (spec.smooth) p = simplifyRing(p, spec.smooth); return p.map(q => at(q[0], q[1])); };
   const parts = spec.parts.filter(([h]) => h >= (spec.skipBelow ?? -99));
   for (const [h0, flat] of parts) {
     const r = ringOf(flat);
