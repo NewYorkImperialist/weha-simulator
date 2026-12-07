@@ -226,7 +226,7 @@ over the asphalt there.**
   - Kingswood Oxford (`ko776`, w157108776): `img/s032-c.png`.
 - **Fix:** stop shared interior walls below the roof deck, or raise the roof cap a few cm.
 
-**#12 S3: Stair-stepped parapets and roof edges on a few big schools.**
+**#12 S3 [fixed 2026-12-07: `smooth` in the school kit]: Stair-stepped parapets and roof edges on a few big schools.**
 - **Where:**
   - Charter Oak (`charterOak`, ct23/988413/0): `img/s059-a.png`, `img/s059-c.png`;
   - Wolcott (`wolcott`, ct23/733922/0): `img/s065-c.png`.

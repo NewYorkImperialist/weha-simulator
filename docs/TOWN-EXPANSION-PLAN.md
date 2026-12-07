@@ -723,3 +723,7 @@ User: "all of the parking lots dont look correct as if they would if they were o
   teleports the worst streamed step is now ~24 ms (the merge after a landmark); the slowest single builders left are
   hand-built houses at ~20 ms (residence 3, Black Bamboo). Bench vs 2fa6bbe: desktop -0.7 to +0.1 ms, phone 0 to
   -0.1 ms; no console errors.
+- #12 stair-stepped schools (fixed): makeSchool takes `smooth` (m), a Douglas-Peucker pass over each massing part's
+  outline before it is placed. Charter Oak and Wolcott use 1.2 m (their traced outlines step in 1-2 m stairs: 144 of
+  Charter Oak's 175 edges were under 2.5 m); the diagonal walls and parapets now run straight, doors and signs still
+  snap to the walls. Flick scan 26 / 39 px; bench vs 88f26ac desktop -1.6 to +0.2 ms, phone -0.2 to 0 ms.
