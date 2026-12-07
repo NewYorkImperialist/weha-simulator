@@ -7,10 +7,14 @@
 // windows, round-arched ones, and a triple arched window in a stone frame over the middle door. A small window in each
 // gable. Behind it a flat-roofed rear wing with the old hose-drying tower. LiDAR (USGS 2016): eaves about 7.2 m, ridge
 // 11.5 m, the tower about 12 m, the rear wing about 7.5 m.
-import { makeCenterKit, CA, letters } from './center-a-kit.js';
+// Google Street View (Sep 2024, visual reference only): dark green barrel awnings over the three shopfronts, a green
+// FIREHOUSE SQUARE board under the east gable, a white two-post lawn sign with "21" on a dark panel. No name band on
+// the front.
+import { makeCenterKit, CA } from './center-a-kit.js';
+import { makeDress, text } from './sign-text.js';
 
 export default function firehouse(ctx) {
-  const kit = makeCenterKit(ctx), { foot, base } = kit;
+  const kit = makeCenterKit(ctx), { foot, base } = kit, D = makeDress(ctx, kit);
   const Y = v => v - base;
   const EAVE = Y(7.3), RIDGE = Y(11.6), F2 = Y(4.3);
   const BR = '#8a3e30';
@@ -55,11 +59,17 @@ export default function firehouse(ctx) {
       e.plane(c - 1.6, c + 1.6, 0.3, 3.55, 0.05, CA.shopGlass);
       e.box(c - 1.6, c + 1.6, 2.6, 2.7, 0, 0.1, CA.dark);
       for (const f of [-0.8, 0, 0.8]) e.box(c + f - 0.05, c + f + 0.05, 0.3, 3.55, 0, 0.1, CA.dark);
-      e.box(c - 1.6, c + 1.6, 0, 0.3, 0, 0.12, CA.dark);
+      e.box(c - 1.6, c + 1.6, 0, 0.5, 0, 0.18, CA.dark);
     }
-    // a painted name band between the floors (Firehouse Square), text-free impression
-    e.box(1.0, L - 5.4, 3.95, 4.45, 0, 0.12, CA.castStone);
-    letters(e, 3.2, L - 7.6, 4.05, 4.35, 0.15, '#4a3a32');
+    // dark green barrel awnings over the shopfronts
+    for (const c of bays) D.awning(e, c - 1.7, c + 1.7, 3.5, { proj: 1.0, fall: 0.7, val: 0.25, color: '#1f3b36' });
+    // the "21" lawn sign: two white posts, a dark panel
+    {
+      const c = bays[1] - 2.5, d = 5.5, [x, z] = e.at(c, d), y = D.gy(x, z);
+      for (const k of [-0.6, 0.6]) e.box(c + k - 0.07, c + k + 0.07, y, y + 1.35, d - 0.07, d + 0.07, CA.white);
+      e.box(c - 0.53, c + 0.53, y + 0.3, y + 1.2, d - 0.05, d, '#26343a');
+      text(e, c, y + 0.85, '21', { h: 0.24, col: '#f4f1ea', d: d + 0.06, w: 0.5 });
+    }
     // upper floor: square sash, arched, the triple arched centre window, arched, square sash
     const yU0 = F2 + 0.9, yU1 = EAVE - 0.9;
     sa(1.6, 1.1, yU0, yU1);
@@ -77,6 +87,7 @@ export default function firehouse(ctx) {
     });
     // small window in the gable
     e.box(e.len / 2 - 0.35, e.len / 2 + 0.35, EAVE + 1.6, EAVE + 2.6, 0, 0.05, CA.glassUp);
+    if (e === eEast) D.nameBoard(e, e.len / 2, EAVE + 0.2, EAVE + 1.0, 'FIREHOUSE SQUARE', { board: '#2c4a3c', col: '#e9dfb8', w: 5.2, h: 0.32, d0: 0.06 });
   }
   // chimney on the ridge near the west end
   { const w = [(M[0][0] + M[3][0]) / 2, (M[0][1] + M[3][1]) / 2], u = [eFront.ux, eFront.uz]; kit.box(w[0] + u[0] * 2.2, RIDGE - 1.5, w[1] + u[1] * 2.2, 1.1, 2.1, 0.7, BR); }

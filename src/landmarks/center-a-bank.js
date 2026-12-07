@@ -11,6 +11,7 @@
 // rectangular windows. Lawn between the building and Farmington. LiDAR (USGS 2016): main roof 6.3 m above datum, about
 // 6.8 m above the North Main sidewalk; wings 4.2-4.6 m; the ground falls about 3.5 m toward the east lot.
 import { makeCenterKit, CA, board } from './center-a-kit.js';
+import { text } from './sign-text.js';
 
 export default function bank(ctx) {
   const kit = makeCenterKit(ctx), { ring, foot, base } = kit;
@@ -105,12 +106,17 @@ export default function bank(ctx) {
       for (const f of [-0.75, 0, 0.75]) e.box(c + f - 0.04, c + f + 0.04, FLOOR + 0.9, WING - 1.0, 0, 0.1, CA.white);
     });
   }
-  // the Bank of America pylon sign at the corner (painted panel, no logo) on the lawn in front of Farmington
+  // the Bank of America pylon at the corner (Street View Sep 2024): a red post, a white panel with the red-and-blue flag
+  // mark and the name, on the lawn in front of Farmington
   {
-    const p = W.at(-3.5, 3.5), g = Y(ctx.heightAt(p[0], p[1]));
-    kit.box(p[0], g - 0.3, p[1], 0.3, 3.4, 0.3, '#c9c6c0');
-    kit.box(p[0], g + 2.0, p[1], 2.6, 1.0, 0.25, CA.white, Math.atan2(-mSouth.uz, mSouth.ux));
-    kit.box(p[0], g + 2.25, p[1], 2.0, 0.3, 0.32, '#1f4c94', Math.atan2(-mSouth.uz, mSouth.ux));
+    const p = W.at(-3.5, 3.5), g = Y(ctx.heightAt(p[0], p[1])), ry = Math.atan2(-mSouth.uz, mSouth.ux);
+    kit.box(p[0], g - 0.3, p[1], 0.3, 3.6, 0.3, '#c8202f');
+    kit.box(p[0], g + 2.2, p[1], 2.6, 1.0, 0.25, CA.white, ry);
+    const a = [p[0] - mSouth.ux * 1.3, p[1] - mSouth.uz * 1.3], b = [p[0] + mSouth.ux * 1.3, p[1] + mSouth.uz * 1.3];
+    for (const F of [kit.frame(a[0], a[1], b[0], b[1]), kit.frame(b[0], b[1], a[0], a[1])]) {
+      for (const [k, col] of [[0, '#c8202f'], [1, '#1f4c94'], [2, '#c8202f']]) F.box(1.85, 2.35, g + 2.95 - k * 0.14, g + 3.03 - k * 0.14, 0.13, 0.17, col);
+      text(F, 1.3, g + 2.35, 'BANK OF AMERICA', { h: 0.2, col: '#1f4c94', d: 0.17, w: 2.2 });
+    }
   }
   return kit.mesh();
 }

@@ -7,10 +7,13 @@
 // an oculus, over steps; the entrance under a half-round fanlight; tall multi-pane sash windows either side; Palladian
 // windows at the ends; a white modillion cornice. LiDAR (USGS 2016): eaves about 7 m above North Main, a low hipped roof
 // with a north-south ridge at 9.2 m, and a small lantern at the middle of the ridge to about 12 m.
+// Google Street View (Sep 2024, visual reference only): now Oksana; OKSANA in dark letters on the portico frieze and a
+// low white monument sign on the North Main lawn.
 import { makeCenterKit, CA } from './center-a-kit.js';
+import { makeDress, text } from './sign-text.js';
 
 export default function oldLibrary(ctx) {
-  const kit = makeCenterKit(ctx), { foot, base } = kit;
+  const kit = makeCenterKit(ctx), { foot, base } = kit, D = makeDress(ctx, kit);
   const Y = v => v - base;                        // LiDAR datum height -> above the pad
   const FLOOR = Y(2.4), EAVE = Y(8.3), RIDGE = Y(10.4);
   // the main rectangle (the footprint less the porch bump on North Main)
@@ -67,6 +70,14 @@ export default function oldLibrary(ctx) {
       e.box(mid - PW / 2 - 0.15, mid + PW / 2 + 0.15, EAVE - 0.05, EAVE + 0.15, 0, PD + 0.4, CA.white);
       kit.pediment(e, mid - PW / 2 - 0.15, mid + PW / 2 + 0.15, EAVE + 0.15, 2.2, 0.0, PD + 0.4, CA.white);
       kit.archSolid(e, mid, 0.75, EAVE + 0.75, EAVE + 1.12, PD + 0.42, PD + 0.46, CA.glassUp); // oculus
+      text(e, mid, EAVE - 0.78, 'OKSANA', { h: 0.5, col: '#2a2a2e', d: PD + 0.32, w: 4.0 });         // on the frieze
+      // the monument sign on the lawn, south of the steps
+      {
+        const c = mid - 6.0, d = PD + 3.2, [x, z] = e.at(c, d), y = D.gy(x, z);
+        e.box(c - 1.2, c + 1.2, y - 0.2, y + 0.25, d - 0.3, d + 0.3, CA.castStone);
+        e.box(c - 1.0, c + 1.0, y + 0.25, y + 1.15, d - 0.15, d + 0.15, CA.white);
+        text(e, c, y + 0.55, 'OKSANA', { h: 0.32, col: '#2a2a2e', d: d + 0.21, w: 1.7 });
+      }
     } else if (e.len < 17) {
       palladian(e, e.len / 2);
       sash(e, 2.6, 1.2); sash(e, e.len - 2.6, 1.2);
