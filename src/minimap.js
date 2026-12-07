@@ -10,9 +10,12 @@
 // edge signs ("Hartford 4.9 km"). Drag to pan, wheel / pinch / the + and - buttons to zoom. A tap, M, Esc or the
 // close button shuts it. While it is open the game gets no keys (held keys are released on open).
 //
+// At night (look.js uNight, daylight.js) the minimap's map is multiplied toward a dusky slate blue and its rim darkens;
+// the labels, north marker and arrow keep their day colours so they stay readable. Checked every 2 s.
+//
 // Size follows the screen: 150 CSS px on a desktop, 100 on a phone; --mm and --mm-pad on <html> let index.html keep
 // the place label under it.
-import { palette } from './look.js';
+import { palette, U } from './look.js';
 
 // ---- colours: the 3D palette pulled a little toward paper, so the map reads as the same town in the same light
 const hex = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
@@ -241,6 +244,11 @@ export function createMinimap({ data, player, camera, mobile, tiles = false, lab
       const sw = Math.min(bmp.width - sx, 2 * rr * K - Math.max(0, (X0 - pos.x + rr) * K)), sh = Math.min(bmp.height - sz, 2 * rr * K - Math.max(0, (Z0 - pos.z + rr) * K));
       if (sw > 0 && sh > 0) ctx.drawImage(bmp, sx, sz, sw, sh, X0 + sx / K, Z0 + sz / K, sw / K, sh / K);
     }
+    if (night > 0) { // the night tint over the map (not the labels drawn next)
+      ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalCompositeOperation = 'multiply';
+      ctx.fillStyle = `rgb(${NIGHT.map(v => Math.round(255 + (v - 255) * night)).join(' ')})`; ctx.fillRect(0, 0, D, D);
+      ctx.globalCompositeOperation = 'source-over';
+    }
     // overlays in CSS px about the centre
     ctx.setTransform(dpr, 0, 0, dpr, D / 2, D / 2);
     const m = W / 2 / RANGE, toS = (x, z) => { const dx = x - pos.x, dz = z - pos.z; return [(dx * cr - dz * sr) * m, (dx * sr + dz * cr) * m]; };
@@ -288,9 +296,11 @@ export function createMinimap({ data, player, camera, mobile, tiles = false, lab
     drawArrow(ctx, W < 150 ? 0.85 : 1);
     cost += performance.now() - t; n++;
   };
-  let vignette, cone;
+  let vignette, cone, night = 0, nightAt = -1e9;
+  const NIGHT = [88, 100, 146]; // the multiply colour at full night
   const grads = () => {
-    vignette = ctx.createRadialGradient(0, 0, W * 0.3, 0, 0, W * 0.5); vignette.addColorStop(0, 'rgb(250 242 226 / 0)'); vignette.addColorStop(1, 'rgb(250 242 226 / .45)');
+    const rim = [250, 242, 226].map((v, i) => Math.round(v + ([22, 28, 48][i] - v) * night)).join(' ');
+    vignette = ctx.createRadialGradient(0, 0, W * 0.3, 0, 0, W * 0.5); vignette.addColorStop(0, `rgb(${rim} / 0)`); vignette.addColorStop(1, `rgb(${rim} / .45)`);
     cone = ctx.createRadialGradient(0, 0, 3, 0, 0, W * 0.32); cone.addColorStop(0, 'rgb(255 250 236 / .8)'); cone.addColorStop(1, 'rgb(255 250 236 / 0)');
   };
   grads(); addEventListener('resize', () => { grads(); dirty = true; });
@@ -301,7 +311,11 @@ export function createMinimap({ data, player, camera, mobile, tiles = false, lab
 
   return {
     canvas: el, bitmap: bmp, paintMs, get runs() { return runs; }, get marks() { return marks; }, addLayer, removeLayer, setData, layers,
-    update() { if (!big.isOpen) draw(); },
+    update() {
+      const t = performance.now();
+      if (t - nightAt > 2000) { nightAt = t; const nn = Math.round((U.uNight?.value ?? 0) * 20) / 20; if (nn !== night) { night = nn; grads(); dirty = true; } }
+      if (!big.isOpen) draw();
+    },
     open: big.open, close: big.close, get isOpen() { return big.isOpen; },
     get ms() { return n ? cost / n : 0; }, reset() { cost = 0; n = 0; },
   };

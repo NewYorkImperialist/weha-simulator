@@ -790,3 +790,7 @@ User: "all of the parking lots dont look correct as if they would if they were o
   wall) and procedural windows (buildings.js: y and x inside each window; storefronts lit from the ceiling with darker
   display blocks in their lower third) both use it. Average brightness about the old one; no extra bloom. By day
   (uNight 0) nothing changes.
+- 2026-12-07 — Minimap at night (minimap.js): every 2 s it reads uNight (rounded to 0.05) and, above 0, multiplies the
+  map under the labels toward a dusky slate blue (88, 100, 146 at full night) and darkens the rim vignette; street
+  names, landmark pins, the north marker and the arrow keep their day colours, so it stays readable. One fillRect per
+  redraw (it only redraws on movement). The full-screen map (M) stays in day colours.
