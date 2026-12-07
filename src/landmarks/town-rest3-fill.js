@@ -213,7 +213,7 @@ export const FILL = {
   'ct23/978842/0': { front: [0.08, 1.00], h: 4.8, shape: 'flat', kind: 'shop', wall: R3.brickOrange, rc: '#5e5e67' }, // 1954 commercial / commercial, concrete, CT mixed 4.8; Levesque Avenue 31 m. Street View Jul 2024: a brick shop with red awnings
   // Caya Ave: the 1895 exempt building
   'w918083947': { front: [0.00, 1.00], h: 7.9, shape: 'hipped', eave: 5.6, kind: 'office', wall: W.vinyl, rc: '#716e73' }, // 1895 other / exempt_public, vinyl_aluminum, CT hipped 7.9 eave 3.5; Caya Avenue 20 m (ct23/978914/0)
-  // Oakwood Ave south of Park Rd: 160 (exempt), 161 and 191
+  // Oakwood Ave south of Park Rd: an exempt building, a shop and an apartment house
   'ct23/978995/0': { front: [1.00, -0.06], h: 5.8, shape: 'gabled', eave: 3.7, kind: 'shop', wall: W.block, rc: '#7d8188' }, // 1972 other / commercial, concrete, CT gabled 5.8 eave 3.7; Oakwood Avenue 38 m
   'ct23/979488/0': { front: [0.01, -1.00], h: 8.0, shape: 'hipped', eave: 6.3, kind: 'apts', wall: W.vinyl, rc: '#76787e' }, // 1925 apartments / commercial, vinyl_aluminum, CT hipped 8.0 eave 6.3; Saint James Street 18 m
   'ct23/978031/0': { front: [-1.00, 0.07], h: 7.0, shape: 'hipped', eave: 3.1, kind: 'office', wall: W.block, rc: '#888b90' }, // 1964 other / exempt_public, concrete, CT hipped 7.0 eave 3.1; Oakwood Avenue 126 m
