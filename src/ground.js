@@ -16,7 +16,7 @@ import { palette } from './look.js';
 import { toPts, rng } from './geom.js';
 import { surfaceField } from './roads.js';
 
-const SOFT_AREAS = ['grass', 'park', 'wood'], HARD_AREAS = ['pitch', 'paving', 'water'];
+const SOFT_AREAS = ['grass', 'park', 'wood', 'island'], HARD_AREAS = ['pitch', 'paving', 'water'];
 const PAINTED_HARD = ['pitch', 'water']; // roads, paths, steps and paving come from the surface field (roads.js)
 const MASK = { pitch: '#0000ff', water: '#0000ff', paving: '#00ff00', road: '#ff0000', path: '#00ff00', steps: '#00ff00' };
 
@@ -25,7 +25,7 @@ function painter(ctx, data, field, s) {
   const ring = r => { ctx.moveTo(X(r[0][0]), Z(r[0][1])); for (const p of r) ctx.lineTo(X(p[0]), Z(p[1])); ctx.closePath(); };
   const areas = (kinds, mask) => {
     for (const k of kinds) {
-      ctx.fillStyle = mask ? MASK[k] : palette[k];
+      ctx.fillStyle = mask ? MASK[k] : palette[k] ?? palette.grass; // (island: a planted island in a lot)
       for (const a of data.areas) if (a.k === k) { ctx.beginPath(); a.rings.map(toPts).forEach(ring); ctx.fill('evenodd'); }
     }
   };

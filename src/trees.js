@@ -225,9 +225,11 @@ const segDist2 = (x, z, ax, az, bx, bz) => {
   return (ax + dx * t - x) ** 2 + (az + dz * t - z) ** 2;
 };
 const ringDist2 = (ring, x, z) => { let d = Infinity; for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) d = Math.min(d, segDist2(x, z, ...ring[j], ...ring[i])); return d; };
+const flatBoxPts = r => { const b = [Infinity, Infinity, -Infinity, -Infinity]; for (const [x, z] of r) { b[0] = Math.min(b[0], x); b[1] = Math.min(b[1], z); b[2] = Math.max(b[2], x); b[3] = Math.max(b[3], z); } return b; };
 function fieldsOf(areas) {
-  const pitches = [], paving = [], ovals = [], wet = []; // wet: swimming pools and hard courts (pools-courts.js)
+  const pitches = [], paving = [], ovals = [], wet = [], islands = []; // wet: swimming pools and hard courts (pools-courts.js)
   for (const a of areas) {
+    if (a.k === 'island') { const rings = a.rings.map(toPts), box = flatBoxPts(rings[0]); islands.push({ rings, box }); continue; } // (a planted island in a lot: its tree stays)
     if (a.k !== 'pitch' && a.k !== 'paving' && a.k !== 'pool' && a.k !== 'court') continue;
     const rings = a.rings.map(toPts), box = [Infinity, Infinity, -Infinity, -Infinity];
     for (const [x, z] of rings[0]) { box[0] = Math.min(box[0], x); box[1] = Math.min(box[1], z); box[2] = Math.max(box[2], x); box[3] = Math.max(box[3], z); }
@@ -249,7 +251,7 @@ function fieldsOf(areas) {
     // a planted tree: its trunk at least pad m from any pitch (0.6 pad from a pool or court), and not on a track
     planted: (x, z, pad) => onTrack(x, z) || near(pitches, x, z, pad) || near(wet, x, z, pad * 0.6),
     // a real (mapped or measured) tree: dropped only well inside a pitch or a paved area, in or at a pool or court, or on a track
-    real: (x, z) => onTrack(x, z) || deep(pitches, x, z, 1) || deep(paving, x, z, 1.5) || near(wet, x, z, 0.6),
+    real: (x, z) => onTrack(x, z) || deep(pitches, x, z, 1) || (deep(paving, x, z, 1.5) && !near(islands, x, z, 0.8)) || near(wet, x, z, 0.6),
   };
 }
 

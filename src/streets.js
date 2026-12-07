@@ -97,7 +97,7 @@ export async function buildStreets(opts) {
 // stands inside rect is drawn (a signal by its junction's middle, a crosswalk by its centre), so the neighbour that
 // owns the rest makes the same decisions and nothing is drawn twice or lost at a seam. origin: the Center in this
 // frame (the downtown acorn lamps reach DOWNTOWN m from it).
-export function* streetsSteps({ data, heightAt, buildings, mobile, streetData, surface: SF = surface(), rect = null, origin = [0, 0], quiet = false, material: shared = null }) {
+export function* streetsSteps({ data, heightAt, buildings, mobile, streetData, surface: SF = surface(), rect = null, origin = [0, 0], quiet = false, material: shared = null, lots = null }) {
   const group = new THREE.Group();
   group.name = 'streets';
   const S = streetData;
@@ -367,6 +367,21 @@ export function* streetsSteps({ data, heightAt, buildings, mobile, streetData, s
   const onCrosswalk = (x, z) => xw.some(c => { const dx = x - c.x, dz = z - c.z; return Math.abs(dx * c.ux + dz * c.uz) < c.span / 2 + 1 && Math.abs(-dx * c.uz + dz * c.ux) < 3.2; });
   laneMarkings(mk, SF?.chains || roadChains(data.paths || []), oneway, onCrosswalk);
   yield 's-lanes';
+  // parking lots (the streamed town's tiles: tools/town_parking.py): white stall lines across each stall row, read off
+  // the 2023 aerial photo, and a concrete curb line round the lot and its islands. A tile draws the rows and curbs whose
+  // middle is its own, whole (no clip: the tool already gave each to one tile).
+  if (lots) {
+    const R = lots.rows || [];
+    for (let i = 0; i + 5 < R.length; i += 6) {
+      const ax = R[i], az = R[i + 1], bx = R[i + 2], bz = R[i + 3], d = R[i + 4], n = R[i + 5], L = Math.hypot(bx - ax, bz - az);
+      if (L < 1 || n < 1) continue;
+      const nx = -(bz - az) / L * d, nz = (bx - ax) / L * d; // d m deep, to the left of a -> b (negative: right)
+      for (let j = 0; j <= n; j++) { const x = ax + (bx - ax) * j / n, z = az + (bz - az) * j / n; mk.strip(x, z, x + nx, z + nz, 0.06, PAINT.stall, 2.8); }
+      count('stallRows'); counts.stalls = (counts.stalls || 0) + n;
+    }
+    for (const c of lots.curbs || []) for (let i = 0; i + 3 < c.length; i += 2) mk.strip(c[i], c[i + 1], c[i + 2], c[i + 3], 0.08, PAINT.curb, 3);
+    yield 's-lots';
+  }
   const marks = mk.build(mobile ? 380 : 520);
   yield 's-markbuild';
   group.add(marks.group);

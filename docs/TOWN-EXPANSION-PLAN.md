@@ -606,3 +606,26 @@ An entry is one building or one tight group (a shop row, a campus cluster); coun
 360 footprints, more than half of them C-grade industrial blocks, apartment blocks and small shops that can share a
 parameterised kit (one massing builder fed a table, as town-extra2-southst.js does). Realistic order: the 15 A entries
 (about 4 files), then the B entries corridor by corridor (about 10 files), then the C kits (about 8 files).
+
+### 2026-12-07: parking lots that read like the aerial photo (tools/town_parking.py)
+User: "all of the parking lots dont look correct as if they would if they were on satellite view or google maps".
+- Outlines: OSM `amenity=parking` lots win (tools/fetch_parking.py: one bbox Overpass query, projected extract
+  data/weha-town-parking-osm.json; 13 multipolygon lots the bake skipped are added). The 2023-photo tracing only fills
+  lots OSM lacks, now cleaned: no warm bare earth or gravel (mean R - B over 2.7 m > 9), minus OSM lots, streets and
+  buildings, closed 2 m, opened 2.5 m, holes < 50 m2 filled, pieces < 150 m2 dropped, simplified 0.8 m. The raw tracing
+  is archived in data/weha-town-landcover-2023.json (parking_raw) so re-runs start from it. QA #4 blobs (New Park Ave
+  yards, 1800 Asylum Ave, Grassmere Ave) are now straight-edged lots.
+- Stall rows from the photo itself: an FFT of each lot finds the ~2.7 m stall rhythm and its direction (1-2 per lot);
+  demodulating at it marks where stalls are (rows) and where the lines fall (phase). Lots without a rhythm but with OSM
+  aisles get rows 3.5 m either side of each aisle; yards and play areas stay plain asphalt. 3,766 rows, 26,628 stalls.
+- Islands: green slots at row ends, and the stall under each real tree in a lot (lidar top >= 5 m with a crown), become
+  grass islands (k 'island': cut out of the paving by roads.js, grass in ground.js / grass.js, trees.js keeps the tree);
+  1,032 islands. Curbs: a concrete line round lot edges (not along streets, buildings, drives) and islands.
+- Drawn as road paint in each tile's existing markings mesh (streets.js; new paint kinds stall and curb), so no new draw
+  calls. Hand-painted lots (Whole Foods, Black Bamboo) are kept out.
+- Bench (headless Chrome, Metal, HEAD vs this, alternating, median ms): desktop Bishops lot 9.4 -> 9.6 (rerun 7.0 ->
+  7.0), Elmwood 7.2 -> 7.3, Corbins 6.5 -> 6.4, Blue Back 7.3 -> 7.5 (9 reps; a first 5-rep run read 9.9 -> 11.2 with
+  noisy early reps); phone tier Bishops 3.8 -> 4.0, Elmwood 3.6 -> 3.9, Corbins 3.1 -> 3.2, Blue Back 4.4 -> 4.7. Tiles
+  stay 28 MB. No console errors desktop or phone.
+- Open: rows the photo can't see (lots shaded or empty in the April 2023 flight) stay plain; angled stalls are drawn
+  square to their lines; at the 5:10 PM golden-hour light the 12 cm lines are faint from street level.

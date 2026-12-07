@@ -24,8 +24,8 @@ TILE_SIZE = 1000.0
 # keys written into the tiles / manifest by the stage-4a enrichment tools (tools/town_trees.py, tools/town_ortho.py);
 # a re-export keeps them from the previous files, so the enrichment does not have to be re-run after an export
 # (landcover_2023 lives in data/weha-town-landcover-2023.json once slim_town_tiles.py has run; kept here for old tiles)
-ENRICH_TILE_KEYS = ('trees_lidar', 'landcover_2023')
-ENRICH_MANIFEST_KEYS = ('trees_lidar', 'landcover_2023', 'sidewalks_2023', 'pools_courts_2023', 'ring')  # (ring: tools/town_ring.py)
+ENRICH_TILE_KEYS = ('trees_lidar', 'landcover_2023', 'parking')  # (parking: tools/town_parking.py)
+ENRICH_MANIFEST_KEYS = ('trees_lidar', 'landcover_2023', 'sidewalks_2023', 'pools_courts_2023', 'ring', 'parking_2023')  # (ring: tools/town_ring.py)
 ENRICH_CREDITS = ('CT ECO / UConn (2023 orthoimagery and lidar surface, CC0 1.0)',)
 SOURCES = {
     'osm': os.path.join(ROOT, 'data', 'weha-town.json'),
@@ -218,6 +218,8 @@ def main():
             # areas (k:'paving' parking lots etc., src 'ortho-2023'), after the OSM areas: the order town_ortho.py writes
             tile['areas']+= [a for a in old.get('areas',[]) if a.get('k') in ('pool','court')]
             tile['areas']+= [a for a in old.get('areas',[]) if a.get('src')=='ortho-2023' and a.get('k') not in ('pool','court')]
+            # and tools/town_parking.py's: OSM multipolygon lots the bake skips, planted islands in the lots
+            tile['areas']+= [a for a in old.get('areas',[]) if a.get('src') in ('osm-parking','lot')]
             for c in old.get('credits',[]):
                 if c in ENRICH_CREDITS and c not in tile['credits']: tile['credits'].append(c)
         with open(path,'w') as f: json.dump(tile,f,separators=(',',':'),ensure_ascii=False)

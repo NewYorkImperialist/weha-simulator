@@ -162,7 +162,7 @@ export async function runTownWorld({ canvas, bar }) {
 
   // prepare a fetched tile: bounding boxes for the margin queries, footprints chosen and normalised
   const prepare = (T, raw) => {
-    const d = { paths: raw.paths || [], areas: raw.areas || [], trees: raw.trees || [], lidar: raw.trees_lidar?.d?.length ? raw.trees_lidar : null, streets: raw.streets || {}, rawBuildings: raw.buildings_2023 || [] };
+    const d = { paths: raw.paths || [], areas: raw.areas || [], trees: raw.trees || [], lidar: raw.trees_lidar?.d?.length ? raw.trees_lidar : null, streets: raw.streets || {}, rawBuildings: raw.buildings_2023 || [], parking: raw.parking || null };
     for (const p of d.paths) p.box = flatBox(p.p);
     for (const a of d.areas) a.box = flatBox(a.rings[0]);
     const s = d.streets;
@@ -284,7 +284,7 @@ export async function runTownWorld({ canvas, bar }) {
       heightAt, masks, groundL, spawn, seed, { rect, clearTrees });
     ground.release();
     phase = 'streets';
-    const streets = yield* streetsSteps({ data: { paths: A.paths }, heightAt, buildings: masks, mobile, streetData: A.streets, surface, rect, origin: centerOrigin, quiet: true, material: streetMat });
+    const streets = yield* streetsSteps({ data: { paths: A.paths }, heightAt, buildings: masks, mobile, streetData: A.streets, surface, rect, origin: centerOrigin, quiet: true, material: streetMat, lots: T.data.parking });
     phase = 'bridges';
     const bridges = buildBridges({ bridges: T.data.paths.filter(p => p.b), paths: A.paths, heightAt, material: streetMat });
     const centerTile = hits(centerBox, rect);

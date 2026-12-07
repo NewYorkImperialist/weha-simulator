@@ -187,6 +187,15 @@ export function* surfaceFieldSteps(data, field, renderer, styleTransform = null,
     }
     if ((++np & 15) === 0) yield 'r-paving';
   }
+  // planted islands in a lot (tools/town_parking.py, k 'island'): cut out of the paving, their edges in its distance
+  cx.globalCompositeOperation = 'destination-out';
+  for (const a of data.areas || []) if (a.k === 'island') {
+    cx.beginPath();
+    for (const r of a.rings) { cx.moveTo(r[0], r[1]); for (let i = 2; i + 1 < r.length; i += 2) cx.lineTo(r[i], r[i + 1]); cx.closePath(); }
+    cx.fill('evenodd');
+    for (const r of a.rings) for (let i = 0; i + 1 < r.length; i += 2) { const j = (i + 2) % r.length; stamp(pave, r[i], r[i + 1], r[j], r[j + 1], 0, 5); }
+  }
+  cx.globalCompositeOperation = 'source-over';
   yield 'r-paving';
   // swimming pools (pools-courts.js): a DECK m concrete deck round the coping, painted as footway (the water sheet
   // covers the inside); none round an above-ground pool (ag)
@@ -427,7 +436,7 @@ export function* buildCurbsSteps({ heightAt, material, ramp = () => false, surfa
 }
 
 // ---- markings ---------------------------------------------------------------------------------------------------------
-export const PAINT = { white: 0, yellow: 1 };
+export const PAINT = { white: 0, yellow: 1, curb: 2, stall: 3 };
 export class Markings {
   // clip [x0, z0, x1, z1]: line() keeps only the parts of a polyline inside it (a streamed tile's own rect, so a line
   // that runs on into the neighbour tile is drawn once, ending exactly on the seam)
@@ -551,7 +560,8 @@ export function markingMaterial(fadeFar = 520) {
         float a = vAlpha * (1.0 - smoothstep(1.0 - 1.5 * fwidth(vSide), 1.0, abs(vSide)));
         float wear = vn(vWorld.xz * 0.9) * 0.6 + vn(vWorld.xz * 3.7 + 4.0) * 0.4; // paint scuffed thin in soft patches
         a *= mix(0.62, 0.95, smoothstep(0.3, 0.62, wear));
-        vec3 col = vKind > 0.5 ? vec3(0.80, 0.52, 0.07) : vec3(0.80, 0.79, 0.74);
+        vec3 col = vKind > 2.5 ? vec3(0.88, 0.88, 0.84) : vKind > 1.5 ? vec3(0.66, 0.64, 0.60) : vKind > 0.5 ? vec3(0.80, 0.52, 0.07) : vec3(0.80, 0.79, 0.74);
+        if (vKind > 1.5) a = vAlpha * (1.0 - smoothstep(1.0 - 1.5 * fwidth(vSide), 1.0, abs(vSide))) * (vKind > 2.5 ? mix(0.8, 1.0, wear) : 1.0); // (lot stalls: repainted often, barely scuffed; a curb is not paint)
         gl_FragColor = vec4(fog(twoTone(col, vec3(0.0, 1.0, 0.0), sunShadow(vWorld, vec3(0.0, 1.0, 0.0))), vWorld), a);
         #include <colorspace_fragment>
       }`,

@@ -5,6 +5,7 @@
   $PY -I tools/town_rasters.py --cache DIR ortho dsm dem    # once (cached)
   $PY -I tools/town_ortho.py --cache DIR [--tiles x+001_z-001,...] [--dry] [--png DIR] [--osm overpass.json]
   python3 tools/export_town_tiles.py                         # carries the CAMA / roof fields into the tiles
+  (then tools/town_parking.py runs on the same tiles: clean lot outlines, stall rows, islands, curbs)
 
 Sources: CT ECO 2023 4-band orthoimagery (3 inch, leaf-off spring 2023; CC0 1.0 per the CT Geodata Portal), resampled to
 1 ft (0.3048 m); canopy from the 2023 lidar CHM (DSM - DEM, see tools/town_trees.py), because NDVI under bare deciduous
@@ -18,7 +19,8 @@ Outputs
   data/weha-town-buildings-2023.json, per footprint: roof_rgb [r, g, b] (median of the footprint eroded 0.6 m, without
     shadow, canopy and green pixels), roof_colour (palette class), roof_px (pixels used).
   per tile (data/tiles/weha-town/*.json):
-    areas += {k: 'paving', lc: 'parking' | 'driveway', src: 'ortho-2023', rings}   (renderers paint k 'paving' as asphalt)
+    areas += {k: 'paving', lc: 'parking' | 'driveway', src: 'ortho-2023', rings}   (renderers paint k 'paving' as asphalt;
+      the parking ones are raw here: town_parking.py replaces them with clean outlines, clean: 1)
     landcover_2023 = {source_date, pools: [ring...], courts: [ring...], raster: {cell_m 2, x0, z0, w, h, classes, png (base64
       8-bit greyscale PNG of class ids, row 0 = north edge z0)}}; the app never reads it, so the run ends with
       tools/slim_town_tiles.py, which moves it to data/weha-town-landcover-2023.json (keyed by tile id) out of the
@@ -373,6 +375,7 @@ def main():
         per[tid] = {'areas': old + new,
                     'landcover_2023': {'source_date': SOURCE_DATE, 'src': 'ortho-2023',
                                        'pools': [ring_flat(p) for p in out['pools']], 'courts': [ring_flat(p) for p in out['courts']],
+                                       'parking_raw': [ring_flat(p) for p in out['parking']],   # (tools/town_parking.py starts from these)
                                        'raster': {'cell_m': 2.0, 'x0': ix * 1000.0, 'z0': iz * 1000.0, 'w': 500, 'h': 500,
                                                   'classes': CLASSES, 'png': png_b64(ras)}}}
         counts[tid] = {kk: len(v) for kk, v in out.items()}
@@ -408,7 +411,11 @@ def main():
                      'commercial service areas and wide private roads); driveway = 15..400 m2 paved patches within 4 m of a building.'}
     update_tiles(per, 'landcover_2023', meta, CREDIT)
     from slim_town_tiles import slim
-    slim()   # (last: landcover_2023 out of the served tiles, into data/weha-town-landcover-2023.json)
+    slim()   # (landcover_2023 out of the served tiles, into data/weha-town-landcover-2023.json)
+    # the lots just traced are raw: tools/town_parking.py cleans them and lays out their stalls (OSM lots first)
+    from town_parking import run as parking, OSM_PARKING
+    if os.path.exists(OSM_PARKING): parking(argparse.Namespace(cache=a.cache, tiles=a.tiles, dry=False, osm=OSM_PARKING))
+    else: print(f'no {os.path.relpath(OSM_PARKING)} (tools/fetch_parking.py): the lots stay as traced')
     data['roof_colour'] = {'tool': 'tools/town_ortho.py', 'source': LAYERS['ortho'][0], 'source_date': SOURCE_DATE, 'licence': 'CC0 1.0',
                            'fields': {'roof_rgb': 'median sRGB (0-255) of the footprint eroded by 0.6 m, without shadow (mean < 50), green (NDVI >= 0.2) pixels',
                                       'roof_colour': 'palette class: black, dark_grey, grey, light_grey, white, red, brown, tan, green, blue',
