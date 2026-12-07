@@ -65,6 +65,7 @@ import { REST3 } from './town-rest3-index.js';
 import townHome from './town-home.js';
 import residence2, { residence2Shed } from './town-home2.js';
 import residence3, { residence3Garage } from './town-home3.js';
+import residence4 from './town-home4.js';
 
 export const LANDMARKS = {
   s4: exampleTower, // "Tower" in data/sample.json. Add yours: w123456789: myLibrary,
@@ -197,6 +198,7 @@ export const LANDMARKS = {
   w919005666: residence2, // town: residence 2 (hand-built)
   'ct23/721352/0': residence2Shed, // town: residence 2 (hand-built)
   w919014290: residence3, // town: residence 3 (hand-built)
+  w919008412: residence4, // town: residence 4 (hand-built)
   'ct23/721572/0': residence3Garage, // town: residence 3's detached garage (hand-built)
 };
 
