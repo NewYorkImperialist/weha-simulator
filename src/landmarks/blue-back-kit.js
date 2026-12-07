@@ -83,8 +83,13 @@ export function makeKit({ THREE, building, heightAt, paint, mergeGeometries, mat
     if (!inset) return r;
     let a2 = 0; for (let i = 0; i < r.length; i++) { const p = r[i], q = r[(i + 1) % r.length]; a2 += p[0] * q[1] - q[0] * p[1]; }
     const sg = a2 >= 0 ? 1 : -1;
+    // neighbours skip repeated points (tile rings repeat their first point at the end): a zero-length edge has no normal,
+    // and the corner clamp then pushed that vertex ~3x the inset, so roofs and insets leaned at the ring's start
+    const n = r.length, same = (p, q) => Math.abs(p[0] - q[0]) < 1e-3 && Math.abs(p[1] - q[1]) < 1e-3;
     return r.map((p, i) => {
-      const a = r[(i + r.length - 1) % r.length], b = r[(i + 1) % r.length];
+      let j = 1; while (j < n - 1 && same(r[(i + n - j) % n], p)) j++;
+      let k = 1; while (k < n - 1 && same(r[(i + k) % n], p)) k++;
+      const a = r[(i + n - j) % n], b = r[(i + k) % n];
       const n1 = norm2(sg * (p[1] - a[1]), -sg * (p[0] - a[0])), n2 = norm2(sg * (b[1] - p[1]), -sg * (b[0] - p[0]));
       const m = norm2(n1[0] + n2[0], n1[1] + n2[1]), c = Math.max(0.35, m[0] * n1[0] + m[1] * n1[1]);
       return [p[0] - m[0] * inset / c, p[1] - m[1] * inset / c];
