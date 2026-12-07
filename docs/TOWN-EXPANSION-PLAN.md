@@ -706,3 +706,14 @@ User: "all of the parking lots dont look correct as if they would if they were o
 - #12 stair-stepped school footprints and #14 LOD pops: not done (S3, cosmetic).
 - Checks: no console errors; bench vs 12712fa (same-browser A/B medians, 5 views): desktop -0.2 to +0.3 ms except the
   in-garage camera +1.0 ms (the new slabs fill the frame; free-camera only), phone -0.1 to +0.4 ms.
+
+### 2026-12-07: build-step stalls and the insetRing lean
+- The school kit (town-hs-kit.js buildBlocksSteps; makeSchool is now a generator) yields after each massing block, and
+  One Park (town-park-east.js, ct23/988327/1) between its sections: Whiting and King Philip 33 / 31 ms -> ~18 ms per
+  step, One Park ~36 ms -> split; the worst landmark step over Whiting / King Philip / One Park teleports 35.8 -> 28.4
+  ms. Same geometry. The Center route (`?data=weha`) builds them through the same steps (no errors).
+- insetRing (blue-back-kit.js, under every kit built on it) skips repeated ring points: tile rings repeat their first
+  point, the zero-length edge had no normal, and the corner clamp pushed that vertex ~3x the inset (roofs, caps and
+  hips leaned toward the ring's start). Ring length is kept (hip() pairs vertices by index). Aerial A/B over 10 views:
+  no visible change beyond shadow noise.
+- Bench vs 615c832 (same-browser A/B medians, 4 views): desktop -1.0 to +0.3 ms, phone -0.1 to +0.3 ms.
