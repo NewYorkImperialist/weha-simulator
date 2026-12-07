@@ -7,13 +7,15 @@
 //     w62371721  967 Farmington   Milkcraft, Robeks, The Toy Shop, Les Cheveux: white shopfront arcade on Farmington,
 //                                 a long two-storey red-brick back wing with white cornices on the parking lot (6.6 m)
 //   north side:
-//     w59652347  968 Farmington   a two-storey brick shop-and-office block (salon, framing, real estate) (8.4 m)
+//     w59652347  968 Farmington   a two-storey shop-and-office block, front painted cream (8.4 m): Kimberly Boutique,
+//                                 Kimberly Gift, Bohdii, Center Framing & Art (Google Street View, Sep 2024)
 //
 // Sources: the 2019 drone photo of the Center (Flickr, looking east over this row), Esri aerial, the We-Ha 2021 street
 // photo next door, the Commons night photo of the white pier arcade further along Farmington; heights from USGS 2016
 // LiDAR. No close street-level photo of 953-968 was found: facade detail here is the street's common vocabulary.
 import { makeCenterKit, CA, board, letters } from './center-a-kit.js';
 import { windows } from './blue-back-kit.js';
+import { makeDress } from './sign-text.js';
 
 // a run of shopfronts on an edge frame: piers, glass, transom, sign board with lettering, optional awning
 function shops(kit, e, s0, s1, list, { SH = 3.9, pier = CA.white, frame = CA.dark, foot = -0.6 } = {}) {
@@ -148,12 +150,23 @@ export function centerA968(ctx) {
     e.box(-0.2, e.len + 0.2, H - 0.25, H + 0.12, -0.3, 0.28, CA.castStone);
     e.box(-0.1, e.len + 0.1, H - 1.05, H - 0.85, -0.3, 0.12, CA.castStone);
     if (e === eF) {
-      shops(kit, e, 0.4, e.len - 0.4, [
-        { sign: CA.signDark, text: '#e8e0cc', awn: CA.dark },
-        { sign: CA.cream, text: CA.sign, door: 'r' },
-        { sign: '#5d2a2a', text: '#f0e6d0', awn: CA.dark },
-      ], { foot, SH: 4.0, pier: CA.castStone });
-      windows(e, 0.8, e.len - 0.8, [[4.9, 6.9]], { bay: 2.6, w: 1.2, frame: CA.white, sill: CA.castStone, head: CA.castStone, glass: CA.glassUp });
+      // Street View (Sep 2024): the front is painted cream over brick, pilasters between four shops with brick
+      // bulkheads, white or black name boards, white flower boxes and sandwich boards; wide upper windows.
+      const D = makeDress(ctx, kit), L = e.len, CR = '#e3d6b8';
+      e.box(-0.12, L + 0.12, foot, H - 0.25, -0.3, 0.05, CR);
+      D.shopRow(e, 0.4, L - 0.4, [
+        { name: 'KIMBERLY BOUTIQUE', board: '#f4f1ea', col: '#b08a3c', bulk: '#8e4a3a', door: 'r' },
+        { name: 'KIMBERLY GIFT', board: '#f4f1ea', col: '#b08a3c', bulk: '#8e4a3a', door: 'r' },
+        { name: 'BOHDII', board: '#1f1f22', col: '#f4f1ea', bulk: '#8e4a3a', door: 'r' },
+        { name: 'CENTER FRAMING & ART', board: '#f4f1ea', col: '#1f1f22', h: 0.24, bulk: '#8e4a3a', door: 'r' },
+      ], { SH: 4.0, B0: 3.35, B1: 3.95, pier: '#d8caa8', piers: 0.6, frame: '#2b2b2e', foot });
+      windows(e, 0.8, L - 0.8, [[4.9, 6.9]], { bay: 3.4, w: 2.5, frame: '#2b2b2e', sill: '#d8caa8', head: null, glass: CA.glassUp, off: 0.05 });
+      e.box(-0.15, L + 0.15, 4.0, 4.3, -0.3, 0.14, '#d8caa8');                     // the band over the shops
+      for (let i = 0; i < 4; i++) {                                                // flower boxes and sandwich boards
+        const s = 0.4 + (L - 0.8) * (i + 0.3) / 4, [x, z] = e.at(s, 0.6);
+        D.planter(x, z, { w: 0.75, h: 0.45, box: '#f0ece4', flower: i % 2 ? '#c8405a' : '#d77a2a' });
+        if (i % 2 === 0) { const [ax, az] = e.at(s + 2.1, 1.0); D.aframe(ax, az, Math.atan2(e.ux, e.uz)); }
+      }
     } else if (e === eE) {
       windows(e, 1.2, e.len - 1.2, [[1.2, 3.0], [4.9, 6.9]], { bay: 3.4, w: 1.1, frame: CA.white, sill: CA.castStone, head: CA.castStone, glass: CA.glassUp });
     } else {

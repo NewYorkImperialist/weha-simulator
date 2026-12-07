@@ -12,10 +12,12 @@
 //   w919302728 the big hip-roofed house on the south side of Farmington by Walden St (OSM addr 1130 sic; 1017 next door).
 //              LiDAR: eaves ~8 m, a flat-topped hip to 12.5 m running north-south; light ridge deck in the aerial.
 //   w155525716 9 Dale St and w155512924 10 Dale St (office): two-storey hipped houses, LiDAR ridges 9.1-9.5 m.
-//   w59652307, w59652311  one-storey Farmington shopfronts east of 976-978 (976 was Max Zeller Furs to 2024), LiDAR 5.0-5.5 m.
+//   w59652307, w59652311  one-storey Farmington shopfronts east of 976-978, LiDAR 5.0-5.5 m. Google Street View (Sep 2024):
+//              w59652307 empty under a red awning like 976-978; w59652311 Max Zeller Furs (green awnings, carved door).
 //   w59652319  the flat-roofed garage behind 986-990 Farmington, LiDAR 2.7 m.
 import { makeCenterKit } from './center-a-kit.js';
 import { CE, CA, shopRun, ribbon, backFace, units, obb, windows, board, letters } from './center-e-kit.js';
+import { makeDress, text } from './sign-text.js';
 
 // ---- 1001 Farmington ---------------------------------------------------------------------------------------------------
 export function e1001Farmington(ctx) {
@@ -189,26 +191,63 @@ export function eWaldenHouse(ctx) {
 }
 
 // ---- the one-storey Farmington shopfronts east of 976-978 ------------------------------------------------------------
-function farmShop(ctx, { H, wall, front, shops, canopy = null, pier }) {
-  const kit = makeCenterKit(ctx), { ring, foot } = kit;
-  kit.prism(ring, foot, H, wall);
+// Street View (Sep 2024): w59652307 continues 976-978's cream front, papered (empty) windows under a red awning;
+// w59652311 is Max Zeller Furs: pale stone piers and band, two dark green awnings lettered MAX ZELLER / FURRIERS in
+// gold, the old carved wooden door with an arched fanlight under a green board (the furrier was closing in 2024).
+export function eFarm974(ctx) {
+  const kit = makeCenterKit(ctx), { ring, foot } = kit, H = 5.4, WALL = '#e8e1d0';
+  kit.prism(ring, foot, H, WALL);
   kit.cap(ring, H + 0.01, CE.roof, 0.2);
-  const E = kit.edges(), eF = kit.edgeNear(front[0], front[1], E);
+  const E = kit.edges(), eF = kit.edgeNear(-167.0, -1.8, E), D = makeDress(ctx, kit);
   for (const e of E) {
     if (e.len < 1) continue;
     if (e === eF) {
-      shopRun(e, 0.3, e.len - 0.3, shops, { SH: 4.0, pier: pier || wall, foot, canopy });
-      e.box(-0.2, e.len + 0.2, H - 0.35, H + 0.15, -0.3, 0.3, CE.paintWhite);
+      const L = e.len;
+      e.box(-0.1, L + 0.1, foot, 0.4, -0.3, 0.12, '#bcb2a0');
+      e.plane(0.5, L - 0.5, 0.4, 3.0, 0.06, '#d9d6cf');
+      e.bays(0.5, L - 0.5, 1.4, (m, mw) => e.box(m + mw / 2 - 0.03, m + mw / 2 + 0.03, 0.4, 3.0, 0.06, 0.12, '#bdb8ae'));
+      D.awning(e, 0.5, L - 0.5, 3.3, { proj: 1.3, fall: 0.6, val: 0.3, color: CB_RED });
+      e.box(-0.1, L + 0.1, 3.5, 4.5, -0.3, 0.1, CE.paintWhite);
+      for (const s2 of [0, L]) e.box(s2 - 0.35, s2 + 0.35, 0.3, H, -0.2, 0.15, '#d8c9a8');
+      e.box(-0.2, L + 0.2, H - 0.35, H + 0.15, -0.3, 0.3, CE.paintWhite);
     } else if (e.len > 8 && e.nz < -0.5) backFace(e, H, { doors: 1 });
     else e.box(-0.1, e.len + 0.1, H - 0.25, H + 0.1, -0.3, 0.12, CE.coping);
   }
   return kit.mesh();
 }
-export function eFarm974(ctx) {
-  return farmShop(ctx, { H: 5.4, wall: '#e8e1d0', front: [-167.0, -1.8], shops: [{ sign: '#1f2a3d', text: '#e9e2cf', awn: '#2d4a3a' }, { sign: null, door: 'r' }] });
-}
+const CB_RED = '#a63a30';
 export function eFarm972(ctx) {
-  return farmShop(ctx, { H: 5.2, wall: '#8c4a3c', front: [-158.7, -5.2], pier: '#d8ccb3', canopy: CE.canopy, shops: [{ sign: '#24262b', text: '#e8dcb4', door: 'r' }] });
+  const kit = makeCenterKit(ctx), { ring, foot } = kit, H = 5.2, STONE = '#d6ccb6', GRN = '#1f4a38', GOLD = '#c9a54a';
+  kit.prism(ring, foot, H, STONE);
+  kit.cap(ring, H + 0.01, CE.roof, 0.2);
+  const E = kit.edges(), eF = kit.edgeNear(-158.7, -5.2, E), D = makeDress(ctx, kit);
+  for (const e of E) {
+    if (e.len < 1) continue;
+    if (e === eF) {
+      const L = e.len, c = L / 2;
+      e.box(-0.1, L + 0.1, foot, 0.4, -0.3, 0.12, '#a99f8c');
+      e.box(-0.1, L + 0.1, 3.7, 4.6, -0.3, 0.08, '#9aa59c');             // the grey-green panel band
+      // the shop windows either side under green awnings
+      for (const [a, b, nm] of [[L - 0.4, c + 1.0, 'MAX ZELLER'], [c - 1.0, 0.4, '']]) {
+        const lo = Math.min(a, b), hi = Math.max(a, b);
+        e.plane(lo, hi, 0.5, 3.0, 0.06, CE.glass);
+        e.box(lo, hi, 0.0, 0.5, -0.1, 0.14, GRN);
+        D.awning(e, lo, hi, 3.6, { proj: 1.1, fall: 0.6, val: 0.45, color: GRN });
+        if (nm) { text(e, (lo + hi) / 2, 2.72, nm, { h: 0.2, col: GOLD, d: 1.18, w: hi - lo - 0.4 }); text(e, (lo + hi) / 2, 2.6, 'FURRIERS', { h: 0.09, col: GOLD, d: 1.18, w: 1.4 }); }
+      }
+      // the carved wooden doorway: brown frame, arched fanlight, a pair of glazed doors, the green name board over it
+      e.box(c - 1.0, c + 1.0, 0, 3.5, -0.05, 0.16, '#6a4a32');
+      e.plane(c - 0.75, c + 0.75, 0.1, 2.5, 0.22, '#4d4a44');
+      e.arch(c, 1.5, 2.55, 2.55, 0.22, CE.glassUp, 10);
+      e.box(c - 0.03, c + 0.03, 0.1, 2.5, 0.22, 0.28, '#6a4a32');
+      D.nameBoard(e, c, 3.7, 4.05, 'MAX ZELLER FURS', { board: GRN, col: GOLD, w: 2.6, h: 0.2, d0: 0.18 });
+      for (const s2 of [0, c - 1.05, c + 1.05, L]) e.box(s2 - 0.3, s2 + 0.3, 0.3, H, -0.2, 0.16, '#e4dccb');
+      e.box(-0.2, L + 0.2, H - 0.35, H + 0.15, -0.3, 0.3, '#e4dccb');
+      for (const s2 of [0.9, L - 0.9]) { const [x, z] = e.at(s2, 0.5); D.planter(x, z, { w: 0.8, h: 0.4, box: '#1f2a24', flower: '#c8323a' }); }
+    } else if (e.len > 8 && e.nz < -0.5) backFace(e, H, { doors: 1 });
+    else e.box(-0.1, e.len + 0.1, H - 0.25, H + 0.1, -0.3, 0.12, CE.coping);
+  }
+  return kit.mesh();
 }
 
 // ---- the garage behind 986-990 Farmington ----------------------------------------------------------------------------
