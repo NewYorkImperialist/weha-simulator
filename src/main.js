@@ -147,6 +147,11 @@ async function main() {
   const info = { name, mobile, buildings: buildings.stats, landmarks: landmarks.stats, pools: pools.stats, trees: trees.stats, grass: grass.info, shadows: shadows.info };
   installDebug({ renderer, frame, player, heightAt, info });
   window.toolkit.map = minimap;
+  if (name === 'weha' && new URLSearchParams(location.search).get('nav') === '1') { // debug: the car graph, in this frame (town -> Center: town-world.js)
+    const [s, w, n, e] = data.bbox, hx = (e - w) * 111320 * Math.cos(data.center[0] * Math.PI / 180) / 2, hz = (n - s) * 110574 / 2;
+    import('./nav-debug.js').then(m => m.showNav({ scene, heightAt, toLocal: (x, z) => [1.0000169090553184 * x - 1273.1944730060666, z - 119.97279000036858],
+      inside: (x, z) => Math.abs(x) <= hx && Math.abs(z) <= hz }));
+  }
   window.toolkit.shadows = shadows; // shadows.info.force = true redraws the sun map every frame (bench the worst case)
   console.info('toolkit: built', info);
 

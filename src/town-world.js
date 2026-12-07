@@ -586,5 +586,6 @@ export async function runTownWorld({ canvas, bar }) {
     // resolves once every tile in the window is built (the frame loop must be running)
     ready: (timeout = 60000) => new Promise(res => { const t0 = performance.now(); const poll = () => { const ok = [...desired].every(id => tiles.get(id)?.built || ['none', 'error'].includes(tiles.get(id)?.state)); if (ok || performance.now() - t0 > timeout) res(ok); else setTimeout(poll, 50); }; poll(); }) };
   console.info('town: runtime', info);
+  if (params.get('nav') === '1') import('./nav-debug.js').then(m => m.showNav({ scene, heightAt })); // debug: the car graph (only then fetched)
   renderer.setAnimationLoop(t => { frame(Math.min(0.1, (t - (tk._last ?? t)) / 1000)); tk._last = t; });
 }

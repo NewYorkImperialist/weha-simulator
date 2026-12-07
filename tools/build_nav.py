@@ -3,7 +3,7 @@
 
   python3 -I tools/build_nav.py [--stats] [--route X0,Z0:X1,Z1 ...]
 
-Loaded once for the whole town (about 120 KB gzip), never per tile, and only when something asks for it (today: the
+Loaded once for the whole town (about 60 KB gzip), never per tile, and only when something asks for it (today: the
 `?nav=1` debug overlay, src/nav-debug.js). Town-local metres (+x east, +z south), the tiles' frame.
 
 How it is built
