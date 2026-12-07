@@ -6,6 +6,7 @@
 // In a local frame L, `a` runs along the frame's axis, `b` across it (to the right of a, looking down from above), y is
 // height above building.base. Absolute LiDAR heights (metres above the terrain zero) go through L.Y(v) = v - base.
 import { makeKit } from './blue-back-kit.js';
+import { makeBC } from './town-bishops-kit.js';
 
 export const CC = {
   brick: '#a2513b',      // red-orange brick in sun (First Church, fire station base)
@@ -176,4 +177,64 @@ export function ribbon(E, s0, s1, rows, { glass = '#36404e', mull = '#cfcac0', s
     E.plane(s0, s1, y0, y1, d, glass);
     for (let s = s0 + step; s < s1 - 0.2; s += step) E.box(s - 0.04, s + 0.04, y0, y1, d, d + 0.07, mull);
   }
+}
+
+// ---- shop dressing for the stores pass (center-c/f, 2026-12-06) ------------------------------------------------------
+// Names use town-bishops-kit's 5x7 block font: its text() draws on whatever edge frame it is handed, so the letters
+// land in the caller's kit (makeBC's own kit stays empty). Layers stay >= 5 cm apart: a board's face at d, its letters
+// at d + 0.06. Street furniture is placed in world x/z on ground g (metres above building.base).
+export function makeShop(ctx, C) {
+  const T = makeBC(ctx).text, { kit } = C;
+  const gy = (x, z) => ctx.heightAt(x, z) - kit.base;
+  const S = {
+    text: T, gy,
+    // a board on frame E centred at s, y0..y1 high, w wide, face d out; lines = [[str, letter height, colour], ...]
+    // stacked top to bottom with even gaps. col = null: letters straight on the wall (at d + 0.06).
+    board(E, s, y0, y1, w, lines, { col = CC.sign, d = 0.16, pad = 0.18 } = {}) {
+      if (col) E.box(s - w / 2, s + w / 2, y0, y1, -0.05, d, col);
+      const total = lines.reduce((t, l) => t + l[1], 0), gap = ((y1 - y0) - total) / (lines.length + 1);
+      let y = y1 - gap;
+      for (const [str, h, tc] of lines) { y -= h; T(E, s, y, str, { h, col: tc, d: d + 0.06, w: w - 2 * pad }); y -= gap; }
+    },
+    // a market umbrella: pole and an eight-sided canopy of radius r, top at g + h
+    umbrella(x, z, g, { r = 1.2, h = 2.5, col = '#3aa6b5' } = {}) {
+      kit.cyl(x, z, 0.03, 0.03, g, g + h, '#dcdad4', 5);
+      kit.cyl(x, z, r, 0.07, g + h - 0.5, g + h, col, 8);
+    },
+    table(x, z, g, { col = '#26262a', r = 0.38 } = {}) {
+      kit.cyl(x, z, 0.05, 0.05, g, g + 0.72, col, 5);
+      kit.cyl(x, z, r, r, g + 0.72, g + 0.76, col, 10);
+    },
+    // a chair facing ry (radians; the seat's front is its local +z)
+    chair(x, z, g, ry, col = '#b8302c') {
+      kit.box(x, g + 0.42, z, 0.42, 0.05, 0.42, col, ry);
+      kit.box(x - 0.19 * Math.sin(ry), g, z - 0.19 * Math.cos(ry), 0.42, 0.88, 0.05, col, ry);
+      for (const k of [-0.18, 0.18]) kit.box(x + k * Math.cos(ry), g, z - k * Math.sin(ry), 0.035, 0.42, 0.38, col, ry);   // side frames as legs
+    },
+    // a table with n chairs round it
+    set(x, z, g, n, { col = '#26262a', chair = '#b8302c', r = 0.38, ry = 0 } = {}) {
+      S.table(x, z, g, { col, r });
+      for (let i = 0; i < n; i++) { const a = ry + i * 2 * Math.PI / n; S.chair(x + Math.sin(a) * 0.62, z + Math.cos(a) * 0.62, g, a + Math.PI, chair); }
+    },
+    // a square planter with a mound of flowers
+    planter(x, z, g, { w = 0.75, h = 0.6, col = '#efece4', bloom = '#7d4f9a', ry = 0 } = {}) {
+      kit.box(x, g, z, w, h, w, col, ry);
+      kit.box(x, g + h, z, w - 0.12, 0.08, w - 0.12, '#4a6b35', ry);
+      kit.box(x, g + h + 0.08, z, w - 0.25, 0.2, w - 0.25, bloom, ry);
+    },
+    // a monument sign on a low base standing at (x, z), its faces turned to ry (radians, face normal = local +z)
+    monument(x, z, g, ry, w, h, { col = '#26272b', base = '#b9b1a3' } = {}) {
+      kit.box(x, g - 0.3, z, w + 0.3, 0.55, 0.55, base, ry);
+      kit.box(x, g + 0.25, z, w, h, 0.3, col, ry);
+      // both faces as edge frames (front = +z side first), for text: s runs right-to-left as seen from that face
+      const c = Math.cos(ry), sn = Math.sin(ry), ux = c, uz = -sn;
+      return [1, -1].map(k => {
+        const fx = x - ux * w / 2 + k * sn * 0.15, fz = z - uz * w / 2 + k * c * 0.15;
+        let E = kit.frame(fx, fz, fx + ux * w, fz + uz * w, 1);
+        if ((E.nx * sn + E.nz * c) * k < 0) E = kit.frame(fx + ux * w, fz + uz * w, fx, fz, 1);
+        return E;
+      });
+    },
+  };
+  return S;
 }

@@ -6,6 +6,8 @@
 // - w156026886, 14 Brace Rd (owner "Brace Rd Offices"): an office in a front-gabled 2.5-storey house facing Brace Road
 //   (south). LiDAR: ridge ~10.9 m over the base, eaves ~7 m, a lower gabled wing on the east, a porch on the front.
 //   Clapboard colour is a guess (no ground photo).
+// Stores pass 2026-12-06 (Google Street View / Maps (Sep 2024 and 2025 captures, viewed 2026-12-06; visual reference only, not textures)): 21 gets red-brown brick, the fieldstone wall with ROSENBLUM ORTHODONTICS and its
+// "21" sign; 28 red brick with the grey stone entrance tower and "28"; 29 its "29"; 35 white clapboard, black shutters.
 // - w155557735, 21 North Main (medical offices): one storey. LiDAR: the white-roofed west part ~3.6 m, the south-east
 //   part toward North Main ~4.9 m with a dark roof (aerial). Tan brick and the mansard fascia are guesses.
 // - w156035961, 29 North Main (office): two storeys, flat, ~9.3 m. Brown brick with window bands is a guess.
@@ -19,6 +21,7 @@
 //   rails down the Loomis Drive side, round-headed top-floor windows. LiDAR: ~11.6 m, the pavilions ~12.5-13.5 m.
 // - w155557439, behind 24 North Main (likely 28 North Main, an office): two storeys, flat, ~7.2 m. Materials guessed.
 import { CF, CC, makeCF, flatBlock, punched, ribbon, door, shutters } from './center-f-kit.js';
+import { makeShop } from './center-c-kit.js';
 
 const EAST = [0.98, -0.2], WEST = [-0.98, 0.2], SOUTH = [0.2, 0.98];
 
@@ -61,7 +64,7 @@ export function brace14(ctx) {
 export function northMain21(ctx) {
   const C = makeCF(ctx), { kit, Y } = C;
   const L = C.local(-31.05, -231.1, -0.1983);
-  const TAN = CF.brickTan, TRIM = CF.castStone;
+  const TAN = '#8c4a39', TRIM = CF.castStone;   // red-brown brick (Street View, Sep 2024)
   const E = flatBlock(C, Y(5.05), TAN, { coping: TRIM, heightAt: ctx.heightAt, dir: EAST, roof: '#dedbd4' });
   // the raised south-east part, a -7..12.8, b 0..17.2, with a dark mansard fascia
   const hi = [L.W(-7, 0), L.W(12.8, 0), L.W(12.8, 17.2), L.W(-7, 17.2)];
@@ -78,6 +81,23 @@ export function northMain21(ctx) {
   // entrance on North Main: a cast-stone surround and canopy
   const F = L.faceB(0, 17.2, 12.8, 1);
   door(F, F.S(8.6), 0, { w: 2.4, h: 2.6, col: CF.glass, trim: TRIM, canopy: '#4a4650' });
+  // Street View (Sep 2024): a grey fieldstone wall on the south part of the North Main front carries ROSENBLUM
+  // ORTHODONTICS in red letters with white edges; a "21" sign by the north entrance.
+  const SH = makeShop(ctx, C);
+  for (const e of E) {
+    const m = e.at(e.len / 2, 0);
+    if (e.len > 8 && e.nx > 0.8 && m[1] < -233) {
+      const g = e.g;
+      e.box(0.6, e.len - 0.6, g + 0.3, g + 3.1, -0.1, 0.22, '#8e8a84');
+      for (let y = g + 0.65; y < g + 3.0; y += 0.42) e.box(0.6, e.len - 0.6, y, y + 0.03, 0.22, 0.25, '#6f6b66');   // coursing
+      const sc = e.len / 2;
+      for (const [y, t] of [[g + 2.05, 'ROSENBLUM'], [g + 1.2, 'ORTHODONTICS']]) {
+        SH.text(e, sc, y, t, { h: 0.62, col: '#c8242c', d: 0.36, w: e.len - 2.2, halo: '#f2efe8', haloGrow: 0.5 });
+      }
+    }
+  }
+  { const B = L.faceB(0, 17.2, 12.8, 1);
+    SH.board(B, B.S(13.6), 2.0, 2.75, 0.9, [['21', 0.45, '#f4f1ea']], { col: '#8e2b2a', d: 0.18, pad: 0.08 }); }
   return kit.mesh();
 }
 
@@ -103,6 +123,7 @@ export function northMain29(ctx) {
   F.plane(F.S(-1.3), F.S(2.3), 0.1, top - 1.6, 0.36, CF.glass);
   for (const y of [3.4, 4.3, 7.8]) F.box(F.S(-1.3), F.S(2.3), y, y + 0.12, 0.33, 0.42, '#d9d0c0');
   F.box(F.S(-2.4), F.S(3.4), 3.4, 3.65, -0.1, 1.8, TRIM);
+  makeShop(ctx, C).text(F, F.S(-3.6), 3.9, '29', { h: 0.55, col: '#e9e3d6', d: 0.1 });   // the "29" on the brick (Street View)
   return kit.mesh();
 }
 
@@ -110,7 +131,7 @@ export function northMain29(ctx) {
 export function northMain35(ctx) {
   const C = makeCF(ctx), { kit, Y } = C;
   const L = C.local(-43.65, -324.1, -0.2151);
-  const WALL = CF.clapYellow, TRIM = CF.white, ROOF = CF.roofShingle;
+  const WALL = '#eeece6', TRIM = CF.white, ROOF = CF.roofShingle;   // white clapboard, black shutters (Street View, Sep 2024)
   const eave = Y(7.3), ridge = Y(9.6);
   const main = [L.W(-3.6, -8.0), L.W(6.2, -8.0), L.W(6.2, 7.8), L.W(-3.6, 7.8)];
   kit.prism(main, kit.foot, eave, WALL);
@@ -124,7 +145,7 @@ export function northMain35(ctx) {
     e.box(-0.1, e.len + 0.1, kit.foot, 0.6, -0.2, 0.06, '#9b958b');
     for (const s of [0.05, e.len - 0.05]) e.box(s - 0.12, s + 0.12, 0.6, rows.length > 1 ? eave - 0.2 : 3.9, -0.05, 0.1, TRIM);
     punched(e, 0.9, e.len - 0.9, rows, { bay: 2.9, w: 1.0, glass: CF.glassUp, sill: TRIM, frame: TRIM });
-    shutters(e, 0.9, e.len - 0.9, rows, { bay: 2.9, w: 1.0 });
+    shutters(e, 0.9, e.len - 0.9, rows, { bay: 2.9, w: 1.0, col: '#1f2224' });
   }
   // front door on North Main with a small pedimented hood
   const F = L.faceB(-8.0, 7.8, 6.2, 1);
@@ -251,7 +272,7 @@ export function northMain24(ctx) {
 export function northMain28(ctx) {
   const C = makeCF(ctx), { kit, Y } = C;
   const L = C.local(34.55, -268.5, -0.2016);
-  const WALL = '#c2ad8c', TRIM = '#ece4d4';
+  const WALL = '#934b39', TRIM = '#ece4d4';   // red brick (Street View, Sep 2024)
   const top = Y(6.65);
   const E = flatBlock(C, top + 0.3, WALL, { coping: TRIM, heightAt: ctx.heightAt, dir: WEST });
   for (const e of E) {
@@ -264,5 +285,10 @@ export function northMain28(ctx) {
   const F = L.faceB(-8.5, 8.5, -12.8, -1);
   F.box(F.S(-1.6), F.S(1.6), 2.9, 3.15, -0.1, 1.5, TRIM);
   F.plane(F.S(-1.0), F.S(1.0), 0.1, 2.7, 0.08, CF.glass);
+  // the grey stone entrance tower: an arched window and the "28" disc over it
+  F.box(F.S(-2.0), F.S(2.0), 3.15, top + 1.0, -0.1, 0.45, '#b6b3ac');
+  F.arch(F.S(0), 2.2, 3.6, top - 1.6, 0.5, CF.glassUp);
+  C.disc(F, F.S(0), top + 0.25, 0.42, 0.5, '#f1efe9', 16);
+  makeShop(ctx, C).text(F, F.S(0), top + 0.07, '28', { h: 0.36, col: '#3b3b3f', d: 0.56 });
   return kit.mesh();
 }
