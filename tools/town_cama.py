@@ -35,7 +35,7 @@ COLS = ('pid,link,location,unit,condo_main_id,state_use,state_use_description,st
         'number_of_units,number_of_buildings,outbuilding_count,living_area,gross_area_of_primary_building,zone,'
         'grade_desc,condition_description,wall_height')
 FIELDS = ('style', 'style_raw', 'year_built', 'stories', 'ext_wall', 'ext_wall_raw', 'roof_cover', 'roof_cover_raw',
-          'roof_struct', 'roof_struct_raw', 'land_use', 'land_use_raw', 'units', 'parcel_id', 'parcel_bldg', 'cama_n')
+          'roof_struct', 'roof_struct_raw', 'land_use', 'land_use_raw', 'units', 'parcel_id', 'lot', 'parcel_bldg', 'cama_n')
 
 
 def get(url, path):
@@ -196,13 +196,15 @@ def main():
         j = min(hits, key=lambda j: parcels[j]['geom'].area)   # smallest containing outline
         members[j].append(i)
     counts = collections.Counter()
+    # footprints on one parcel share 'lot', an anonymous number (by first footprint), never the parcel id or address
+    lot_no = {j: n + 1 for n, j in enumerate(sorted(members, key=lambda j: min(members[j])))}
     for j, idx in members.items():
         p = parcels[j]; rec = p['rec']
         idx.sort(key=lambda i: -data['buildings'][i]['_area'])
         n_main = max(1, rec['n_buildings']) if rec else 1
         for rank, i in enumerate(idx):
             b = data['buildings'][i]
-            b['parcel_id'] = p['ids'][0].strip() if p['ids'][0] else None
+            b['lot'] = lot_no[j]
             if not rec: b['parcel_bldg'] = 'no_cama'; counts['no_cama'] += 1; continue
             big_multi = rec['land_use'] in ('condo', 'apartments', 'multi_family') and b['_area'] > 150
             if rank < n_main or big_multi or (rank > 0 and b['_area'] > 400):
@@ -217,7 +219,7 @@ def main():
     N = len(data['buildings'])
     for b in data['buildings']: b.pop('_area', None)
     cov = {k: sum(1 for b in data['buildings'] if b.get(k) is not None) for k in
-           ('parcel_id', 'style', 'year_built', 'stories', 'ext_wall', 'roof_cover', 'roof_struct', 'land_use', 'units')}
+           ('lot', 'style', 'year_built', 'stories', 'ext_wall', 'roof_cover', 'roof_struct', 'land_use', 'units')}
     main = [b for b in data['buildings'] if b.get('parcel_bldg') in ('main', 'secondary')]
     cov_main = {k: sum(1 for b in main if b.get(k) is not None) for k in ('style', 'year_built', 'stories', 'ext_wall', 'roof_cover', 'roof_struct')}
     print(f'footprints: {N:,}; in no parcel: {no_parcel:,}; classes {dict(counts)}')
@@ -235,7 +237,7 @@ def main():
         'vintage': 'CAMA 2026 collection (2025 grand list, valuation_year 2026); footprints spring 2023',
         'join': 'footprint representative point in parcel outline; N largest footprints (N = number_of_buildings) get the record',
         'fields': {
-            'parcel_id': 'parcel Link (CT parcel layer)', 'parcel_bldg': 'main | secondary | garage (18-90 m2) | shed (<18 m2) | outbuilding (>=90 m2) | no_cama',
+            'lot': 'anonymous number shared by the footprints on one parcel (not the parcel id)', 'parcel_bldg': 'main | secondary | garage (18-90 m2) | shed (<18 m2) | outbuilding (>=90 m2) | no_cama',
             'style': 'enum from CAMA style_desc', 'year_built': 'CAMA ayb (actual year built), earliest of stacked units',
             'stories': 'CAMA stories (fractions as recorded, e.g. 1.5, 1.7, 2.5)', 'ext_wall': 'enum from ext_wall1_description',
             'roof_cover': 'enum from roof_cover_description', 'roof_struct': 'enum from roof_structure_description',

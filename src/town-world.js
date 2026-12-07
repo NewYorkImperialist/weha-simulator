@@ -169,6 +169,7 @@ export async function runTownWorld({ canvas, bar }) {
     for (const k of ['roads', 'crossings', 'sidewalks']) s[k] = (s[k] || []).map(r => (Array.isArray(r) ? { p: r, box: flatBox(r) } : { ...r, box: flatBox(r.p) }));
     s.nodes = s.nodes || {};
     for (const b of raw.osm_buildings || []) semanticByOsm.set(b.id, b);
+    for (const b of d.rawBuildings) if (b.pg) b.lot = `${T.id}/${b.pg}`; // (footprints on one parcel: house-style.js)
     T.osm = raw.osm_buildings || [];
     T.data = d;
   };

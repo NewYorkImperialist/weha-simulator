@@ -161,7 +161,7 @@ def main():
         owner=polygon_owner(b.get('rings',[]))
         if owner:
             # audit-only fields of tools/town_heights.py stay in the source JSON, not in the streamed tiles
-            # *_raw CAMA strings stay in the source JSON too (tiles carry the normalised enums)
+            # *_raw CAMA strings stay in the source JSON too (tiles carry the enums as compact codes: slim_town_tiles.py)
             enriched={k:v for k,v in b.items() if k not in ('h_prev','height_source_prev') and not k.endswith('_raw')}; match=joins.get(b.get('id'))
             if match:
                 enriched['osm_id']=match['id']

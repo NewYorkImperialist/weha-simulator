@@ -353,7 +353,7 @@ export function* buildingsSteps(data, heightAt, skip = new Set(), styleTransform
   // town records (assessor + imagery fields): the main building of each parcel, and the streets, for orientation
   const mains = new Map();
   let streets = null;
-  for (const b of data.buildings) { const a = townRecord(b); if (a?.parcel_bldg === 'main' && a.parcel_id) mains.set(a.parcel_id, a); }
+  for (const b of data.buildings) { const a = townRecord(b); if (a?.parcel_bldg === 'main' && a.lot) mains.set(a.lot, a); }
   if (data.buildings.some(townRecord)) {
     streets = new Grid(32);
     for (const p of data.paths) if (p.k === 'road' && p.w >= 6) for (let i = 0; i + 3 < p.p.length; i += 2) {

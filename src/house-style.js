@@ -9,6 +9,9 @@
 // roof_struct for gable / hip / gambrel, lidar for pitch), roof colour from the 2023 imagery tamed to the palette,
 // and the extras the style implies (chimney, cape dormers, two-family stacked porches, colonial door portico).
 // Garages and sheds stay plain outbuildings, painted like the main house on their parcel.
+//
+// The tiles carry the assessor fields as compact codes (tools/slim_town_tiles.py): townRecord() decodes them once per
+// record into the names used here.
 import * as THREE from 'three';
 import { palette } from './look.js';
 import { hash } from './geom.js';
@@ -49,15 +52,40 @@ const COMMERCIAL = new Set(['commercial', 'office', 'industrial']);
 const CIVIC = new Set(['school_civic', 'civic', 'religious']);
 const OUT = new Set(['garage', 'shed']);
 
+// tools/slim_town_tiles.py CODES (a code is the 1-based index; append only)
+const CODES = {
+  sty: ['style', ['colonial', 'cape', 'ranch', 'raised_ranch', 'split_level', 'tudor', 'victorian', 'old_style', 'contemporary',
+    'cottage', 'multi_family', 'condo', 'apartments', 'religious', 'school_civic', 'civic', 'office', 'commercial', 'industrial', 'other']],
+  wall: ['ext_wall', ['vinyl_aluminum', 'asbestos_shingle', 'brick', 'stone', 'stucco', 'fiber_cement', 'wood_shingle', 'wood', 'concrete',
+    'metal_glass', 'other']],
+  roofT: ['roof_struct', ['gable', 'hip', 'gambrel', 'flat', 'saltbox', 'shed', 'mansard', 'other']],
+  lu: ['land_use', ['single_family', 'two_family', 'multi_family', 'apartments', 'condo', 'commercial', 'industrial', 'religious',
+    'exempt_public', 'utility', 'vacant_open', 'other']],
+  pb: ['parcel_bldg', ['main', 'secondary', 'garage', 'shed', 'outbuilding', 'no_cama']],
+};
+const DECODED = new WeakMap();
+
 const pick = (list, h) => list[Math.min(list.length - 1, Math.floor(h * list.length))];
 const lit = (hex, j, d) => { const c = new THREE.Color(hex), h = {}; c.getHSL(h); return c.setHSL(h.h, h.s, h.l + (j - 0.5) * 2 * d).toArray(); };
 const lerp = (r, t) => r[0] + (r[1] - r[0]) * t;
 
 // The record a footprint was built from: the raw tile record (b.ct) or the footprint itself. null when it has no
 // assessor or imagery fields (the default route): buildings.js then keeps its old behaviour.
+// Compact tile codes are decoded once (cached per raw record); lot is the parcel group key town-world.js sets
+// (footprints on one parcel share it).
 export function townRecord(b) {
-  const a = b.ct ?? b;
-  return a.parcel_bldg != null || a.style != null || a.roof_rgb != null ? a : null;
+  const r = b.ct ?? b;
+  if (r.pb == null && r.sty == null && r.roof_rgb == null && r.parcel_bldg == null && r.style == null) return null;
+  let a = DECODED.get(r);
+  if (!a) {
+    a = Object.assign({}, r);
+    for (const [k, [name, vals]] of Object.entries(CODES)) if (r[k]) a[name] = vals[r[k] - 1];
+    if (r.yr) a.year_built = r.yr;
+    if (r.st) a.stories = r.st;
+    if (r.u) a.units = r.u;
+    DECODED.set(r, a);
+  }
+  return a;
 }
 
 // Roof colour from the 2023 leaf-off imagery, tamed to the golden-hour palette: the imagery is bright and slightly
@@ -118,17 +146,17 @@ function roofShape(a, b) {
   return m ?? null;
 }
 
-// The facade grammar of one town record. ctx: { mains (parcel_id -> main record), front (fronts a street) }.
+// The facade grammar of one town record. ctx: { mains (lot -> main record), front (fronts a street) }.
 // Returns null to let buildings.js classify it the old way (no style, no parcel).
 export function townStyle(a, b, A, ctx) {
-  const seed = a.parcel_id || b.id, jj = k => hash(b.id + k), st = a.style, stories = a.stories || 0;
+  const seed = a.lot || b.id, jj = k => hash(b.id + k), st = a.style, stories = a.stories || 0;
   const h = b.h;
   const out = { roofCol: null, shape: undefined, pitch: null, variant: 9, mat: MAT.clap, sym: 0, chimney: 0, dormers: 0,
     porch: 0, portico: 0, plain: 0, fh: 2.9, ww: 0.95, bay: 3, wall: null, cls: 'house', type: 'house' };
 
   // garages and sheds: plain, painted like the house on their parcel, low pitched roof
   if (OUT.has(a.parcel_bldg) || (a.parcel_bldg === 'outbuilding' && !st)) {
-    const main = ctx.mains.get(a.parcel_id);
+    const main = a.lot ? ctx.mains.get(a.lot) : null;
     const [mat, col] = main ? (HOUSE[main.style] ? wallFinish(main, main.style, seed) : blockFinish(main, seed)) : [MAT.clap, pick(palette.houseWalls, hash(seed + 'w'))];
     out.mat = mat === MAT.tudor ? MAT.stucco : mat === MAT.glass ? MAT.concrete : mat; out.wall = lit(col, jj('l'), 0.02);
     out.variant = 8; out.shape = roofShape(a, b) ?? (A < 90 && b.roof !== 'flat' ? 'gabled' : null); out.pitch = 22 + jj('p') * 10;
