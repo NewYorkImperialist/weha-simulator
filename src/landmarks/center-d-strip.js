@@ -8,14 +8,24 @@
 // piers between big shop windows, a sign board over each shop (green Citizens, white Play It Again Sports at the time,
 // black Kaoud Rugs), and above them a sloped false-mansard of grey horizontal siding, with a small white gable holding
 // a round clock. LiDAR (2016): flat roof 4.9 m, the street front rises to 6.4 m (the mansard), rooftop units ~6 m.
+// Store pass (2026-12), from Google Street View, Sep 2024 (user-approved visual reference; scratch only, never
+// committed or used as a texture), north to south: Nero Kitchen (white on black, rattan bistro chairs), The Next Chapter
+// (white board, a book cart and a cafe table out front), Citizens (white on green, under the clock gable), Play It
+// Again Sports (red on white, bikes at the rack), SIGHT, the rug cleaning and repair board, Kaoud Rugs on the corner
+// (white serif capitals on charcoal).
 import { makeCD } from './center-d-kit.js';
+import { shopKit, JC } from './center-j-kit.js';
 
 const BRICK = '#8f4a3a', SIDING = '#9a9a9a', TRIM = '#ece6da', GLASS = '#3b4552', DARK = '#2c2a2b', ROOF = '#6d6a6c', BASE = '#a68e78';
-// sign boards along the front, north to south: [s0, s1, colour]
-const SIGNS = [[1.5, 10, '#2e3138'], [10.5, 21, '#1f3550'], [21.5, 30.5, '#2f6b45'], [31, 38.5, '#efe9dc'], [39, 45, '#5a2f38'], [45.5, 51, '#1d1c1e']];
+// sign boards along the front, north to south: [s0, s1, board, name, letter colour]
+const SIGNS = [[0.9, 8.2, '#1d1c1e', 'NERO KITCHEN', '#f1eee6'], [8.7, 16.2, '#efe9dc', 'THE NEXT CHAPTER', '#23314d'],
+  [16.7, 27.6, '#1f8a4c', 'CITIZENS', '#ffffff'], [28.1, 34.4, '#f3efe6', 'PLAY IT AGAIN SPORTS', '#c32a2a'],
+  [34.9, 39.6, '#f3efe6', 'SIGHT', '#2b2b30'], [40.1, 45.0, '#f3efe6', 'RUG CLEANING & REPAIR', '#3a3a40'],
+  [45.5, 51.4, '#3a3a3f', 'KAOUD RUGS', '#f3efe6']];
 
 export default function strip(ctx) {
   const K = makeCD(ctx), { Y, foot, ring } = K;
+  const J = shopKit(K, ctx);
   const g = 0.3, yR = Y(4.9), yM0 = Y(g + 3.95), yM1 = Y(6.4), SH = Y(g + 3.6);
   K.prism(ring, foot, yR, BRICK); K.cap(ring, yR + 0.02, ROOF, 0.2);
   const E = K.edges(ring);
@@ -25,7 +35,7 @@ export default function strip(ctx) {
     e.band(foot, Y(g + 0.35), 0.06, BASE, 0.06);
     if (e !== front && e !== south) { e.box(-0.1, e.len + 0.1, yR - 0.3, yR + 0.25, -0.2, 0.15, '#7a6e66'); continue; }
     // shopfronts: brick piers, big glass, transom, sign board
-    const signs = e === front ? SIGNS : [[1, 9, '#1d1c1e'], [9.5, e.len - 6, '#7b2f2c']];
+    const signs = e === front ? SIGNS : [[1, 9, '#3a3a3f', 'KAOUD RUGS', '#f3efe6'], [9.5, e.len - 6, '#3a3a3f', 'ORIENTAL RUGS', '#f3efe6']];
     const piersAt = [0.0, ...signs.map(s => s[1] + 0.25), e.len];
     for (let i = 0; i + 1 < piersAt.length; i++) {
       const a = piersAt[i] + 0.45, b = piersAt[i + 1] - 0.45; if (b - a < 1) continue;
@@ -41,7 +51,20 @@ export default function strip(ctx) {
       e.box(a, b, SH - 1.45, SH - 1.37, 0, 0.08, DARK);
     }
     for (const s of piersAt) e.box(s - 0.45, s + 0.45, Y(g + 0.35), SH, -0.1, 0.22, BRICK);
-    for (const [a, b, col] of signs) e.box(a, b, SH - 0.8, SH - 0.05, 0, 0.16, col);
+    for (const [a, b, col, name, tc] of signs) {
+      e.box(a, b, SH - 0.8, SH - 0.05, 0, 0.16, col);
+      if (name) J.text(e, (a + b) / 2, SH - 0.66, name, { h: 0.46, col: tc, d: 0.22, w: b - a - 0.5 });
+    }
+    if (e === front) {
+      // sidewalk pieces: Nero Kitchen's bistro tables, The Next Chapter's cart and table, the bike rack at Sports,
+      // planters by the doors
+      J.patio(e, 1.2, 7.8, { out: 1.7, step: 2.2, chairs: 2, top: '#2b2a28', chair: '#9c7a55' });
+      J.table(...e.at(10, 1.6), { chairs: 2, top: JC.black, chair: JC.black, ry: Math.atan2(e.uz, e.ux) });
+      { const [x, z] = e.at(13.5, 1.2), y = J.gy(x, z); K.box(x, y, z, 1.4, 0.95, 0.5, '#8a6446', Math.atan2(-e.uz, e.ux)); K.box(x, y + 0.95, z, 1.3, 0.08, 0.45, '#c94b3a', Math.atan2(-e.uz, e.ux)); }
+      for (let i = 0; i < 4; i++) { const [x, z] = e.at(29 + i * 0.8, 1.5), y = J.gy(x, z); K.box(x, y, z, 0.05, 0.85, 0.75, JC.steel, Math.atan2(-e.uz, e.ux)); }
+      for (const sp of [16.3, 34.6, 45.2]) J.planter(...e.at(sp, 0.7), { r: 0.33, h: 0.45, col: '#3b3b40', plant: '#5f7f3a' });
+      J.menuBoard(...e.at(9.0, 1.3), Math.atan2(e.nx, e.nz));
+    }
     e.box(-0.2, e.len + 0.2, SH - 0.05, SH + 0.3, -0.2, 0.3, TRIM);              // trim over the sign band
     // the grey-sided false mansard, sloping back from the trim to the 6.4 m line
     const T = (s, y, d) => { const [x, z] = e.at(s, d); return [x, y, z]; };

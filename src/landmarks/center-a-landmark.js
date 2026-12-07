@@ -6,12 +6,16 @@
 // (French doors with black Juliet balconies on the middle bays), a white frieze, then a dark slate mansard storey with
 // recessed loggias framed in white and white corner bays that rise through the mansard. The long south side over the
 // garage ramp has a cast-stone base, three brick floors with recessed balconies, and the same mansard edge.
+// Store pass (2026-12): CHARLES SCHWAB in grey letters on the cast stone and the white planters at the door, from
+// Google Street View, Sep 2024 (user-approved visual reference; scratch only, never committed or used as a texture).
 // LiDAR (USGS 2016): the South Main block (about 14 m deep) tops out at 15.8 m, the rear wing at 12.4 m.
+import { shopKit } from './center-j-kit.js';
 import { makeCenterKit, CA, board, letters } from './center-a-kit.js';
 import { windows } from './blue-back-kit.js';
 
 export default function landmark(ctx) {
   const kit = makeCenterKit(ctx), { ring, foot } = kit;
+  const J = shopKit(kit, ctx);
   const E = kit.edges();
   const eMain = kit.edgeNear(-31.2, 32.8, E), eSouth = kit.edgeNear(-50.1, 46.9, E), eWest = kit.edgeNear(-73.6, 39.4, E);
   const eNorthW = kit.edgeNear(-74.8, 27.2, E), eNorthM = kit.edgeNear(-64.9, 25.9, E), eNorthE = kit.edgeNear(-44.9, 23.2, E);
@@ -66,7 +70,8 @@ export default function landmark(ctx) {
       e.plane(a, b, SH - 1.28, SH - 0.95, 0.22, CA.glassUp);
     }
     // Charles Schwab name band (painted, no logo)
-    letters(e, 6.0, 14.2, SH - 0.82, SH - 0.48, 0.24, '#5f5c58');
+    J.text(e, 10.1, SH - 0.92, 'CHARLES SCHWAB', { h: 0.5, col: '#5f5c58', d: 0.4, w: 8.6 });
+    for (const sp of [3.4, 16.6]) J.planter(...e.at(sp, 0.9), { r: 0.35, h: 0.5, col: '#e8e4da', square: true, plant: '#5b7a3a' });
     e.box(2.0, 2.4, SH - 1.0, SH - 0.4, 0, 0.28, '#2f6fb0');                // the small blue blade sign
     // brick floors: six windows a row; French doors with Juliet balconies on the middle pairs
     const cols = [2.6, 5.6, 8.6, 11.7, 14.7, 17.6].map(c => c * L / 20.3);

@@ -9,9 +9,15 @@
 // the corner has a buff-brick bulkhead, a white sign band and a tan awning. LiDAR (USGS 2016): flat roof at 10.5 m.
 import { makeCenterKit, CA, board, letters } from './center-a-kit.js';
 import { windows } from './blue-back-kit.js';
+import { shopKit, JC } from './center-j-kit.js';
+// Store pass (2026-12): names, awnings and the sidewalk tables from Google Street View, Sep 2024 (user-approved visual
+// reference; scratch only, never committed or used as a texture): South Main, north to south, Bruegger's Bagel Bakery,
+// the stair doorway, Kung Fu Tea (red on white), Ben & Jerry's (blue cloud awning, a table with teal chairs); on
+// Farmington the white BAGEL BAKERY band runs on west of the corner and GBS Threading has an orange awning.
 
 export default function oneSouthMain(ctx) {
   const kit = makeCenterKit(ctx), { ring, foot } = kit;
+  const J = shopKit(kit, ctx);
   const H = 10.5, SH = 4.1;
   const E = kit.edges();
   const eMain = kit.edgeNear(-33.5, -15, E), eFarm = kit.edgeNear(-47.7, -21.8, E), eWest = kit.edgeNear(-55.4, -10.2, E);
@@ -38,7 +44,7 @@ export default function oneSouthMain(ctx) {
     // ---- shop storey: white glazed panels, slim shopfronts ----
     e.box(-0.15, e.len + 0.15, foot, SH, -0.3, 0.1, CA.terra);         // panel cladding
     e.box(-0.2, e.len + 0.2, SH - 0.05, SH + 0.25, -0.3, 0.22, CA.terra); // projecting band over the shops
-    const shop = (s0, s1, { sign = CA.white, text = CA.signDark, awn = null, bulk = CA.terra, door = 'left' } = {}) => {
+    const shop = (s0, s1, { sign = CA.white, text = CA.signDark, awn = null, bulk = CA.terra, door = 'left', name = null, awnName = null } = {}) => {
       e.box(s0, s1, 0, 0.55, 0, 0.14, bulk);                          // bulkhead
       e.plane(s0 + 0.1, s1 - 0.1, 0.55, SH - 1.15, 0.12, CA.shopGlass);
       e.box(s0, s1, SH - 1.15, SH - 1.0, 0, 0.16, '#bfc3c6');            // aluminium transom bar
@@ -48,28 +54,32 @@ export default function oneSouthMain(ctx) {
       const dc = door === 'left' ? s0 + 0.7 : s1 - 0.7;
       e.plane(dc - 0.5, dc + 0.5, 0, 2.3, 0.13, '#59636f');
       board(e, s0 + 0.2, s1 - 0.2, SH - 0.58, SH - 0.08, 0.18, sign);
-      letters(e, s0 + 0.6, s1 - 0.6, SH - 0.45, SH - 0.2, 0.23, text);
+      if (name) J.text(e, (s0 + s1) / 2, SH - 0.5, name, { h: 0.34, col: text, d: 0.26, w: s1 - s0 - 0.7 });
+      else letters(e, s0 + 0.6, s1 - 0.6, SH - 0.45, SH - 0.2, 0.23, text);
       if (awn) {
         e.box(s0 + 0.1, s1 - 0.1, SH - 1.2, SH - 1.05, 0, 1.25, awn, 0.42);
         e.box(s0 + 0.1, s1 - 0.1, SH - 1.75, SH - 1.25, 1.12, 1.2, awn);
+        if (awnName) J.text(e, (s0 + s1) / 2, SH - 1.68, awnName, { h: 0.22, col: JC.white, d: 1.26, w: s1 - s0 - 0.6 });
       }
     };
     if (isMain) {
       // north to south: Bruegger's (corner), the stair doorway, Kung Fu Tea, Ben & Jerry's
-      shop(0.3, 5.4, { sign: CA.white, text: '#7b3b28', awn: CA.awnTan, bulk: CA.buff, door: 'right' });
+      shop(0.3, 5.4, { sign: CA.white, text: '#3b2a24', awn: CA.awnTan, bulk: CA.buff, door: 'right', name: "BRUEGGER'S" });
       // the white terra-cotta doorway with a scrolled top (to the upper floors)
       const dc = 6.6;
       e.box(dc - 0.95, dc + 0.95, 0, 3.2, 0, 0.32, CA.terra);
       e.plane(dc - 0.55, dc + 0.55, 0, 2.6, 0.34, '#5a5f66');
       kit.onWall(e, [[dc - 1.1, 3.2], [dc + 1.1, 3.2], [dc + 1.1, 3.55], [dc + 0.5, 3.9], [dc, 3.75], [dc - 0.5, 3.9], [dc - 1.1, 3.55]], 0, 0.4, CA.terra);
-      shop(7.8, 12.6, { sign: CA.terra, text: '#8b2f37', door: 'left' });
-      shop(12.9, e.len - 0.3, { sign: CA.terra, text: CA.awnBlue, awn: CA.awnBlue, door: 'left' });
+      shop(7.8, 12.6, { sign: CA.terra, text: '#b3242c', door: 'left', name: 'KUNG FU TEA' });
+      shop(12.9, e.len - 0.3, { sign: CA.terra, text: '#3a2a22', awn: '#3f7fc4', door: 'left', name: "BEN & JERRY'S", awnName: 'PEACE, LOVE & ICE CREAM' });
+      // Ben & Jerry's sidewalk table (teal chairs)
+      J.table(...e.at(e.len - 2.2, 1.6), { chairs: 2, top: JC.white, chair: '#2f8c8a', ry: Math.atan2(e.uz, e.ux) });
     } else {
       // Farmington side, west to east: salon, a narrow office door, Bruegger's corner window
-      shop(0.4, 7.4, { sign: CA.terra, text: CA.signDark, door: 'right' });
+      shop(0.4, 7.4, { sign: CA.terra, text: CA.signDark, door: 'right', awn: '#d9692e', name: 'GBS THREADING', awnName: 'EYEBROW THREADING' });
       e.plane(8.0, 9.1, 0, 2.5, 0.13, '#5a5f66');
-      shop(9.7, 15.2, { sign: CA.white, text: '#5b3a2a', door: 'left' });
-      shop(15.5, e.len - 0.3, { sign: CA.white, text: '#7b3b28', awn: CA.awnTan, bulk: CA.buff, door: 'right' });
+      shop(9.7, 15.2, { sign: CA.white, text: '#3b2a24', door: 'left', name: 'BAGEL BAKERY' });
+      shop(15.5, e.len - 0.3, { sign: CA.white, text: '#3b2a24', awn: CA.awnTan, bulk: CA.buff, door: 'right', name: "BRUEGGER'S" });
     }
     // ---- upper storeys: even rows of single sash windows ----
     windows(e, 0.6, e.len - 0.6, storeys, { bay: 2.3, w: 1.0, glass: CA.glassUp, frame: CA.white, sill: CA.castStone, head: '#bfa06a', mullion: true });

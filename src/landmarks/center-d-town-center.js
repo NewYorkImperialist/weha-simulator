@@ -10,7 +10,11 @@
 // with a full-height round-arched glass window rises above the parapet; two freestanding bronze-coloured arches with
 // a clock stand on the sidewalk in front of it. White roof.
 // LiDAR (2016): roof 14.0 m over the whole footprint (ground ~0.1), parapet 14.1-14.3, two penthouses at 16.3 m.
+//
+// Signs from Google Street View, Sep 2024 (visual reference only, never a texture): gold "Town Center" letters on the
+// entrance awning, BANK OF AMERICA across the cream band south of the entrance.
 import { makeCD } from './center-d-kit.js';
+import { shopKit } from './center-j-kit.js';
 import { storefront } from './blue-back-kit.js';
 
 const BRICK = '#97503d', CREAM = '#e4dccb', GLASS = '#323b48', GLASS2 = '#465263', DARK = '#26272b', ROOF = '#d9d6cf',
@@ -18,6 +22,7 @@ const BRICK = '#97503d', CREAM = '#e4dccb', GLASS = '#323b48', GLASS2 = '#465263
 
 export default function townCenter(ctx) {
   const K = makeCD(ctx), { Y, foot, ring } = K;
+  const J = shopKit(K, ctx);
   const g = 0.1, yR = Y(14.0), GF = Y(g + 4.4), F2 = Y(g + 5.5), F3 = Y(g + 8.8), F4 = Y(g + 11.4), yP = Y(14.3);
   K.prism(ring, foot, yR, BRICK); K.cap(ring, yR + 0.02, ROOF, 0.5);
   const E = K.edges(ring);
@@ -72,6 +77,8 @@ export default function townCenter(ctx) {
     for (let y = Y(g + 4.3); y < Y(g + 12.8); y += 1.6) e.box(c - 2.15, c + 2.15, y, y + 0.1, 0.72, 0.82, DARK);
     e.box(c - 2.4, c + 2.4, Y(g + 3.6), Y(g + 3.75), 0.7, 1.9, DARK, 0.3);          // black awning over the doors
     e.box(c - 2.4, c + 2.4, Y(g + 3.0), Y(g + 3.6), 1.75, 1.85, DARK);
+    J.text(e, c, Y(g + 3.1), 'TOWN CENTER', { h: 0.38, col: '#c9a45a', d: 1.91, w: 4.6 });
+    J.text(entrance, 32, GF + 0.22, 'BANK OF AMERICA', { h: 0.46, col: '#1d2f6b', d: 0.26, w: 9 });
     // two bronze arches crossing, a clock hung where they meet (we-ha.com photo)
     const ac = e.at(c + 3.5, 6.0), ry = Math.atan2(e.ux, e.uz);
     const yb = ctx.heightAt(ac[0], ac[1]) - K.base;
