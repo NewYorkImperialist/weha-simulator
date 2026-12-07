@@ -128,7 +128,7 @@ export default function library(ctx) {
 
   // ---- the main block (flat roof, white cornice): arched windows on the south, sash rows elsewhere
   for (const e of K.outerEdges(main, [wings, pav])) {
-    const overEast = e.nx > 0.9;
+    const overEast = e.nx > 0.9 && K.inside(...e.at(e.len / 2, 1.5), east);   // (only the wall over the east block's roof)
     const g0 = Math.min(ctx.heightAt(e.ax, e.az), ctx.heightAt(e.bx, e.bz));
     if (!overEast) e.band(foot, Y(g0 + 0.5), 0.08, STONE, 0);
     e.box(-0.2, e.len + 0.2, yM - 0.7, yM - 0.15, -0.3, 0.25, WHITE);
@@ -143,9 +143,9 @@ export default function library(ctx) {
     } else if (north) {
       const gN = ctx.heightAt(...e.at(e.len / 2, 1));
       e.bays(4, e.len - 3, 4.0, c => { K.sash(e, c, 1.3, Y(gN + 1.3), Y(gN + 3.4), { frame: WHITE }); if (Y(gN + 8.0) < yM - 1) K.sash(e, c, 1.3, Y(gN + 5.4), Y(gN + 7.4), { frame: WHITE }); });
-    } else if (e.len > 6) {
+    } else if (e.len > 4) {
       const gx = ctx.heightAt(...e.at(e.len / 2, 1.5));
-      const rows = [[gx + 1.2, gx + 3.2], [gx + 5.0, gx + 7.0], [gx + 8.6, gx + 10.4]].filter(([a, b]) => Y(b) < yM - 0.9 && (e.nx < 0.9 || Y(a) > Y(3.0)));
+      const rows = [[gx + 1.2, gx + 3.2], [gx + 5.0, gx + 7.0], [gx + 8.6, gx + 10.4]].filter(([a, b]) => Y(b) < yM - 0.9 && (!overEast || Y(a) > Y(3.0)));
       e.bays(1.5, e.len - 1.5, 3.8, c => rows.forEach(([a, b]) => K.sash(e, c, 1.3, Y(a), Y(b), { frame: WHITE })));
     }
   }

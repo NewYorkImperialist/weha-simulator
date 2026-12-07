@@ -156,7 +156,7 @@ export default function blueBackBarnes(ctx) {
       cbGlass(e, 0, e.len, { bay: 4.2, band: true });
       const yb = GL(e, e.len / 2) + 4.25;
       e.box(-0.3, e.len + 0.3, yb, yCB + 0.1, -0.3, 0.32, WHITE);
-      K.text(e, e.len / 2, (yb + yCB) / 2 - 0.62, 'CRATE&BARREL', { h: 1.25, col: '#2a2a2c', d: 0.38, w: e.len - 1.4, bold: 0.12 });
+      K.text(e, from(e, V(13.4, 184.9))(e.len / 2 + 0.5), (yb + yCB) / 2 - 0.62, 'CRATE&BARREL', { h: 1.25, col: '#2a2a2c', d: 0.38, w: e.len - 2.8, bold: 0.12 }); // (clear of the jog's band at the north end)
     } else if (mx < 19 && e.len > 2.5) {                                                // the other short glass faces on the corner
       cbGlass(e, 0, e.len, { bay: 4.2, band: true });
       e.box(-0.3, e.len + 0.3, GL(e, e.len / 2) + 4.25, yCB + 0.1, -0.3, 0.32, WHITE);
@@ -387,7 +387,9 @@ export default function blueBackBarnes(ctx) {
       for (let y = gl + 6.9; y < Y(9.1); y += 1.2) e.box(c - 1.1, c + 1.1, y, y + 0.08, 0.06, 0.14, TRIM);
       for (const k of [-0.37, 0.37]) e.box(c + k - 0.04, c + k + 0.04, gl + 5.7, Y(9.2), 0.06, 0.14, TRIM);
       e.box(c - 1.3, c + 1.3, gl + 3.7, gl + 5.1, -0.1, 0.08, BUFF_DK);
-      e.box(c - 0.7, c + 0.7, gl, gl + 2.6, -0.1, 0.05, DOOR);
+      e.box(c - 0.85, c + 0.85, gl, gl + 2.75, -0.1, 0.06, '#3b3d41');                   // a glazed steel door
+      e.plane(c - 0.68, c + 0.68, gl + 0.1, gl + 2.55, 0.12, GLASS_UP);
+      e.box(c - 0.03, c + 0.03, gl + 0.1, gl + 2.55, 0.06, 0.17, '#3b3d41');
       e.box(c - 0.9, c + 0.9, gl + 2.6, gl + 2.85, -0.1, 0.12, STONE);
       if (e.nz < -0.5) {                                        // the blade, projecting north from the tower's west end
         const sb = from(e, V(78.8, 130.7))(0.6), y0 = gl + 8.6, [ax, az] = e.at(sb, 0.2), [bx, bz] = e.at(sb, 1.9);
@@ -486,7 +488,7 @@ export default function blueBackBarnes(ctx) {
     for (const [x, z] of [[104.4, 135.2], [77.2, 126.4]]) K.globeLamp(x, z, { ry: ryP });
     // the wide steps down from the cinema walk to the plaza: stone treads with dark risers, low cheek walls and rails
     // (each tread is level at the highest ground under it, so the ramp never shows through; a riser drops to the next)
-    const n = 16, x0 = 63.2, x1 = 73.2, z0 = 125.7, z1 = 129.4, Yt = [];
+    const n = 13, x0 = 66.8, x1 = 75.0, z0 = 125.9, z1 = 129.4, Yt = [];   // (east of the library's porch)
     for (let i = 0; i < n; i++) {
       const xa = x0 + (x1 - x0) * i / n, xb = x0 + (x1 - x0) * (i + 1) / n;
       let m = -1e9; for (const x of [xa, xb]) for (let j = 0; j <= 3; j++) m = Math.max(m, gy(x, z0 + (z1 - z0) * j / 3));
@@ -499,12 +501,26 @@ export default function blueBackBarnes(ctx) {
       K.quad([xb, y, z0], [xb, y, z1], [xb, yn, z1], [xb, yn, z0], '#8d877c', [1, 0, 0]);
       if (i === 0) K.quad([xa, y, z0], [xa, y, z1], [xa, Math.min(gy(xa, z0), gy(xa, z1)) - 0.1, z1], [xa, Math.min(gy(xa, z0), gy(xa, z1)) - 0.1, z0], '#8d877c', [-1, 0, 0]);
       K.quad([xa, y, z1], [xb, y, z1], [xb, Math.min(gy(xb, z1), yn) - 0.1, z1], [xa, Math.min(gy(xa, z1), y) - 0.1, z1], '#8d877c', [0, 0, 1]);
+      K.quad([xa, y, z0], [xb, y, z0], [xb, Math.min(gy(xb, z0), yn) - 0.1, z0], [xa, Math.min(gy(xa, z0), y) - 0.1, z0], '#8d877c', [0, 0, -1]);
     }
-    for (const z of [z1 + 0.25]) for (let i = 0; i < 5; i++) {        // (the library's wall is the north side)
-      const xa = x0 + (x1 - x0) * i / 5, xb = x0 + (x1 - x0) * (i + 1) / 5, xm = (xa + xb) / 2, g = Math.min(gy(xa, z), gy(xb, z)), top = Math.max(gy(xa, z), gy(xb, z)) + 0.55;
-      K.box(xm, g - 0.3, z, xb - xa + 0.02, top - g + 0.3, 0.4, STONE);
-      K.box(xm, top + 0.85, z, xb - xa + 0.02, 0.06, 0.06, IRON);
-      K.box(xa + 0.1, top, z, 0.05, 0.88, 0.05, IRON);
+    // the south cheek wall: one sloped run, a coping, and a handrail that follows it (the library's wall is the north side)
+    {
+      const zc = z1 + 0.05, th = 0.4, yTop = x => { const f = (x - x0) / (x1 - x0); return Yt[0] + (Yt[n - 1] - Yt[0]) * f + 0.55; };
+      const xs = [x0 - 0.3]; for (let i = 1; i < n; i++) xs.push(x0 + (x1 - x0) * i / n); xs.push(x1 + 0.3);
+      const low = x => Math.min(gy(x, zc), gy(x, zc + th)) - 0.3;
+      for (let k = 0; k + 1 < xs.length; k++) {
+        const a = xs[k], b = xs[k + 1], ta = yTop(a), tb = yTop(b);
+        K.quad([a, low(a), zc + th], [b, low(b), zc + th], [b, tb, zc + th], [a, ta, zc + th], STONE, [0, 0, 1]);
+        K.quad([a, low(a), zc], [b, low(b), zc], [b, tb, zc], [a, ta, zc], STONE, [0, 0, -1]);
+        K.quad([a, ta + 0.1, zc - 0.05], [b, tb + 0.1, zc - 0.05], [b, tb + 0.1, zc + th + 0.05], [a, ta + 0.1, zc + th + 0.05], '#e9e1cf', [0, 1, 0]);
+        for (const [z, dz] of [[zc - 0.05, -1], [zc + th + 0.05, 1]]) K.quad([a, ta - 0.02, z], [b, tb - 0.02, z], [b, tb + 0.1, z], [a, ta + 0.1, z], '#e9e1cf', [0, 0, dz]);
+        const zr = zc + th / 2, ra = ta + 0.98, rb = tb + 0.98;              // the rail: a thin sloped bar
+        K.quad([a, ra, zr - 0.03], [b, rb, zr - 0.03], [b, rb + 0.06, zr - 0.03], [a, ra + 0.06, zr - 0.03], IRON, [0, 0, -1]);
+        K.quad([a, ra, zr + 0.03], [b, rb, zr + 0.03], [b, rb + 0.06, zr + 0.03], [a, ra + 0.06, zr + 0.03], IRON, [0, 0, 1]);
+        K.quad([a, ra + 0.06, zr - 0.03], [b, rb + 0.06, zr - 0.03], [b, rb + 0.06, zr + 0.03], [a, ra + 0.06, zr + 0.03], IRON, [0, 1, 0]);
+      }
+      for (const [x, d] of [[x0 - 0.3, -1], [x1 + 0.3, 1]]) K.quad([x, low(x), zc], [x, low(x), zc + th], [x, yTop(x) + 0.1, zc + th], [x, yTop(x) + 0.1, zc], STONE, [d, 0, 0]);
+      for (let k = 0; k <= 4; k++) { const x = x0 + (x1 - x0) * k / 4, y = yTop(x) + 0.1; K.box(x, y, zc + th / 2, 0.05, 0.9, 0.05, IRON); }
     }
   }
 
@@ -576,6 +592,6 @@ blueBackBarnes.clearTrees = (() => {
     [[36.5, 129], [58, 129.2], [67, 131.5], [67, 136], [36.5, 138]],   // the terrace
     [[6.5, 184], [13, 184], [14, 200], [7.5, 200]],                    // the planter lawn
     [[78.5, 117.5], [105, 117.5], [105, 132.5], [78.5, 132.5]],        // the plaza tables and the pergola
-    [[62.5, 125.5], [73.8, 125.5], [73.8, 129.9], [62.5, 129.9]],      // the steps
+    [[66.2, 125.6], [75.6, 125.6], [75.6, 130.0], [66.2, 130.0]],      // the steps
   ];
 })();
