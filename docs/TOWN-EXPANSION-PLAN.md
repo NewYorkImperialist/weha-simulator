@@ -727,3 +727,9 @@ User: "all of the parking lots dont look correct as if they would if they were o
   outline before it is placed. Charter Oak and Wolcott use 1.2 m (their traced outlines step in 1-2 m stairs: 144 of
   Charter Oak's 175 edges were under 2.5 m); the diagonal walls and parapets now run straight, doors and signs still
   snap to the walls. Flick scan 26 / 39 px; bench vs 88f26ac desktop -1.6 to +0.2 ms, phone -0.2 to 0 ms.
+- Braeburn (skewed wings, the same raster stairs) takes `smooth: 1.2` too; the other schools are near-orthogonal
+  (their short edges are real jogs) and are left as traced.
+- #14 LOD pops (eased, not cross-faded): lod.js returns to a finer level only 8 % inside the switch distance, so a
+  camera bobbing at a threshold no longer flips window grids and trim every few frames. A real cross-fade (two meshes
+  dithered) was judged not worth its cost for pops under 0.4 % of the frame. Bench vs d71c428: desktop -0.2 to +0.1
+  ms, phone -0.1 to 0 ms.

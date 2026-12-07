@@ -245,7 +245,7 @@ over the asphalt there.**
 
 ### Batch L: src/lod.js
 
-**#14 S3: Far-level swaps change only window and trim detail.**
+**#14 S3 [eased 2026-12-07: hysteresis in lod.js; no cross-fade]: Far-level swaps change only window and trim detail.**
 - **Measured** (`lod/*-pop.png`), changed pixels at 1280x800:
   - Town Hall from 300 m: 1065;
   - Town Hall from 700 m: 2113;
