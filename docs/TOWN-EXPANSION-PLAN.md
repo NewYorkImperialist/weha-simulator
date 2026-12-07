@@ -362,6 +362,31 @@ Everything is within 0.5 ms except the desktop view at the Trout Brook interchan
 - Left: the C entries of the three sections; ct23/740269/0, the second Cornerstone footprint, is 200 m east of the pool on the same parcel
   and its use is unknown (not built).
 
+### 2026-12-07: recognisable buildings, Elmwood / New Britain Ave and South Main / NBA west (ELMWOOD2)
+- New builders (src/landmarks/town-elmwood2-*.js, index town-elmwood2-index.js, kit town-elmwood2-kit.js on makeX2), commit abdc518.
+  Every A, B and C entry of the two sections, 103 keys, all town route except seven Center ids (built on both routes). East:
+  Dunkin' + 974, Gulf / OakLand Fresh Market and its pump canopy, Family Dollar and the 937-949 row, Digital Sound, KFC, Midas,
+  927-942. Mid: Harbor Freight / Price Rite, AutoZone, NAPA + 987, AutoMax, Meineke, 1006, Goodyear / Hertz (1009), T&T Nail
+  Supply, 138 Shield St and its pad and shed, Central Rock Gym, the Stop & Shop / Dollar Tree plaza (four DSM-height parts, the
+  hipped entry tower, the corner tower, the solar array) and its fuel canopy and two pads. West: the Hooker Homestead, 142 South
+  Main (hipped per wing), Chatfield Dr. C entries come from a table (town-elmwood2-fill.js, one `sheds()` call per row): the
+  Pepe's row, South St, the industrial blocks, the apartment blocks, the fringe, 99-115 South Main, 1260 NBA.
+- References: Google Street View Jul 2024 / Aug 2025 (scratch only, never committed or used as textures), CT 3D 2023, CT ECO 2023
+  ortho + DSM, CAMA, OSM. Guessed (flagged in the headers): the Stop & Shop fronts, wall colours and which unit is which tenant (the
+  plaza sits behind trees, out of Street View's reach), the use of the hip-roofed pad, Garrett's placement, the fuel-island count,
+  927's parts, 1056's height (a cell mast inflates CT 3D), 130 South Main, the C-row kinds and colours.
+- Kit fix: the tile rings repeat their first point at the end, and insetRing() on that zero-length edge throws the corner out by
+  inset / 0.35, so a grown ring (mansards, ring hips) leaned 1.4 m out at one corner. The kit's `dedup()` drops repeated points
+  first (Midas's name was cut by its own mansard). Other kits calling insetRing on raw tile rings may have the same lean.
+- Checks on a clean worktree of abdc518 vs 377653a: every key builds (165k triangles in all, largest 9.5k); no console errors or
+  warnings on `/`, desktop and phone, over the eleven areas; flick.mjs at 13 close views 0-1252 fight px vs 0-1219 before (edge
+  speckle and road lines). Bench (same-browser alternating A/B, medians, load 6-8): desktop +0.1 to +0.3 ms at 6 views (Dunkin',
+  NBA east, Harbor Freight, Stop & Shop, the Pepe's row, an aerial), phone -0.3 to +0.2 ms; +1 to +12 draw calls per view (one per
+  150 m batch cell that had no landmark before; the aerial is the +12), -1k to +31k triangles. Sheets (Street View | before |
+  after): scratchpad elmwood2/ver/sheet-east.png, sheet-mid1.png, sheet-mid2.png, sheet-west.png.
+- Left: the KFC portrait panel and the Harbor Freight front's real glazing are simplified; O'Reilly (2025, next to AutoZone) has no
+  CT 2023 footprint yet.
+
 ## Recognisable buildings still to hand-build (2026-12-07)
 Survey of what is left after the landmark passes so far (466 registry keys). Method: an Overpass bbox download of every
 named amenity / shop / office / healthcare / leisure / building in the town, CT CAMA addresses and use codes for every
