@@ -733,3 +733,7 @@ User: "all of the parking lots dont look correct as if they would if they were o
   camera bobbing at a threshold no longer flips window grids and trim every few frames. A real cross-fade (two meshes
   dithered) was judged not worth its cost for pops under 0.4 % of the frame. Bench vs d71c428: desktop -0.2 to +0.1
   ms, phone -0.1 to 0 ms.
+- Fresh flick sweep over the A-priority builds of the recognisable-buildings list (fire stations 1 and 5, Shield St post
+  office, Cornerstone, Saint Peter Claver, Luna, One West Hartford, Cogswell, Northwest Catholic, Federation Square):
+  all edge speckle (0-139 px) except Federation Square, 3731 px: fill-row siding panels (town-rest3-kit.js) began
+  at 0.4 m inside the 0.5 m base band with the same face depth. They now start at 0.52 m: 341 px.
