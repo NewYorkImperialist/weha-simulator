@@ -8,13 +8,18 @@
 // glazed attic in place of the mansard and the name DELAMAR in dark letters; a steel-and-glass canopy at the door.
 // Height: 24.8 m (6 storeys). The 2016 LiDAR predates it (it caught construction), so the heights are from the
 // storey count and the photos.
+// Center S stores pass 2026-12-06, Google Street View (May 2018, Aug 2022, Sep 2024; visual reference only, never a
+// texture): DELAMAR in dark letters over the entrance; the entrance canopy is dark green steel and glass; Artisan, the
+// hotel restaurant, holds the ground floor at the Memorial Rd corner behind black awnings (its name on the valances is
+// placed from the hotel's site, not read off Street View).
 import { makeCD } from './center-d-kit.js';
+import { shopKit } from './center-j-kit.js';
 
 const STUC = '#dbbc9a', PIL = '#c39e78', STONE = '#c7a77b', STONE2 = '#b38f63', BRONZE = '#3a3431', GLASS = '#3d4653',
   SLATE = '#55545d', TRIM = '#e9e0cf', ROOF = '#76727a';
 
 export default function delamar(ctx) {
-  const K = makeCD(ctx), { foot, ring } = K;
+  const K = makeCD(ctx), { foot, ring } = K, J = shopKit(K, ctx);
   const GF = 5.0, FL = 3.3, yC = GF + 4 * FL + 0.5, yM = 24.0, yT = 25.0;     // cornice 18.7, mansard top 24.0
   K.prism(ring, foot, yC, STUC);
   K.hip(ring, yC + 0.45, yM, 2.6, SLATE, ROOF);
@@ -67,11 +72,20 @@ export default function delamar(ctx) {
     e.box(c - w / 2 + 0.3, c + w / 2 - 0.3, yT, yT + 0.35, -6.3, -0.9, BRONZE);
     for (let s = c - w / 2 + 1.6; s < c + w / 2 - 0.8; s += 1.6) e.box(s - 0.05, s + 0.05, yC + 1.9, yT, -1.25, -1.15, BRONZE);
     // the name: dark letter blocks on the parapet front
-    for (let i = 0; i < 7; i++) e.box(c - 3.9 + i * 1.15, c - 3.0 + i * 1.15, yC + 0.15, yC + 1.25, 0.4, 0.5, '#2c2a3a');
+    J.text(e, c, yC + 0.55, 'DELAMAR', { h: 0.9, col: '#2c2a3a', d: 0.46, bold: 0.25 });
     // the entrance canopy: dark steel with glass, on two posts
-    e.box(c - 4, c + 4, 4.0, 4.3, 0, 4.5, BRONZE);
+    e.box(c - 4, c + 4, 4.0, 4.3, 0, 4.5, '#2f4a3c');
     e.box(c - 3.6, c + 3.6, 4.3, 4.35, 0.3, 4.2, '#7d8f9c');
-    for (const sd of [-1, 1]) e.box(c + sd * 3.6 - 0.12, c + sd * 3.6 + 0.12, 0, 4.0, 4.1, 4.35, BRONZE);
+    for (const sd of [-1, 1]) e.box(c + sd * 3.6 - 0.12, c + sd * 3.6 + 0.12, 0, 4.0, 4.1, 4.35, '#2f4a3c');
+  }
+  // Artisan at the Memorial Rd corner: black awnings over the ground-floor bays either side of the corner
+  for (const e of E) {
+    const west = Math.abs(e.ax - 272.5) < 1 && e.len > 30, north = Math.abs(e.ax - 268.0) < 1 && e.len > 15;
+    if (!west && !north) continue;
+    e.bays(0.8, e.len - 0.8, 4.4, (c, bw, i, n) => {
+      if (west ? c < e.len - 14 : c > 13) return;
+      J.awning(e, c - 1.45, c + 1.45, 4.17, { col: '#1f1f22', out: 1.1, drop: 0.45, val: 0.3, name: (west ? i === n - 2 : i === 1) ? 'ARTISAN' : null, nameCol: '#efe7d4' });
+    });
   }
   return K.mesh();
 }

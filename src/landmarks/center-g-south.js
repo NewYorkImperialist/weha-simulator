@@ -6,7 +6,11 @@
 // 1900 per the listing, renovated 2020), the Colliers listing photo of 80 S Main (orange-red brick, two storeys, a
 // full-height dark tinted curtain wall to the street, a flat entrance canopy), news of NBT Bank's 2024 branch at
 // 68 S Main (drive-up lane), Esri World Imagery for roof colour, USGS 2016 LiDAR for heights.
+// Center S stores pass 2026-12-06, Google Street View (Sep 2024; visual reference only, never a texture): NBT Bank at 68
+// is red brick with tall round-arched windows, mostly hidden by trees from the street; its red monument sign stands by
+// the drive. The name board over the door is placed from the branch news; its colours are a guess.
 import { makeCG, CG } from './center-g-kit.js';
+import { shopKit } from './center-j-kit.js';
 
 const BRICK = '#a4513b', BRICK_O = '#b65d3f', BROWN = '#7f4a39', STONE = '#e1d7c3', WHITE = '#efeae0', GLASS = '#3d4858', TINT = '#4a5560';
 
@@ -42,7 +46,7 @@ export function southMain61(ctx) {
 // -2.8). Red brick with white trim, a white cornice, a navy sign panel over the door (text-free), drive-up canopy
 // at the back.
 export function southMain68(ctx) {
-  const G = makeCG(ctx), { ring, Y } = G, y = Y(6.4);
+  const G = makeCG(ctx), { ring, Y } = G, y = Y(6.4), J = shopKit(G, ctx);
   const E = G.flat(ring, y, BRICK, { coping: WHITE, cap: '#dedbd4', cop: 0.25 });
   for (const e of E) {
     e.box(-0.05, e.len + 0.05, G.foot, 0.55, -0.2, 0.08, STONE);
@@ -54,11 +58,25 @@ export function southMain68(ctx) {
       const c = e.len / 2;
       e.box(c - 1.7, c + 1.7, 0, 3.6, 0, 0.22, WHITE); e.plane(c - 1.1, c + 1.1, 0.3, 3.0, 0.24, '#2f3540');
       e.box(c - 2.4, c + 2.4, 3.75, 4.45, 0.0, 0.3, '#22325a');                  // NBT navy sign panel
+      J.text(e, c, 3.9, 'NBT BANK', { h: 0.4, col: '#f4f1ea', d: 0.36, w: 4.4 });
     }
   }
   // the drive-up canopy on the east side
   const east = E.reduce((a, e) => (e.nx > a.nx && e.len > 6 ? e : a), { nx: -2 });
   if (east.len) { const c = east.len / 2; east.box(c - 3.5, c + 3.5, 3.6, 4.1, 0, 4.2, WHITE); for (const s of [c - 3.2, c + 3.2]) east.box(s - 0.2, s + 0.2, G.foot, 3.6, 3.7, 4.1, WHITE); east.box(c - 1.2, c + 1.2, 0, 1.6, 2.7, 3.1, '#8a8f96'); }
+  // the red monument sign by the drive on South Main, its faces up and down the street
+  {
+    const mx = -94.5, mz = 491.5, g = J.gy(mx, mz), ux = 0.36, uz = -0.93, w = 1.8;   // along the street
+    G.box(mx, g - 0.3, mz, 2.1, 0.6, 0.5, '#9a958c', -Math.atan2(uz, ux));
+    G.box(mx, g + 0.3, mz, w, 1.1, 0.3, '#b3242c', -Math.atan2(uz, ux));
+    for (const k of [1, -1]) {
+      const nx = uz * k, nz = -ux * k, ax = mx - ux * w / 2 * k + nx * 0.15, az = mz - uz * w / 2 * k + nz * 0.15;
+      const F = G.frame(ax, az, ax + ux * w * k, az + uz * w * k, 1);
+      const Fo = F.nx * nx + F.nz * nz > 0 ? F : G.frame(ax + ux * w * k, az + uz * w * k, ax, az, 1);
+      J.text(Fo, w / 2, g + 0.7, 'NBT', { h: 0.34, col: '#f4f1ea', d: 0.06, w: 1.5 });
+      J.text(Fo, w / 2, g + 0.45, 'BANK', { h: 0.16, col: '#f4f1ea', d: 0.06, w: 1.5 });
+    }
+  }
   return G.mesh();
 }
 
