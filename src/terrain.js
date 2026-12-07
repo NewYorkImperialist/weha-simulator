@@ -18,7 +18,13 @@ const SURF = { asphalt: '#58585d', asphaltRes: '#68676a', lot: '#706d68', concre
 // (grass.js: r = grass may grow, g = leaf litter, b = mown, a = stripe angle / pi). detail (1 near .. 0 far) fades
 // the strokes and stripes out before they can alias.
 export const TURF = /* glsl */`
-float tHash(vec2 p) { p = fract(p * vec2(233.34, 851.73)); p += dot(p, p + 23.45); return fract(p.x * p.y); }
+// Integer hash (pcg2d) of the lattice cell floor(p), plus a seed. A float sin/fract hash runs out of float32 bits a few
+// km from the origin (cell * 851 passes 2^24), and the "random" leaf cells line up in rows; this one doesn't.
+uint tPcg(uvec2 v) {
+  v = v * 1664525u + 1013904223u; v.x += v.y * 1664525u; v.y += v.x * 1664525u; v ^= v >> 16u;
+  v.x += v.y * 1664525u; v.y += v.x * 1664525u; v ^= v >> 16u; return v.x ^ v.y; }
+float tHashS(vec2 p, uint s) { return float(tPcg(uvec2(ivec2(floor(p))) + uvec2(s * 0x9E3779B9u, s * 0x85EBCA6Bu)) >> 8u) * (1.0 / 16777216.0); }
+float tHash(vec2 p) { return tHashS(p, 0u); }
 float tNoise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
   return mix(mix(tHash(i), tHash(i + vec2(1.0, 0.0)), f.x), mix(tHash(i + vec2(0.0, 1.0)), tHash(i + 1.0), f.x), f.y); }
 const vec2 TURF_WIND = vec2(0.92, 0.39); // the wind blows from the west-southwest, with the sun
@@ -51,13 +57,13 @@ vec4 leafFleck(vec2 p, float litter, float px) {
   vec4 o = vec4(0.0);
   for (int k = 0; k < 2; k++) {
     vec2 q = p / 0.3 + float(k) * vec2(0.5, 0.37), c = floor(q), f = fract(q) - 0.5;
-    float h = tHash(c + float(k) * 13.1);
+    float h = tHashS(c, uint(11 + k));
     if (h > litter * 0.8) continue;
-    f -= (vec2(tHash(c + 7.1), tHash(c + 3.3)) - 0.5) * 0.45;
-    float an = tHash(c + 1.9) * 6.2832, cs = cos(an), sn = sin(an);
+    f -= (vec2(tHashS(c, 1u), tHashS(c, 2u)) - 0.5) * 0.45;
+    float an = tHashS(c, 3u) * 6.2832, cs = cos(an), sn = sin(an);
     vec2 r = vec2(cs * f.x - sn * f.y, sn * f.x + cs * f.y);
-    float big = 0.75 + 0.5 * tHash(c + 4.4), cv;
-    if (tHash(c + 8.8) < 0.5) { // a maple: a rounded, softly lobed blade
+    float big = 0.75 + 0.5 * tHashS(c, 4u), cv;
+    if (tHashS(c, 5u) < 0.5) { // a maple: a rounded, softly lobed blade
       float lobe = 1.0 + 0.1 * cos(atan(r.y, r.x) * 5.0);
       float e = length(r / (vec2(0.17, 0.15) * big)) / lobe, aa = px / 0.3 * 5.0 + 0.04;
       cv = 1.0 - smoothstep(1.0 - aa, 1.0 + aa, e);
@@ -66,11 +72,11 @@ vec4 leafFleck(vec2 p, float litter, float px) {
       cv = (1.0 - smoothstep(1.0 - aa, 1.0 + aa, abs(s.y) + s.x * s.x)) * step(abs(s.x), 1.0);
     }
     if (cv <= 0.0) continue;
-    int ci = int(tHash(c + 5.5) * 4.99);
+    int ci = int(tHashS(c, 6u) * 4.99);
     vec3 col = uLeaf[0];
     for (int j = 1; j < 5; j++) if (j == ci) col = uLeaf[j];
-    col *= 0.72 + 0.34 * tHash(c + 9.7);                                              // each leaf its own value
-    col = mix(col, vec3(0.32, 0.2, 0.11), 0.35 * step(0.7, tHash(c + 2.2)));          // some already browned
+    col *= 0.72 + 0.34 * tHashS(c, 7u);                                              // each leaf its own value
+    col = mix(col, vec3(0.32, 0.2, 0.11), 0.35 * step(0.7, tHashS(c, 8u)));          // some already browned
     o = vec4(col, max(o.a, cv));
   }
   return o;
