@@ -9,7 +9,10 @@
 // entrance canopy, and a buff-brick bay with a tall arched window; the long east wall on the driveway is white-painted
 // brick carrying Corey Pane's "Greetings From West Hartford" mural (blue sky, robins, a postcard), 2022.
 // LiDAR: flat roof at ~8.3 m, the corner parapet ~9.5-10 m.
+// Google Street View (Sep 2024, visual reference only): the upper storey is red brick with buff-brick arches and a flat
+// buff fascia (no roof visible from the street); the shop band reads WB / WESTFIELD BANK and sparrow over orange awnings.
 import { CB, centerKit, frontEdge, nearVertex, plainFace } from './center-b-kit.js';
+import { makeDress, text, textWidth } from './sign-text.js';
 
 export default function centerB977(ctx) {
   const kit = centerKit(ctx), { ring, foot } = kit;
@@ -23,61 +26,39 @@ export default function centerB977(ctx) {
   // ---- Farmington face ---------------------------------------------------------------------------------------------
   const s1 = L - GLASS;
   eF.box(-0.1, s1, foot, 0.4, -0.3, 0.1, '#8d8378');
-  // shop storey: dark glass between buff piers, buff sign band, red awnings
-  const shopAwning = [CB.awnBlue || '#3269a6', CB.awnBurg, CB.awnBlack, CB.awnTan];
-  eF.bays(0.3, s1 - 0.3, 5.2, (c, bw, i) => {
-    const w = bw - 0.9;
-    eF.plane(c - w / 2, c + w / 2, 0.4, GF - 1.2, 0.04, CB.glass);
-    // Shopfront mullions and door leafs keep the broad display glass from reading as one dark slab.
-    for (const x of [c - w / 2 + 0.12, c + w / 2 - 0.12]) eF.box(x - 0.035, x + 0.035, 0.4, GF - 1.2, 0.08, 0.13, CB.dark);
-    eF.box(c - w * 0.22, c - w * 0.03, 0.4, GF - 1.2, 0.09, 0.14, '#24272c');
-    eF.box(c - w * 0.22, c - w * 0.03, 1.05, 1.12, 0.1, 0.15, CB.frame);
-    eF.box(c - w / 2, c + w / 2, GF - 1.45, GF - 1.36, 0.08, 0.15, CB.dark);
-    eF.box(c - w / 2, c + w / 2, GF - 1.2, GF - 1.05, 0, 0.1, CB.dark);
-    kit.slope(eF, c - w / 2, c + w / 2, GF - 1.9, 1.5, GF - 1.15, 0.05, shopAwning[i % shopAwning.length]);
-    eF.box(c - w / 2, c + w / 2, GF - 2.25, GF - 1.9, 1.42, 1.5, shopAwning[i % shopAwning.length]);
-  });
+  // shop storey (Street View Sep 2024): a cream sign band over buff piers. Westfield Bank by the glass corner (red WB tile,
+  // black letters, orange awnings lettered WESTFIELD BANK), then Sparrow (black frames, black letters, orange awnings,
+  // a patio of tables, heaters and tall planters).
+  const D = makeDress(ctx, kit), OR = '#e0612f', BK = '#1e1e20';
+  D.shopRow(eF, 0.3, s1 - 0.3, [
+    { w: 1.1, name: 'WESTFIELD BANK', board: null, col: BK, h: 0.36, awn: OR, awnName: 'WESTFIELD BANK', door: 'c', bulk: CB.brickRed },
+    { w: 1.0, name: 'SPARROW', board: null, col: BK, h: 0.46, awn: OR, frame: BK, door: 'l', bulk: BK },
+  ], { SH: GF, foot, B0: GF - 0.85, B1: GF - 0.15, band: CB.cream, pier: null, piers: 0.8 });
   {
-    const n = Math.max(1, Math.round((s1 - 0.6) / 5.2)), bw = (s1 - 0.6) / n;
-    for (let i = 0; i <= n; i++) { const s = 0.3 + bw * i; eF.box(s - 0.4, s + 0.4, 0.3, GF, -0.2, 0.22, CB.buffBrick); }
+    const hi = s1 - 0.3, wLo = hi - (s1 - 0.6) * 1.1 / 2.1;          // the bank's share, as shopRow splits it
+    for (const s of [0.3, wLo, hi]) eF.box(s - 0.4, s + 0.4, 0.3, GF - 0.95, -0.2, 0.2, CB.buffBrick);
+    const sW = (wLo + hi) / 2 + textWidth('WESTFIELD BANK', 0.36) / 2 + 0.55;   // the WB tile left of the bank's name
+    eF.box(sW - 0.3, sW + 0.3, GF - 0.78, GF - 0.18, 0.14, 0.24, '#b3262b');
+    text(eF, sW, GF - 0.66, 'WB', { h: 0.32, col: '#f4f1ea', d: 0.3, w: 0.46 });
+    // Sparrow's patio on the west part: tables, three heaters, planters
+    D.cafeRow(eF, 1.6, wLo - 1.2, 2.3, { chairs: 2, top: '#3a3a3e', step: 2.6 });
+    for (const sh of [2.6, wLo * 0.5, wLo - 2.4]) { const [x, z] = eF.at(sh, 3.6), y = D.gy(x, z); kit.cyl(x, z, 0.06, 0.06, y, y + 2.1, '#6a6b6e', 6); kit.cyl(x, z, 0.38, 0.05, y + 2.1, y + 2.4, '#6a6b6e', 8); }
+    for (let sh = 1.0; sh < wLo; sh += 2.2) { const [x, z] = eF.at(sh, 4.3); D.planter(x, z, { w: 0.7, h: 0.8, box: BK, green: '#4f6b3a', flower: '#d0569a', tall: 0.5 }); }
   }
-  eF.box(-0.1, s1, GF - 1.0, GF, -0.3, 0.26, CB.cream);              // buff sign band
-  eF.bays(0.3, s1 - 0.3, 5.2, (c, bw, i) => { if (i % 2 === 0) eF.box(c - 1.3, c + 1.3, GF - 0.82, GF - 0.18, 0.26, 0.32, CB.sign); });
   // upper storey: red brick, a buff band of recessed panels, then tall round-arched windows between buff piers
   const yA = GF + 0.7, yS = H - 0.9;
   eF.box(-0.1, s1, GF + 0.35, GF + 1.05, -0.3, 0.08, CB.buffBrick);
-  eF.bays(0.3, s1 - 0.3, 6.0, (c, bw, i) => {
-    const ww = Math.min(2.55, bw * 0.54);
-    eF.box(c - 0.65, c + 0.65, GF + 0.45, GF + 0.95, 0.08, 0.1, CB.brickRed);  // red panels in the buff band
-    eF.plane(c - ww / 2, c + ww / 2, yA, yS, 0.04, CB.glassUp);
-    eF.arch(c, ww, yS, yS, 0.04, CB.glassUp, 10);
-    eF.arch(c, ww + 0.5, yS, yS, 0.02, CB.cream, 10);                          // pale stone arch surround
-    // French-door glazing and a fanlight division echo the tall arched upper windows in the reference.
-    eF.box(c - 0.035, c + 0.035, yA, yS + ww * 0.5, 0.07, 0.12, CB.frame);
-    eF.box(c - ww * 0.42, c + ww * 0.42, yA + 1.05, yA + 1.12, 0.07, 0.12, CB.frame);
-    eF.box(c - 0.62, c + 0.62, yA - 0.15, yA, -0.1, 0.14, CB.cream);          // sill
-    // Shallow black Juliet rails make the upper openings read as doors, not opaque punched windows.
-    const railY = yA + 0.35, railD = 0.56;
-    eF.box(c - ww * 0.43, c + ww * 0.43, railY, railY + 0.07, railD, railD + 0.07, CB.dark);
-    eF.box(c - ww * 0.43, c + ww * 0.43, railY + 0.62, railY + 0.7, railD, railD + 0.07, CB.dark);
-    for (let k = -2; k <= 2; k++) { const rx = c + k * ww * 0.15; eF.box(rx - 0.025, rx + 0.025, railY + 0.07, railY + 0.62, railD + 0.02, railD + 0.05, CB.dark); }
+  // Street View: a close row of narrow round-arched windows, one per ~2.5 m, each in a buff-brick arch
+  eF.bays(0.3, s1 - 0.3, 2.5, (c, bw, _i) => {
+    const ww = Math.min(1.7, bw * 0.66);
+    eF.box(c - 0.45, c + 0.45, GF + 0.45, GF + 0.95, 0.08, 0.1, CB.brickRed);  // red panels in the buff band
+    eF.plane(c - ww / 2, c + ww / 2, yA, yS, 0.09, CB.glassUp);
+    eF.arch(c, ww, yS, yS, 0.09, CB.glassUp, 10);
+    eF.arch(c, ww + 0.4, yS, yS, 0.03, CB.buffBrick, 10);                      // buff-brick arch
+    eF.box(c - ww / 2 - 0.1, c + ww / 2 + 0.1, yA - 0.15, yA, -0.1, 0.14, CB.cream); // sill
     eF.box(c + bw / 2 - 0.2, c + bw / 2 + 0.2, GF + 1.05, H - 0.3, -0.2, 0.12, CB.buffBrick); // pier
   });
   eF.box(-0.1, s1, H - 0.3, H + 0.15, -0.3, 0.25, CB.cream);         // coping
-
-  // The reference has a dark, steep mansard above the brick parapet, with three broad dormers.
-  // Keep it as a handful of low-poly pieces so the long block adds little draw cost.
-  kit.slope(eF, 0, s1, H + 0.12, 0.35, H + 1.95, -2.15, '#37363a', 0.22);
-  eF.box(-0.1, s1, H + 0.02, H + 0.28, 0.1, 0.43, '#4b4849');         // dark eave fascia
-  const dormerCount = Math.max(2, Math.round(s1 / 15));
-  for (let i = 0; i < dormerCount; i++) {
-    const c = (s1 * (i + 0.5)) / dormerCount, w = Math.min(3.1, s1 / dormerCount * 0.52);
-    const y0 = H + 0.6, y1 = H + 1.55, d = -0.75;
-    eF.box(c - w / 2, c + w / 2, y0, y1, d - 0.12, d + 0.08, '#3a393d');
-    eF.box(c - w / 2 + 0.18, c + w / 2 - 0.18, y0 + 0.16, y1 - 0.12, d + 0.1, d + 0.15, CB.glassUp);
-    eF.box(c - 0.04, c + 0.04, y0 + 0.16, y1 - 0.12, d + 0.16, d + 0.2, CB.frame);
-    eF.box(c - w / 2 - 0.18, c + w / 2 + 0.18, y1, y1 + 0.16, d - 0.22, d + 0.24, '#4b4849');
-  }
 
   // ---- the glass corner (Westfield Bank) -------------------------------------------------------------------------
   // The curtain wall is on the footprint line; the brick column and the deep fascia stand out in front of it (the

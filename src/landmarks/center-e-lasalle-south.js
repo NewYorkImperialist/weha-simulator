@@ -5,13 +5,15 @@
 //              glass on a light mullion grid), the glass box standing proud over the brick. LiDAR roof 13.7-13.8 m, rooftop
 //              plant to 15 m; the roof is white membrane covered in units (Esri aerial).
 //   w59651263  102 LaSalle Rd: the 1952 Center post office (assessor: "Post Office" style, brick), USPS + PeoplesBank
-//              (2021 branch "between Max Burger and Restaurant Bricco"). One storey, LiDAR 4.2-4.5 m.
+//              (2021 branch "between Max Burger and Restaurant Bricco"). One storey, LiDAR 4.2-4.5 m. Street View (Sep 2024): white
+//              limestone, PeoplesBank in blue letters, UNITED STATES POST OFFICE on the frieze by the entrance.
 //   w447116226 124 LaSalle Rd: Max Burger (+ Verogy offices). LiDAR: a 6.3-7.0 m two-storey core with a one-storey
 //              (3.4-3.8 m) glazed front along LaSalle and the north side.
 //   w447116220 125 LaSalle Rd: 1963 office block (assessor year; ~17,500 sf). LiDAR 10.4 m flat (three storeys), a 13 m
-//              stair/plant box. No facade photo found: 1960s brick with window bands is a guess.
+//              stair/plant box. Street View (Sep 2024): light grey panels with window bands, William Raveis on the ground floor.
 import { makeCenterKit } from './center-a-kit.js';
 import { CE, shopRun, ribbon, backFace, units, flagpole, windows, board, letters } from './center-e-kit.js';
+import { text } from './sign-text.js';
 
 // ---- 65 LaSalle: Webster Bank building ---------------------------------------------------------------------------------
 export function eWebster65(ctx) {
@@ -38,8 +40,7 @@ export function eWebster65(ctx) {
         b.plane(c - 1.7, c + 1.7, 0.7, 3.2, 0.05, CE.glass); b.box(c - 1.8, c + 1.8, 0.55, 0.7, -0.1, 0.12, '#bdb5a8');
       });
       // Webster Bank's navy name board on the base and a projecting blade at the corner
-      board(b, e.len * 0.18, e.len * 0.18 + 5.5, 3.35, 4.05, 0.1, '#1b3566', null);
-      letters(b, e.len * 0.18 + 0.4, e.len * 0.18 + 5.1, 3.5, 3.85, 0.19, '#f1efe8', 9);
+      text(b, e.len * 0.18 + 2.75, 3.4, 'WEBSTER BANK', { h: 0.42, col: '#f1efe8', d: 0.14, w: 5.0 });
     } else if (e.len > 8) {
       b.bays(1.5, e.len - 1.5, 4.0, c => { b.plane(c - 1.3, c + 1.3, 0.9, 3.0, 0.05, CE.glass); });
       if (e.len > 15) { b.plane(e.len / 2 - 0.9, e.len / 2 + 0.9, 0, 2.6, 0.06, CE.door); }
@@ -55,7 +56,7 @@ export function eWebster65(ctx) {
 // ---- 102 LaSalle: post office + PeoplesBank ----------------------------------------------------------------------------
 export function ePostOffice(ctx) {
   const kit = makeCenterKit(ctx), { ring, foot } = kit;
-  const H = 4.4, BRICK = '#97503d';
+  const H = 4.4, BRICK = '#e4dfd3', PB = '#1f4e9a';
   kit.prism(ring, foot, H, BRICK);
   kit.cap(ring, H + 0.01, CE.roof, 0.25);
   const E = kit.edges(), eL = kit.edgeNear(-185.2, 276.0, E), eV = kit.edgeNear(-165.5, 259.1, E), eN = kit.edgeNear(-176.6, 263.7, E);
@@ -68,14 +69,12 @@ export function ePostOffice(ctx) {
       e.box(0.8, e.len - 0.8, 0.5, 3.4, 0, 0.12, '#e2dccd');
       e.plane(1.2, e.len - 1.2, 0.5, 3.1, 0.15, CE.glass);
       for (let s = 1.2 + 1.6; s < e.len - 1.6; s += 1.6) e.box(s - 0.05, s + 0.05, 0.5, 3.1, 0, 0.19, CE.dark);
-      board(e, 2.0, e.len - 2.0, 3.45, 4.0, 0.14, '#2f6b45', null);
-      letters(e, 2.4, e.len - 2.4, 3.57, 3.88, 0.23, '#f1efe6', 9);
+      text(e, e.len / 2, 3.5, 'PEOPLESBANK', { h: 0.42, col: PB, d: 0.2, w: e.len - 3.0 });
     } else if (e === eV) {
       // the post office entrance vestibule: double doors, navy USPS board
       e.plane(0.6, e.len - 0.6, 0, 2.7, 0.05, CE.glass);
       e.box(e.len / 2 - 0.05, e.len / 2 + 0.05, 0, 2.7, 0, 0.1, CE.dark);
-      board(e, 0.5, e.len - 0.5, 3.0, 3.75, 0.12, '#24386b', null);
-      letters(e, 0.9, e.len - 0.9, 3.2, 3.5, 0.21, '#f1efe6', 5);
+      text(e, e.len / 2, 3.15, 'UNITED STATES POST OFFICE', { h: 0.22, col: '#2a2a2e', d: 0.14, w: e.len - 0.8 });
     } else if (e.len > 6 && e.nz < -0.5) {
       // north side on the lot: tall steel windows in limestone frames
       e.bays(1.0, e.len - 1.0, 3.4, c => { e.box(c - 0.85, c + 0.85, 0.8, 3.3, 0, 0.06, '#e2dccd'); e.plane(c - 0.7, c + 0.7, 0.95, 3.15, 0.08, CE.glassUp); e.box(c - 0.03, c + 0.03, 0.95, 3.15, 0, 0.11, CE.dark); });
@@ -104,7 +103,7 @@ export function eMaxBurger(ctx) {
       e.plane(0.3, e.len - 0.3, 0.45, H1 - 0.6, 0.05, CE.glass);
       for (let s = 0.3; s <= e.len - 0.3 + 1e-3; s += Math.max(1.2, (e.len - 0.6) / Math.round((e.len - 0.6) / 1.5))) e.box(s - 0.06, s + 0.06, 0.45, H1 - 0.6, 0, 0.1, '#151517');
       e.box(0.2, e.len - 0.2, 0, 0.45, 0, 0.1, BRICK);
-      if (e.nx < -0.5 && e.len > 8) { board(e, 0.6, e.len - 0.6, H1 - 0.55, H1 + 0.45, 0.16, '#a3221f', '#151517'); letters(e, 1.0, e.len - 1.0, H1 - 0.3, H1 + 0.15, 0.26, '#f4efe4', 8); }
+      if (e.nx < -0.5 && e.len > 8) { board(e, 0.6, e.len - 0.6, H1 - 0.55, H1 + 0.45, 0.16, '#a3221f', '#151517'); text(e, e.len / 2, H1 - 0.33, 'MAX BURGER', { h: 0.5, col: '#f4efe4', d: 0.24, w: e.len - 2.0 }); }
     } else if (e.len > 4) backFace(e, H1, { doors: 1, coping: '#1f1f22' });
   }
   const C = [[-185.6, 321.0], [-161.0, 319.5], [-159.6, 332.5], [-187.5, 333.5]];
@@ -121,7 +120,7 @@ export function eMaxBurger(ctx) {
 // ---- 125 LaSalle: 1963 office --------------------------------------------------------------------------------------
 export function eLaSalle125(ctx) {
   const kit = makeCenterKit(ctx), { ring, foot } = kit;
-  const H = 10.4, BRICK = '#8c4f40';
+  const H = 10.4, BRICK = '#d6d5d0';
   kit.prism(ring, foot, H, BRICK);
   kit.cap(ring, H + 0.01, CE.roofDark, 0.3);
   const E = kit.edges(), eF = kit.edgeNear(-224.6, 327.1, E);
@@ -134,6 +133,9 @@ export function eLaSalle125(ctx) {
       e.box(c - 2.0, c + 2.0, 0, 3.0, 0, 0.35, '#d8d0bf');
       e.plane(c - 1.6, c + 1.6, 0, 2.7, 0.38, CE.glass);
       e.box(c - 2.4, c + 2.4, 3.0, 3.25, 0, 1.6, '#d8d0bf');                             // entrance canopy
+      // William Raveis Real Estate: the navy band with white letters over the ground-floor glass (Street View Sep 2024)
+      e.box(1.0, e.len - 1.0, 2.55, 3.15, 0.05, 0.3, '#1f2d52');
+      text(e, e.len * 0.25, 2.66, 'WILLIAM RAVEIS', { h: 0.36, col: '#f4f1ea', d: 0.36, w: Math.min(e.len * 0.3, 7) });
     }
   }
   kit.box(-238.5, H, 326.5, 6.5, 2.6, 5.0, '#9a9a96', -0.13);                           // stair / plant box (LiDAR 13 m)
