@@ -99,14 +99,31 @@ export function baptist(ctx) {
 // [fraction along, text, board, text colour, width]).
 function shopRow(ctx, dir, h, signs, { wall = FA.beige, tAxis = null, parts = null, coping = FA.cream } = {}) {
   const K = makeFA(ctx), { ring } = K;
-  const r = parts ? parts(K) : [ring];
+  const r = parts ? parts(K) : [ring], fronts = [];
   for (const p of r) K.flatPart(p, h, wall, E => {
     if (K.facing(E, dir) > 0.7 && E.len > 4) {
       K.shopfront(E, 0.4, E.len - 0.4, { h: 3.0, bay: 3.2 });
       E.box(0, E.len, 3.2, h - 0.4, -0.1, 0.12, wall);
-      for (const [f, str, board, col, w] of signs) if (f >= 0) K.sign(E, E.len * f, 3.5, Math.min(h - 0.6, 4.6), str, { board, col, w });
+      fronts.push(E);
     } else K.backWall(E, h, { col: wall });
   }, { cap: FA.roofLight, coping, others: r.filter(q => q !== p) });
+  // The signs go once along the whole street front, which the footprint may split into several collinear edges:
+  // fraction f is of the full front, measured the way the longest edge runs, and each board sits on the edge under it.
+  if (fronts.length) {
+    const tx = -dir[1], tz = dir[0], L0 = fronts.reduce((a, E) => (E.len > a.len ? E : a));
+    const sg = Math.sign(L0.ux * tx + L0.uz * tz) || 1, span = E => {
+      const a = (E.ax * tx + E.az * tz) * sg, b = a + E.len * (E.ux * tx + E.uz * tz) * sg; return [Math.min(a, b), Math.max(a, b), a];
+    };
+    const g0 = Math.min(...fronts.map(E => span(E)[0])), g1 = Math.max(...fronts.map(E => span(E)[1]));
+    for (const [f, str, board, col, w] of signs) {
+      if (f < 0) continue;
+      const g = g0 + (g1 - g0) * f;
+      const E = fronts.reduce((best, E) => { const [lo, hi] = span(E), d = Math.max(lo - g, g - hi, 0); return d < best.d ? { E, d } : best; }, { E: null, d: Infinity }).E;
+      const k = (E.ux * tx + E.uz * tz) * sg, ww = Math.min(w, E.len - 0.8);
+      const c = Math.min(Math.max((g - span(E)[2]) / k, ww / 2 + 0.4), E.len - ww / 2 - 0.4);
+      K.sign(E, c, 3.5, Math.min(h - 0.6, 4.6), str, { board, col, w: ww });
+    }
+  }
   return K;
 }
 
