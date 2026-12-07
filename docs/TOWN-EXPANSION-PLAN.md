@@ -750,3 +750,18 @@ User: "all of the parking lots dont look correct as if they would if they were o
   Checks (clean worktree vs fd4e2ad): no console errors desktop/phone; flick 6 views 10-233 px edge speckle except
   e-mar 895 (892-952 before, unchanged); bench A/B desk -0.4..+0.2 ms, phone 0..+0.3 ms; Target tile lm-build 17.8 ->
   18.3 ms.
+- 2026-12-07 — Day and night (src/daylight.js; user: real West Hartford time, full night). The sun and moon are placed
+  from the real date and time; light, sky, haze and post grade blend between eight looks keyed on sun elevation (-18
+  night, -9, -4 blue hour, 0 sunset, 4, 12 = look.js's golden hour unchanged, 25, 50 noon). Below -9 the light comes
+  from the moon when it is up (brighter with phase) or from a flat overhead sky light with no disc; the swap happens
+  where lit and shade are nearly equal. Night: stars in sky.js, lamps / lit signals (colours > 1) and kit lamp heads glow
+  and ~40% of kit glass cells light warm (look.js nightGlow), buildings.js lights ~35-45% of procedural windows and
+  most storefronts; foliage shade and mid-tones now dim with the light (tree-kit); cast shadows fade out by -6
+  (shadows.js strength from U.uShadowK). Light recomputed every 15 s (a few shadow redraws a minute), clock text every
+  second. ?time=HH:MM / ?date=YYYY-MM-DD pin it; ?time=golden = the old fixed look (mean pixel difference 0.15/255 vs
+  the previous build), which benches should use from now on. Checks: no console errors desktop/phone at noon, 15:45,
+  16:20, 16:50, 21:00 and a full-moon 21:00; bench vs fd4e2ad-era build (6 Bishops views): desk golden -0.5..+0.5 ms
+  (noisy machine, load ~4), phone golden 0..+0.3, phone night 0..+0.3.
+- Decisions delegated to me (user, 2026-12-07: "make a call"): stall stripes 15 cm; rebuild the Center-only lots like
+  the rest of town; raised curbs where the real lot has them, paint elsewhere; lighter, less blue asphalt; parcel ids
+  stay in git history; the GTA pivot forks a new repo, WeHa stays live.
