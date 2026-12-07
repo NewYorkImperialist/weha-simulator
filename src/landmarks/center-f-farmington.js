@@ -14,14 +14,20 @@
 // - w155558229, Beacon Bank, 927 Farmington Ave (OSM + beaconbank.com; drive-through and ATM): LiDAR shows a taller
 //   front block on Farmington (~7 m, flat) and a lower block behind (~4.3 m). Red brick and the drive-up canopy on the
 //   east side are guesses.
-// - w155558232, 921 Farmington Ave: one storey, flat (~5.1 m), parapet; a glazed front on Farmington is a guess.
+//   Center S stores pass (Google Street View Sep 2024, visual reference only): the front shows a green name board high on
+//   the brick, a white entrance and benches; the board read BERKSHIRE BANK in 2024, renamed Beacon Bank after the 2025
+//   merger (OSM, beaconbank.com), so the name is Beacon's and its board colours are a guess.
+// - w155558232, 921 Farmington Ave: one storey, flat (~5.1 m), parapet. Verizon (Street View Sep 2024): a full glass
+//   front between grey piers under a dark grey fascia with the white name and red check.
 // - w155549688, Molloy Funeral Home, 906 Farmington Ave at Trout Brook Drive: LiDAR: a gabled front block on
 //   Farmington (ridge ~7.5 m, eaves ~5.4 m, ridge running east-west) and a flat one-storey block behind (~4.5 m).
 //   Colonial red brick with a white portico is a guess in the usual style of the town's funeral homes.
 // - w183643573, 901 Farmington Ave: a 1966 three-storey office building (14,050 sq ft; listings). LiDAR ~9.4 m, flat.
-//   Ribbon windows and brick spandrels are a guess.
+//   Street View (Sep 2024): a cream stone front with three tall round-arched windows under a raised parapet, a green
+//   canopy with "901" over the door, stone-walled steps; brick down the sides.
 import { CF, makeCF, flatBlock, shopfront, punched, ribbon, door, shutters } from './center-f-kit.js';
 import { makeShop } from './center-c-kit.js';
+import { shopKit } from './center-j-kit.js';
 
 const NORTH = [-0.33, -0.94], SOUTH = [0.33, 0.94];
 
@@ -94,7 +100,7 @@ export function farm932(ctx) {
 
 // Beacon Bank: a taller brick front block on Farmington, a lower block and the drive-up behind
 export function beaconBank(ctx) {
-  const C = makeCF(ctx), { kit, Y } = C;
+  const C = makeCF(ctx), { kit, Y } = C, J = shopKit(kit, ctx);
   const L = C.local(207.9, -99.8, -0.3397);
   const BR = '#a2513b', ST = CF.castStone;
   const low = [L.W(-4.4, 0.6), L.W(5.6, 0.6), L.W(5.3, 6.0), L.W(1.7, 9.1), L.W(-4.1, 9.1), L.W(-4.1, 2.3), L.W(-6.1, 2.3), L.W(-6.1, -1.2), L.W(-4.4, -1.2)];
@@ -116,8 +122,8 @@ export function beaconBank(ctx) {
       const c = e.len / 2;
       e.box(c - 1.6, c + 1.6, g, H - 1.0, -0.1, 0.25, ST);
       e.plane(c - 1.1, c + 1.1, g + 0.05, g + 3.4, 0.28, CF.glass);
-      e.box(c - 1.3, c + 1.3, g + 4.0, g + 4.9, 0.25, 0.32, '#1f3a5f');   // navy sign panel (Beacon blue)
-      e.box(c - 1.0, c + 1.0, g + 4.3, g + 4.6, 0.32, 0.35, '#e9e4da');
+      J.fascia(e, c - 2.9, c + 2.9, g + 4.0, g + 4.9, 'BEACON BANK', { board: '#1f4a36', col: '#efe3bf', d: 0.36, textH: 0.48 });
+      J.bench(...e.at(c - 2.4, 2.6), Math.atan2(e.ux, e.uz)); J.bench(...e.at(c + 2.4, 2.6), Math.atan2(e.ux, e.uz));
       for (const s of [c - 3.4, c + 3.4]) {
         e.plane(s - 0.8, s + 0.8, g + 1.0, g + 4.8, 0.03, CF.glass);
         e.box(s - 0.95, s + 0.95, g + 0.8, g + 1.0, -0.1, 0.16, ST);
@@ -136,14 +142,20 @@ export function beaconBank(ctx) {
 
 // 921 Farmington: one storey, flat, glazed front on Farmington
 export function farm921(ctx) {
-  const C = makeCF(ctx), { kit, Y } = C;
+  const C = makeCF(ctx), { kit, Y } = C, J = shopKit(kit, ctx);
   const WALL = '#b88d6c', TRIM = '#e8dfcf';
   const H = Y(-6.2);
   const E = flatBlock(C, H + 0.5, WALL, { coping: TRIM, heightAt: ctx.heightAt, dir: NORTH });
   for (const e of E) {
     if (e.len < 2.5) continue;
     if (e.street > 0.6 && e.len > 10) {
-      shopfront(e, 0.6, e.len - 0.6, e.g, { h: 4.3, bay: 5.6, pier: '#a77c5e', sign: ['#3d5a46', '#2d3b58'], awning: null, foot: kit.foot });
+      shopfront(e, 0.6, e.len - 0.6, e.g, { h: 4.3, bay: 5.6, pier: '#8f9297', glass: '#46505c', signs: false, awning: null, foot: kit.foot });
+      // Verizon's dark grey fascia, the white name and the red check
+      e.box(0.3, e.len - 0.3, e.g + 3.25, e.g + 4.5, -0.1, 0.32, '#3b3d43');
+      const tw = J.text(e, e.len / 2 + 0.3, e.g + 3.55, 'VERIZON', { h: 0.6, col: '#f4f2ee', d: 0.38 });
+      const ck = e.len / 2 + 0.3 - tw / 2 - 0.25;
+      e.box(ck - 0.12, ck + 0.04, e.g + 3.85, e.g + 3.95, 0.32, 0.38, '#d52b1e');
+      e.box(ck - 0.04, ck + 0.04, e.g + 3.85, e.g + 4.3, 0.32, 0.38, '#d52b1e');
     } else {
       e.box(-0.1, e.len + 0.1, kit.foot, e.g + 0.5, -0.2, 0.08, '#9a7b61');
       if (e.len > 6) punched(e, 1.5, e.len - 1.5, [[e.g + 1.2, e.g + 2.6]], { bay: 5, w: 1.6, mullion: false, sill: TRIM });
@@ -206,7 +218,7 @@ export function molloy(ctx) {
 
 // 901 Farmington: three-storey 1966 office
 export function farm901(ctx) {
-  const C = makeCF(ctx), { kit, Y } = C;
+  const C = makeCF(ctx), { kit, Y } = C, J = shopKit(kit, ctx);
   const L = C.local(397.8, -154.35, -0.2326);
   const BR = '#a7826a', TRIM = '#e5ddcd';
   const H = Y(4.2);
@@ -215,12 +227,30 @@ export function farm901(ctx) {
     if (e.len < 2.5) continue;
     const g = e.g;
     e.box(-0.1, e.len + 0.1, kit.foot, g + 0.5, -0.2, 0.08, '#8f8170');
+    if (e.street > 0.6 && e.len > 12) { front901(e, g); continue; }
     const rows = [[g + 0.9, g + 2.4], [g + 4.0, g + 5.5], [g + 7.0, g + 8.5]];
     ribbon(e, 1.0, e.len - 1.0, rows, { glass: '#46536a', mull: '#2e2d30', step: 1.5 });
     for (const [y0] of rows) e.box(0.9, e.len - 0.9, y0 - 0.15, y0, -0.1, 0.14, TRIM);
   }
-  const F = L.faceA(-8.9, 8.9, -13.7, -1);
-  F.box(F.S(-1.8), F.S(1.8), 2.7, 3.0, -0.1, 1.8, TRIM);
-  F.plane(F.S(-1.3), F.S(1.3), 0.05, 2.6, 0.08, CF.glass);
+  // the Farmington front: cream stone, three tall arched windows, a raised parapet, the green "901" canopy and steps
+  function front901(e, g) {
+    const c = e.len / 2, ST = '#d8ccb2';
+    e.box(-0.1, e.len + 0.1, g + 0.5, H, -0.2, 0.08, ST);
+    for (let k = 0; k < 4; k++) e.box(c - 6.2 + k * 1.1, c + 6.2 - k * 1.1, H - 0.1 + k * 0.3, H + 0.2 + k * 0.3, -0.4, 0.14, ST);
+    e.box(-0.15, e.len + 0.15, H - 0.45, H - 0.15, -0.2, 0.2, '#c9bc9f');
+    for (const k of [-1, 0, 1]) {
+      const wc = c + k * 4.6;
+      e.arch(wc, 2.6, g + 3.4, H - 2.4, 0.12, '#efe9dc');
+      e.arch(wc, 2.2, g + 3.5, H - 2.4, 0.17, '#4d6a86');
+      e.box(wc - 0.04, wc + 0.04, g + 3.5, H - 1.4, 0.17, 0.22, '#efe9dc');
+      e.box(wc - 1.1, wc + 1.1, g + 6.25, g + 6.35, 0.17, 0.22, '#efe9dc');
+      if (k) { e.box(wc - 1.0, wc + 1.0, g + 0.9, g + 2.5, -0.1, 0.12, '#efe9dc'); e.plane(wc - 0.85, wc + 0.85, g + 1.0, g + 2.4, 0.17, '#3d4b5c'); }
+    }
+    // the green drum canopy over the door (between the middle and the west windows' bases) with the number
+    e.box(c - 1.5, c + 1.5, g + 2.55, g + 3.25, 0.2, 1.7, '#1f5a3e');
+    J.text(e, c, g + 2.68, '901', { h: 0.42, col: '#f4f1ea', d: 1.76 });
+    for (let k = 0; k < 5; k++) e.box(c - 2.2, c + 2.2, g - 0.6 + k * 0.15, g - 0.45 + k * 0.15, 0.1, 4.5 - k * 0.7, '#b9b1a3');
+    for (const sd of [-1, 1]) e.box(c + sd * 2.4 - 0.25, c + sd * 2.4 + 0.25, g - 0.6, g + 0.6, 0.1, 4.5, '#7e7a74');
+  }
   return kit.mesh();
 }
