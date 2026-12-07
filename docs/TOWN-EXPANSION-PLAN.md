@@ -342,6 +342,26 @@ Everything is within 0.5 ms except the desktop view at the Trout Brook interchan
 - The real worst step was a landmark: the Elizabeth Park rose garden (w914416161) built in one 100-147 ms step. Landmark builders may now be generators (`function*`, yielding `'lm-part'`); `buildLandmarksSteps` runs them across frames and the sync `buildLandmarks` drains them. The rose garden yields between its sections; its worst step is now about 16 ms.
 - The town's worst build step over a teleport route is now about 31 ms, down from 90-103 ms. The next-slowest builders are w88854462 (~39 ms), w138368403, ct23/857566/0 and ct23/856282/0 (~30 ms). They can be split the same way if driving shows hitches.
 
+### 2026-12-07: recognisable buildings, Center gaps / civic / campuses (CIVIC2)
+- New builders (src/landmarks/town-civic2-*.js, index town-civic2-index.js, kit town-civic2-kit.js on makeX2): all 10 A entries of these three
+  sections (Saint Peter Claver + its slab bell tower, Luna Pizza, One West Hartford, ASD Cogswell, Northwest Catholic + its second building,
+  Beth El Temple with the lobed sanctuary roof, Fire Stations 1 and 5, the Shield St post office, Cornerstone Aquatics) and the B entries
+  (the Camelot, 45 South Main, the North Main office houses x5, the Loomis Dr care residence, ASD Boatner, Renbrook x2, Solomon Schechter,
+  USJ School for Young Children, UHart Auerbach and the Hawk Dr halls block, Saint Mark school + its brick building, Conard's 1957 building
+  and its shed, the Public Works yard x6, the CTfastrak Flatbush shelter). 37 keys; 12 Center ids (both routes), 25 town.
+- References: Google Street View (scratch only), CT 3D 2023, CT ECO 2023 ortho + DSM, CAMA, OSM, we-ha.com. Guesses flagged in each
+  header: One West Hartford's facade (no post-2022 photos), the Camelot's new cladding and mural colours, Renbrook's roofs, Conard 1957
+  (no Street View), the DPW doors, NWC's second building as a gym.
+- Checks (own worktree): every key builds on its route, no console errors or warnings on `/` and `?data=weha` (desktop + phone); builders
+  0.3-13 ms, all under 9k triangles; z-fight scan at par with baseline after two fixes. A/B at 5 views (machine load ~20, so ms is noise):
+  +1 to +3 draw calls and +2k to +9k triangles per view. Sheets: scratchpad/civic2/sheets/.
+- Not fixed: ASD's Butterworth Dorm (w166615396 / ct23/735260/0) renders on neither route. Its ring crosses the Center bbox's north edge,
+  so data/weha.json never got it, and town-world.js skips town footprints whose bbox centre is in the Center box. That is not a registry
+  matter: about 30 town footprints straddle the box edge the same way, mostly houses. Fix in town-world.js footprints(): skip one only when
+  a Center footprint covers it (centerGrid) or its whole ring is inside the box.
+- Left: the C entries of the three sections; ct23/740269/0, the second Cornerstone footprint, is 200 m east of the pool on the same parcel
+  and its use is unknown (not built).
+
 ## Recognisable buildings still to hand-build (2026-12-07)
 Survey of what is left after the landmark passes so far (466 registry keys). Method: an Overpass bbox download of every
 named amenity / shop / office / healthcare / leisure / building in the town, CT CAMA addresses and use codes for every

@@ -60,6 +60,7 @@ import { TROUTBROOK } from './town-troutbrook-index.js';
 import blackBamboo from './town-bamboo.js';
 import { EXTRA } from './town-extra-index.js';
 import { ELMWOOD2 } from './town-elmwood2-index.js';
+import { CIVIC2 } from './town-civic2-index.js';
 import townHome from './town-home.js';
 import residence2, { residence2Shed } from './town-home2.js';
 import residence3, { residence3Garage } from './town-home3.js';
@@ -189,6 +190,7 @@ export const LANDMARKS = {
   w294435583: blackBamboo, // town: Black Bamboo (Chinese restaurant) at Farmington Ave / Vanderbilt Rd: the 2024 black box + the house behind (town-bamboo.js)
   ...EXTRA, // the most visible remaining generic non-residential buildings town-wide: churches, institutions, Elmwood commercial (town-extra-index.js)
   ...ELMWOOD2, // town route: New Britain Ave in Elmwood (2nd pass), the Stop & Shop plaza, the South Main / New Britain Ave west fringe (town-elmwood2-index.js)
+  ...CIVIC2, // recognisable buildings still to hand-build (2026-12-07): Center gaps, civic, campuses and private schools (town-civic2-index.js)
   'ct23/735092/0': townHome, // town: residence (hand-built)
   w919005666: residence2, // town: residence 2 (hand-built)
   'ct23/721352/0': residence2Shed, // town: residence 2 (hand-built)
