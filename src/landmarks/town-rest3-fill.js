@@ -44,6 +44,8 @@ export const FILL = {
   'w156262508': { front: [0.53, -0.85], h: 11.8, shape: 'gabled', kind: 'office', wall: W.brick, rc: '#5a5d66', eave: 7.5 }, // ? ? / school, ?, CT flat 11.8; Kingswood Road 31 m
   // American School for the Deaf: Cook Lodge
   'ct23/735375/0': { front: [-0.90, 0.43], h: 5.3, shape: 'hipped', eave: 3.2, kind: 'office', wall: W.block, rc: '#b4b7be' }, // 1964 school_civic / exempt_public, concrete, CT hipped 5.3 eave 3.2; East Maxwell Drive 151 m
+  // American School for the Deaf: Butterworth Dorm
+  'w166615396': { front: [0.39, 0.92], h: 4.8, shape: 'gabled', eave: 3.4, kind: 'apts', wall: R3.brickDeep, rc: '#97979e', storeys: 1 }, // 2013 school_civic / exempt_public, brick, CT gabled 4.5 eave 3.0; Hilltop Drive 73 m (ct23/735260/0). CAMA 2013, brick; DSM 3-5 m: one storey under a low gable (two on the downhill side, not modelled); no Street View checked, finish guessed
   // American School for the Deaf: small buildings (Center ids and town)
   'w167030002': { front: [0.97, -0.23], h: 4.6, shape: 'flat', kind: 'garage', wall: W.brick, rc: '#5a5d66' }, // ? ? / ?, ?, CT flat 4.6; Hilltop Drive 76 m
   'w167030004': { front: [0.97, -0.23], h: 4.9, shape: 'flat', kind: 'garage', wall: W.brick, rc: '#5a5d66' }, // ? ? / ?, ?, CT flat 4.9; Hilltop Drive 56 m
