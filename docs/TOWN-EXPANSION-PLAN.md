@@ -780,3 +780,15 @@ User: "all of the parking lots dont look correct as if they would if they were o
   35-spot sweep no warnings desk and phone (max build step 172 ms vs 174 ms before); ab2 phone medians within 0..+0.2
   ms except bimodal frames (both builds flip between ~6 and ~8 ms); ab2 desktop was dominated by other agents' load
   (load average 7-35, frames 10-35 ms) and showed no direction (r187 median lower in 8, equal in 2, higher in 5 of 15 view-runs).
+- 2026-12-07 — The town as a library (GTA-pivot prep step 1, second half). src/town-world.js now exports
+  `createTown({ renderer, scene, camera, start, onProgress, tileSteps })`, which streams the town and owns no loop,
+  player, HUD, shadows or post: `update(dt, focus, { budget })` once a frame, `heightAt`, `deckAt`,
+  `colliders.buildings` / `colliders.obstacles` (the building grid; pools and court fences), `withinBoundary`,
+  `builtAt`, `spawn`, `on('tile' | 'ring' | 'loaded', fn)` and `ready()` (the API list is in the comment above it).
+  `runTownWorld` is now WeHa's page on top of it (renderer, player, minimap via the tileSteps hook and 'tile' removed
+  events, sun-map redraws on 'tile' / 'ring', place names, title, debug toolkit, the frame loop); hud.js is imported
+  lazily there so importing createTown touches no DOM. The tile-building code is unchanged. Checks vs 00ceb68
+  (?time=golden): the 6 freeCam spots desk and phone differ only by the idle avatar's sway and the fading hint (as
+  base-vs-base); console clean; 35-spot sweeps clean desk and phone (max step 42 / 36 ms); ab2 vs 00ceb68 with both
+  changes on a quieter machine: phone -0.1..+0.2 ms, desk -0.2..+0.5 ms (bishops +0.5 with overlapping spreads); a bare test page (renderer.render, no post or
+  shadows) boots the town, reports colliders and tile events and streams to Bishops Corner.

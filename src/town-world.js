@@ -1,5 +1,6 @@
-// town-world.js: the opt-in `?data=weha-town` route. The whole town, streamed in 1 km tiles (data/tiles/weha-town/),
+// town-world.js: the town route (/, ?data=weha-town). The whole town, streamed in 1 km tiles (data/tiles/weha-town/),
 // each tile built by the SAME pipeline as the Center (main.js), so walking out of the Center is the same game.
+// createTown() is the town as a library (no loop, player or HUD: see its comment); runTownWorld() is WeHa's page on it.
 //
 // Per tile (rect = its 1 km square):
 //   ground    roads.js surface field (distance-field asphalt, curbs, sidewalks, lots) over the rect plus a MARGIN of the
@@ -46,7 +47,6 @@ import { installDebug } from './debug.js';
 import { U, solidMaterial } from './look.js';
 import { createShadows } from './shadows.js';
 import { createMinimap } from './minimap.js';
-import { setPlace } from './hud.js';
 import { LANDMARKS, buildLandmarks, buildLandmarksSteps, clearTreesOf } from './landmarks/index.js';
 import { Grid, inside, toPts, area } from './geom.js';
 import { farLevels } from './lod.js';
@@ -75,11 +75,39 @@ const hits = (b, r) => b[0] <= r[2] && b[2] >= r[0] && b[1] <= r[3] && b[3] >= r
 const grow = (r, m) => [r[0] - m, r[1] - m, r[2] + m, r[3] + m];
 const ROOFS = { gabled: 'gabled', gable: 'gabled', hipped: 'hipped', hip: 'hipped', pyramidal: 'pyramidal', pyramid: 'pyramidal', flat: 'flat', skillion: 'flat', shed: 'flat' };
 
-export async function runTownWorld({ canvas, bar }) {
-  const fail = msg => { $('status').textContent = msg; $('loading').classList.add('error'); throw new Error(msg); };
-  const params = new URLSearchParams(location.search), mobile = isMobile(), tier = { ...TIERS[mobile ? 'phone' : 'desk'] };
+// the streaming tier for this device (?tiles=<metres> overrides the window)
+export function townTier(mobile = isMobile(), params = new URLSearchParams(location.search)) {
+  const tier = { ...TIERS[mobile ? 'phone' : 'desk'] };
   if (params.get('tiles')) { tier.load = +params.get('tiles'); tier.keep = tier.load + 200; }
-  bar(0.03, 'Loading West Hartford');
+  return tier;
+}
+
+// ---- the town as a library -------------------------------------------------------------------------------------------
+// createTown streams the town into `scene` around a focus point and owns no game loop, player, HUD or post pipeline.
+// A page (runTownWorld below, or a game) makes the renderer, scene and camera, calls update() once a frame, and draws.
+//
+//   const town = await createTown({ renderer, scene, camera, start: [x, z], onProgress: (done, total) => {} });
+//   town.update(dt, focus, { budget })  plans the tile window around focus ({ x, y, z }: the player), runs up to
+//                                       `budget` ms of tile builds (45 ms until the first tiles are in, else
+//                                       tier.budget), animates grass, pools, sky, trees and landmark LODs for `camera`
+//   town.heightAt(x, z)                 the terrain height (m); town.deckAt(x, z): a bridge deck's height there or null
+//   town.colliders.buildings.at(x, z)   building footprint records near a point ({ rings, box, name, ... }: player.js);
+//   town.colliders.obstacles.at(x, z)   pool and court-fence colliders; both cover the built tiles only
+//   town.withinBoundary(x, z), town.builtAt(x, z)   inside West Hartford; the tile there is built
+//   town.on('tile', e => {})            e = { type: 'built' | 'removed', id, rect, tile }: a 1 km tile came or went
+//   town.on('ring', e => {})            a ring tile (scenery past the town line) was built
+//   town.on('loaded', () => {})         the tiles near the start are built (town.loaded is then true)
+//   town.ready()                        resolves once every tile in the window is built (update() must be running)
+//   town.spawn                          the Center's spawn: { x, z, yaw, pitch, title, sub } in town metres
+// Everything else on the returned object (tiles, stats, ring, ...) is there for WeHa's HUD and debug tools.
+// Importing this module has no side effects (no DOM); the shaders read look.js's shared uniforms U (daylight.js drives
+// them in WeHa), and shadows.js / post.js are the page's to add.
+export async function createTown({ renderer, scene, camera, start = null, onProgress = () => {}, mobile = isMobile(), params = new URLSearchParams(location.search),
+  tileSteps = null, fail = msg => { throw new Error(msg); } }) {
+  // tileSteps(id, { buildings, paths, areas }, rect): an optional generator run as the last steps of each tile's build
+  // (WeHa paints its minimap layer there)
+  const tier = townTier(mobile, params);
+  const listeners = {}, emit = (ev, e) => { for (const fn of listeners[ev] || []) fn(e); };
   const pre = window.__prefetch || {}, get = u => { const r = pre[u]; delete pre[u]; return r || fetch(u); }; // (index.html starts these before the modules load)
   const [manifestRes, terrainRes, centerRes, boundaryRes] = await Promise.all([
     get('data/tiles/weha-town/manifest.json'), get('data/tiles/weha-town/terrain.json'),
@@ -94,10 +122,6 @@ export async function runTownWorld({ canvas, bar }) {
   const field = makeLatticeField(terrainData.terrain, tier.lattice, { coarseMin: tier.fineMin || 0 }), { heightAt } = field;
   const manifestTiles = new Map(manifest.tiles.map(t => [t.tile_id, t]));
 
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
-  renderer.setPixelRatio(Math.min(devicePixelRatio, +(params.get('scale') || tier.scale)));
-  guardContext(canvas);
-  const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(55, 1, 0.3, 9000);
   const far = buildFarTerrain(field, TILE, mobile ? 100 : 50); scene.add(far.mesh);
   const sky = buildSky(); scene.add(sky.mesh);
 
@@ -329,8 +353,8 @@ export async function runTownWorld({ canvas, bar }) {
       NB.painted.add(T.id);
       yield;
     }
-    // the minimap's bitmap of this tile
-    phase = 'minimap'; yield* minimap.addLayer(T.id, { buildings: A.maskB, paths: A.paths, areas: A.areas }, rect);
+    // the page's own per-tile work (WeHa: the minimap's bitmap of this tile)
+    if (tileSteps) { phase = 'minimap'; yield* tileSteps(T.id, { buildings: A.maskB, paths: A.paths, areas: A.areas }, rect); }
     yield;
     // named roads (for the HUD) and named areas
     const streetSegs = [];
@@ -355,8 +379,8 @@ export async function runTownWorld({ canvas, bar }) {
     let bytes = 0; group.traverse(o => { if (o.geometry) for (const a of Object.values(o.geometry.attributes)) bytes += a.array?.byteLength || 0; });
     B.geoBytes = bytes;
     far.setHoles([...tiles.values()].filter(t => t.state === 'built').map(t => t.rect));
-    shadows?.rescan(); forceShadow = true;
     stats.built++;
+    emit('tile', { type: 'built', id: T.id, rect: T.rect, tile: T }); // (WeHa: redraw the sun map with it)
   };
   const detach = T => {
     const B = T.built; if (!B) return;
@@ -366,11 +390,11 @@ export async function runTownWorld({ canvas, bar }) {
     B.terrain.material.dispose();
     if (B.landmarks) B.landmarks.group.traverse(o => { if (o.isMesh) o.material.dispose?.(); });
     B.ground.texture.dispose(); B.surface.tex.dispose(); B.grass.dispose();
-    B.trees.remove(); minimap.removeLayer(T.id);
+    B.trees.remove();
     T.built = null; T.state = 'data';
     far.setHoles([...tiles.values()].filter(t => t.state === 'built').map(t => t.rect));
-    shadows?.rescan(); forceShadow = true;
     stats.disposed++;
+    emit('tile', { type: 'removed', id: T.id, rect: T.rect, tile: T }); // (WeHa: drop its minimap layer, redraw the sun map)
   };
 
   // ---- the window: which tiles to build, which to keep, which data to fetch
@@ -414,7 +438,7 @@ export async function runTownWorld({ canvas, bar }) {
     const t0 = performance.now(), log = stats.trace ? (stats.pumpLog = []) : null; // (debug: toolkit.town.stats.trace = [] records every frame's parts and build steps)
     for (;;) {
       if (!building) {
-        const T = nextBuild(player.pos.x, player.pos.z); if (!T) return;
+        const T = nextBuild(focus.x, focus.z); if (!T) return;
         building = { T, gen: buildTile(T), t0: performance.now(), cpu: 0, steps: 0, max: 0 };
       }
       const s0 = performance.now();
@@ -439,8 +463,8 @@ export async function runTownWorld({ canvas, bar }) {
   // start the first tiles' downloads now (nearest first), before the Center's landmarks are built below
   const [spawnX, spawnZ] = centerToTown(centerData.spawn.x, centerData.spawn.z);
   const spawn = { x: spawnX, z: spawnZ };
-  const atQ = params.get('at')?.split(',').map(Number), start = atQ?.length >= 2 && atQ.every(Number.isFinite) ? atQ : [spawnX, spawnZ];
-  plan(...start);
+  const [startX, startZ] = start ?? [spawnX, spawnZ], focus = new THREE.Vector3(startX, heightAt(startX, startZ), startZ); // (what update() streams around)
+  plan(focus.x, focus.z);
 
   // ---- the Center's hand-built landmarks (one group, in the Center's frame)
   const landmarkRecords = (() => { const g = buildingsSteps(landmarkSource, heightAtCenter, landmarkIds); for (;;) { const r = g.next(); if (r.done) return r.value.records; } })();
@@ -455,7 +479,7 @@ export async function runTownWorld({ canvas, bar }) {
   const lodQ = { on: params.get('lod') !== '0' }, lmLods = new Set(), landmarkLod = farLevels(landmarkBuilt.group.children); lmLods.add(landmarkLod);
   let lodJob = landmarkLod.steps(); // (built in slices while the first tiles load, ~300 ms in all on an M1)
 
-  // ---- the player, camera, shadows, post
+  // ---- what a walker or a car collides with: the built tiles' footprints, pools and court fences, bridge decks
   const builtAt = (x, z) => tiles.get(idFor(...tileCoord(x, z)))?.built;
   const buildingIndex = { at(x, z) {
     const out = [];
@@ -468,47 +492,122 @@ export async function runTownWorld({ canvas, bar }) {
     for (const T of tiles.values()) if (T.built && x >= T.rect[0] - 60 && x <= T.rect[2] + 60 && z >= T.rect[1] - 60 && z <= T.rect[3] + 60) for (const b of T.built.pools.colliders.at(x, z)) out.push(b);
     return out;
   } };
+  // the deck height of a bridge (bridges.js) over a point, or null
+  const deckAt = (x, z) => { let d = null; for (const T of tiles.values()) if (T.built?.bridges.stats.bridges && x >= T.rect[0] - 300 && x <= T.rect[2] + 300 && z >= T.rect[1] - 300 && z <= T.rect[3] + 300) { const y = T.built.bridges.deckAt(x, z); if (y !== null && (d === null || y > d)) d = y; } return d; };
+
+  // ---- scenery past the town line (town-ring.js): the neighbours' roads, buildings and trees, looked at, never walked (?ring=0: off)
+  const ring = createRing({ ring: params.get('ring') === '0' ? null : manifest.ring, base: 'data/tiles/weha-town/', heightAt, terrain: terrainData.terrain, farStep: mobile ? 100 : 50,
+    townTile: id => { const [ix, iz] = id.match(/x([+-]\d+)_z([+-]\d+)/).slice(1).map(Number); return manifestTiles.has(id) || tileCovered(rectOf(ix, iz)); },
+    treeR: ringTrees, styleTransform, mobile, shadows: { rescan: () => emit('ring', { type: 'built' }) }, range: tier.load, keep: tier.keep - tier.load });
+  scene.add(ring.group);
+
+  // ---- one frame of streaming and animation (no drawing). stats.parts: the times after plan, pump, trees and tiles
+  const initial = new Set();
+  const update = (dt, at = focus, { budget = tier.budget } = {}) => {
+    focus.set(at.x, at.y ?? heightAt(at.x, at.z), at.z); // (grass.js bends the blades round its y too)
+    const P = stats.parts = [performance.now()];
+    plan(focus.x, focus.z); P.push(performance.now());
+    budget = !loaded ? 45 : budget; // (until the first tiles are in: more a frame)
+    pump(budget);
+    ring.plan(focus.x, focus.z); ring.pump(budget - (performance.now() - P[1])); P.push(performance.now()); // (the ring: what the town's builds leave)
+    grassClock.value += dt; poolClock.value += dt;
+    sky.update(camera.position); treeR.update(camera.position); ringTrees.update(camera.position); P.push(performance.now());
+    for (const T of tiles.values()) if (T.built) { T.built.streets.update?.(camera.position); T.built.grass.update(dt, focus, camera); }
+    P.push(performance.now());
+    landmarkRoot.visible = [...tiles.values()].some(T => T.built && hits(centerBox, T.rect));
+    if (lodJob && !loaded) { const t0 = performance.now(); while (performance.now() - t0 < 12) if (lodJob.next().done) { lodJob = null; break; } } // (during the loading screen)
+    for (const L of lmLods) L.update(camera, lodQ.on ? renderer.domElement.height : 0); // (toolkit.town.lodQ.on = false: full meshes)
+    if (!loaded) {
+      // the first tiles: those within tier.first of the start (the rest build behind the title and as you go)
+      if (!initial.size) for (const id of desired) if (distToRect(focus.x, focus.z, tileAt(id).rect) <= tier.first) initial.add(id);
+      const done = [...initial].filter(id => tiles.get(id)?.built || ['none', 'error'].includes(tiles.get(id)?.state)).length;
+      onProgress(done, initial.size);
+      if (done === initial.size && !lodJob) { loaded = true; town.loaded = true; emit('loaded'); }
+    }
+  };
+
+  const tileStats = () => {
+    const built = [...tiles.values()].filter(t => t.built), f = stats.frames.slice().sort((a, b) => a - b);
+    return {
+      tiles: built.map(t => t.id), desired: desired.size, fetched: [...tiles.values()].filter(hasData).length, building: building?.T.id || null,
+      builds: stats.builds.slice(-12), phaseMaxMs: stats.phase, maxStepMs: +stats.maxStep.toFixed(1), maxStepAt: stats.maxStepAt, built: stats.built, disposed: stats.disposed,
+      frameP50: f.length ? +f[f.length >> 1].toFixed(1) : 0, frameP99: f.length ? +f[Math.floor(f.length * 0.99)].toFixed(1) : 0, worstFrame: +stats.worst.toFixed(1),
+      estTextureMB: Math.round(built.reduce((s, t) => s + t.built.bytes, 0) / 1e6), estGeometryMB: Math.round(built.reduce((s, t) => s + t.built.geoBytes, 0) / 1e6),
+      cpuMs: +(stats.cpuMs || 0).toFixed(2), gl: { ...renderer.info.memory }, trees: treeR.stats.trees, tier: { ...tier, mobile },
+    };
+  };
+  stats.worst = 0; // (the page's frame timing: stats.frames, stats.worst, stats.cpuMs)
+
+  const town = {
+    update, heightAt, deckAt, withinBoundary, builtAt, spawn: { ...centerData.spawn, x: spawnX, z: spawnZ },
+    colliders: { buildings: buildingIndex, obstacles: obstacleIndex },
+    on: (ev, fn) => { (listeners[ev] ||= []).push(fn); return () => { listeners[ev] = listeners[ev].filter(f => f !== fn); }; },
+    loaded: false,
+    // resolves once every tile in the window is built (update() must be running)
+    ready: (timeout = 60000) => new Promise(res => { const t0 = performance.now(); const poll = () => { const ok = [...desired].every(id => tiles.get(id)?.built || ['none', 'error'].includes(tiles.get(id)?.state)); if (ok || performance.now() - t0 > timeout) res(ok); else setTimeout(poll, 50); }; poll(); }),
+    // for WeHa's HUD and debug tools
+    tier, manifest, boundaryBox, centerOrigin, llToTown, tiles, footprints, stats, tileStats, ring, ringTrees, lodQ,
+    lod: () => [...lmLods].map(L => L.stats), landmarkStats: landmarkBuilt.stats, buildingId: () => building?.T.id || '',
+    landmarks: () => [...tiles.values()].filter(T => T.built?.landmarks).flatMap(T => T.built.landmarks.stats.landmarks),
+  };
+  return town;
+}
+
+// ---- WeHa's page: the town plus the player, HUD, shadows, post and the frame loop ----------------------------------------
+export async function runTownWorld({ canvas, bar }) {
+  const { setPlace } = await import('./hud.js'); // (main.js has already run it; a static import here would make importing createTown build WeHa's HUD)
+  const fail = msg => { $('status').textContent = msg; $('loading').classList.add('error'); throw new Error(msg); };
+  const params = new URLSearchParams(location.search), mobile = isMobile(), tier = townTier(mobile, params);
+  bar(0.03, 'Loading West Hartford');
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
+  renderer.setPixelRatio(Math.min(devicePixelRatio, +(params.get('scale') || tier.scale)));
+  guardContext(canvas);
+  const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(55, 1, 0.3, 9000);
+  let minimap = null, shadows = null, forceShadow = false;
+  const atQ = params.get('at')?.split(',').map(Number), at = atQ?.length >= 2 && atQ.every(Number.isFinite) ? atQ : null;
+  const town = await createTown({ renderer, scene, camera, start: at, mobile, params, fail,
+    tileSteps: (id, layer, rect) => minimap.addLayer(id, layer, rect),
+    onProgress: (done, total) => bar(0.1 + 0.9 * done / Math.max(1, total), `Building West Hartford: ${done} of ${total} tiles`) });
+  const { heightAt, deckAt, withinBoundary, builtAt, spawn, tiles, stats, manifest, boundaryBox, centerOrigin, llToTown } = town;
+  // a tile came or went: redraw the sun map with it (and its minimap layer goes with it)
+  town.on('tile', e => { if (e.type === 'removed') minimap.removeLayer(e.id); shadows?.rescan(); forceShadow = true; });
+  town.on('ring', () => shadows?.rescan());
+
+  // ---- the player, camera, shadows, post
   // the player stands on a bridge deck (bridges.js) when it comes at it from the deck's level, and walks under it from below
   let playerRef = null;
-  const deckAt = (x, z) => { let d = null; for (const T of tiles.values()) if (T.built?.bridges.stats.bridges && x >= T.rect[0] - 300 && x <= T.rect[2] + 300 && z >= T.rect[1] - 300 && z <= T.rect[3] + 300) { const y = T.built.bridges.deckAt(x, z); if (y !== null && (d === null || y > d)) d = y; } return d; };
   const playerHeight = (x, z) => { const g = heightAt(x, z), d = playerRef ? deckAt(x, z) : null; return d !== null && d > g && playerRef.pos.y > d - 1.6 ? d : g; };
-  const player = createPlayer({ camera, dom: canvas, heightAt: playerHeight, buildings: { grid: buildingIndex }, obstacles: obstacleIndex, canMove: (x, z) => withinBoundary(x, z) && !!builtAt(x, z) });
+  const player = createPlayer({ camera, dom: canvas, heightAt: playerHeight, buildings: { grid: town.colliders.buildings }, obstacles: town.colliders.obstacles, canMove: (x, z) => withinBoundary(x, z) && !!builtAt(x, z) });
   playerRef = player;
-  player.go(spawn.x, spawn.z); player.look(centerData.spawn.yaw || 0, centerData.spawn.pitch ?? -0.08); scene.add(player.rig);
+  player.go(spawn.x, spawn.z); player.look(spawn.yaw || 0, spawn.pitch ?? -0.08); scene.add(player.rig);
   { // ?at=x,z (town metres) starts there instead; &face=x,z turns to look at that point
-    const q = new URLSearchParams(location.search), at = q.get('at')?.split(',').map(Number), face = q.get('face')?.split(',').map(Number);
-    if (at?.length >= 2 && at.every(Number.isFinite)) {
+    const face = params.get('face')?.split(',').map(Number);
+    if (at) {
       player.go(at[0], at[1]);
       if (face?.length >= 2 && face.every(Number.isFinite)) player.look(Math.atan2(-(face[0] - at[0]), -(face[1] - at[1])), -0.08);
     }
   }
-  if (centerData.spawn.title) {
-    $('arrive').innerHTML = '<b></b><i></i>'; $('arrive').firstChild.textContent = centerData.spawn.title;
-    $('arrive').lastChild.textContent = centerData.spawn.sub || ''; setTimeout(() => $('arrive').classList.add('gone'), 4500);
+  if (spawn.title) {
+    $('arrive').innerHTML = '<b></b><i></i>'; $('arrive').firstChild.textContent = spawn.title;
+    $('arrive').lastChild.textContent = spawn.sub || ''; setTimeout(() => $('arrive').classList.add('gone'), 4500);
   }
   createTouch({ canvas, look: player.turn, setMove: player.setMove, setSprint: player.setSprint, jump: player.jump, zoomBy: player.zoomBy });
   { let any = false; player.rig.traverse(o => { if (o.castShadow) any = true; }); if (!any) player.rig.traverse(o => { if (o.isMesh) o.castShadow = true; }); }
-  let shadows = null;
   shadows = createShadows({ renderer, scene, camera, sunDir: U.uSunDir.value, heightAt, dynamic: [player.rig], mobile });
-  // ---- scenery past the town line (town-ring.js): the neighbours' roads, buildings and trees, looked at, never walked (?ring=0: off)
-  const ring = createRing({ ring: params.get('ring') === '0' ? null : manifest.ring, base: 'data/tiles/weha-town/', heightAt, terrain: terrainData.terrain, farStep: mobile ? 100 : 50,
-    townTile: id => { const [ix, iz] = id.match(/x([+-]\d+)_z([+-]\d+)/).slice(1).map(Number); return manifestTiles.has(id) || tileCovered(rectOf(ix, iz)); },
-    treeR: ringTrees, styleTransform, mobile, shadows, range: tier.load, keep: tier.keep - tier.load });
-  scene.add(ring.group);
   const post = createPost({ renderer, scene, camera, mobile, before: () => shadows.render(player.pos) });
   const daylight = createDaylight(); // the sun, sky and lamps follow the real clock in West Hartford (?time=HH:MM pins it)
   const resize = () => { const w = innerWidth || 1280, h = innerHeight || 800; renderer.setSize(w, h); camera.aspect = w / h; camera.updateProjectionMatrix(); post.resize(w, h); };
   addEventListener('resize', resize); resize();
 
   // ---- the minimap: one bitmap per tile; labels and the full map from the loaded tiles' data
-  const minimap = createMinimap({ data: { buildings: [], paths: [], areas: [], center: manifest.center }, player, camera, mobile, tiles: true,
+  minimap = createMinimap({ data: { buildings: [], paths: [], areas: [], center: manifest.center }, player, camera, mobile, tiles: true,
     label: { x: centerOrigin[0] - 40, z: centerOrigin[1] - 40, text: 'W E S T   H A R T F O R D   C E N T E R' } });
   let mapKey = '';
   const refreshMapData = () => {
     const built = [...tiles.values()].filter(t => t.built), key = built.map(t => t.id).sort().join();
     if (key === mapKey) return; mapKey = key;
     const d = { buildings: [], paths: [], areas: [], center: manifest.center };
-    for (const T of built) { d.paths.push(...T.data.paths); d.areas.push(...T.data.areas); d.buildings.push(...(T.foot ?? (T.foot = footprints(T)))); }
+    for (const T of built) { d.paths.push(...T.data.paths); d.areas.push(...T.data.areas); d.buildings.push(...(T.foot ?? (T.foot = town.footprints(T)))); }
     minimap.setData(d, [boundaryBox[0] - 200, boundaryBox[1] - 200, boundaryBox[2] + 200, boundaryBox[3] + 200]);
   };
 
@@ -519,7 +618,7 @@ export async function runTownWorld({ canvas, bar }) {
   const updatePlace = t => {
     if (t - placeAt < 250) return; placeAt = t;
     const { x, z } = player.pos;
-    const b = buildingIndex.at(x, z).find(b => b.name && inside(b.rings, x, z));
+    const b = town.colliders.buildings.at(x, z).find(b => b.name && inside(b.rings, x, z));
     let best = null, bd = Infinity, here = null, small = Infinity;
     for (const T of tiles.values()) {
       const B = T.built; if (!B || distToRect(x, z, T.rect) > 40) continue;
@@ -533,72 +632,42 @@ export async function runTownWorld({ canvas, bar }) {
     const name = b?.name || best;
     setPlace(name || here || dist, name ? here || dist : here ? dist : '');
   };
+  town.on('loaded', () => {
+    refreshMapData();
+    $('credit').textContent = [...new Set(manifest.credits || [])].join(' · ');
+    bar(1, ''); $('loading').classList.add('done');
+    console.info('town: ready', JSON.stringify(stats.builds));
+  });
 
   // ---- the frame
-  let forceShadow = false;
-  let lastT = performance.now(), worst = 0;
-  const initial = new Set();
+  let lastT = performance.now();
   const frame = dt => {
     const now = performance.now(), gap = now - lastT; lastT = now;
-    if (loaded) { stats.frames.push(gap); if (stats.frames.length > 600) stats.frames.shift(); worst = Math.max(worst, gap); }
+    if (town.loaded) { stats.frames.push(gap); if (stats.frames.length > 600) stats.frames.shift(); stats.worst = Math.max(stats.worst, gap); }
     player.update(dt);
     const fc = window.toolkit?.freeCam; // debug: a free camera { pos: [x, y, z], at: [x, y, z] }
     if (fc) { camera.position.set(...fc.pos); camera.lookAt(...fc.at); }
-    const P = [performance.now()]; // per-part times of the slowest frame (debug: toolkit.town.stats.slow)
-    plan(player.pos.x, player.pos.z); P.push(performance.now());
-    const budget = !loaded ? 45 : document.body.classList.contains('in-game') ? tier.budget : 10; // (behind the title: more a frame)
-    pump(budget);
-    ring.plan(player.pos.x, player.pos.z); ring.pump(budget - (performance.now() - P[1])); P.push(performance.now()); // (the ring: what the town's builds leave)
-    grassClock.value += dt; poolClock.value += dt;
     daylight.update();
-    sky.update(camera.position); treeR.update(camera.position); ringTrees.update(camera.position); P.push(performance.now());
-    for (const T of tiles.values()) if (T.built) { T.built.streets.update?.(camera.position); T.built.grass.update(dt, player.pos, camera); }
-    P.push(performance.now());
-    landmarkRoot.visible = [...tiles.values()].some(T => T.built && hits(centerBox, T.rect));
-    if (lodJob && !loaded) { const t0 = performance.now(); while (performance.now() - t0 < 12) if (lodJob.next().done) { lodJob = null; break; } } // (during the loading screen)
-    for (const L of lmLods) L.update(camera, lodQ.on ? renderer.domElement.height : 0); // (toolkit.town.lodQ.on = false: full meshes)
+    town.update(dt, player.pos, { budget: document.body.classList.contains('in-game') ? tier.budget : 10 }); // (behind the title: more a frame)
+    const P = stats.parts; // per-part times of the slowest frame (debug: toolkit.town.stats.slow)
     updatePlace(now);
-    if (loaded) { refreshMapData(); minimap.update(); }
+    if (town.loaded) { refreshMapData(); minimap.update(); }
     P.push(performance.now());
     stats.cpuMs = performance.now() - now;
     if (forceShadow) shadows.info.force = true; // a tile came or went: redraw the sun map with it
     post.render(dt); P.push(performance.now());
-    if (loaded && P[6] - P[0] > 30) (stats.slow ||= []).push(['plan', 'pump', 'trees', 'tiles', 'hud', 'render'].map((k, i) => `${k} ${(P[i + 1] - P[i]).toFixed(1)}`).join(' ') + ` @${Math.round(player.pos.x)},${Math.round(player.pos.z)}`);
-    if (stats.trace && loaded) stats.trace.push({ gap: +gap.toFixed(1), parts: P.slice(1).map((p, i) => +(p - P[i]).toFixed(1)), log: stats.pumpLog?.join(', ') || '', // (plan, pump, trees, tiles, hud, render; steps > 1 ms)
-      prog: renderer.info.programs?.length, tex: renderer.info.memory.textures, x: Math.round(player.pos.x), z: Math.round(player.pos.z), bld: building?.T.id || '' });
+    if (town.loaded && P[6] - P[0] > 30) (stats.slow ||= []).push(['plan', 'pump', 'trees', 'tiles', 'hud', 'render'].map((k, i) => `${k} ${(P[i + 1] - P[i]).toFixed(1)}`).join(' ') + ` @${Math.round(player.pos.x)},${Math.round(player.pos.z)}`);
+    if (stats.trace && town.loaded) stats.trace.push({ gap: +gap.toFixed(1), parts: P.slice(1).map((p, i) => +(p - P[i]).toFixed(1)), log: stats.pumpLog?.join(', ') || '', // (plan, pump, trees, tiles, hud, render; steps > 1 ms)
+      prog: renderer.info.programs?.length, tex: renderer.info.memory.textures, x: Math.round(player.pos.x), z: Math.round(player.pos.z), bld: town.buildingId() });
     if (forceShadow) { shadows.info.force = false; forceShadow = false; }
-    if (!loaded) {
-      // the title waits for the tiles within tier.first of the start (the rest build behind the title and as you go)
-      if (!initial.size) for (const id of desired) if (distToRect(player.pos.x, player.pos.z, tileAt(id).rect) <= tier.first) initial.add(id);
-      const done = [...initial].filter(id => tiles.get(id)?.built || ['none', 'error'].includes(tiles.get(id)?.state)).length;
-      bar(0.1 + 0.9 * done / Math.max(1, initial.size), `Building West Hartford: ${done} of ${initial.size} tiles`);
-      if (done === initial.size && !lodJob) {
-        loaded = true; refreshMapData();
-        $('credit').textContent = [...new Set(manifest.credits || [])].join(' · ');
-        bar(1, ''); $('loading').classList.add('done');
-        console.info('town: ready', JSON.stringify(stats.builds));
-      }
-    }
   };
 
-  const tileStats = () => {
-    const built = [...tiles.values()].filter(t => t.built), f = stats.frames.slice().sort((a, b) => a - b);
-    return {
-      tiles: built.map(t => t.id), desired: desired.size, fetched: [...tiles.values()].filter(hasData).length, building: building?.T.id || null,
-      builds: stats.builds.slice(-12), phaseMaxMs: stats.phase, maxStepMs: +stats.maxStep.toFixed(1), maxStepAt: stats.maxStepAt, built: stats.built, disposed: stats.disposed,
-      frameP50: f.length ? +f[f.length >> 1].toFixed(1) : 0, frameP99: f.length ? +f[Math.floor(f.length * 0.99)].toFixed(1) : 0, worstFrame: +worst.toFixed(1),
-      estTextureMB: Math.round(built.reduce((s, t) => s + t.built.bytes, 0) / 1e6), estGeometryMB: Math.round(built.reduce((s, t) => s + t.built.geoBytes, 0) / 1e6),
-      cpuMs: +(stats.cpuMs || 0).toFixed(2), gl: { ...renderer.info.memory }, trees: treeR.stats.trees, tier: { ...tier, mobile },
-    };
-  };
-  const info = { name: 'weha-town', mode: 'streamed 1 km tiles, production pipeline', tier, manifestTiles: manifestTiles.size, landmarks: landmarkBuilt.stats, shadows: shadows.info };
+  const info = { name: 'weha-town', mode: 'streamed 1 km tiles, production pipeline', tier, manifestTiles: town.manifest.tiles.length, landmarks: town.landmarkStats, shadows: shadows.info };
   installDebug({ renderer, frame, player, heightAt, info });
   const tk = globalThis.toolkit;
-  tk.map = minimap; tk.shadows = shadows; tk.townStats = tileStats;
-  tk.town = { tiles, stats, tileStats, ring, ringTrees, lod: () => [...lmLods].map(L => L.stats), lodQ,
-    landmarks: () => [...tiles.values()].filter(T => T.built?.landmarks).flatMap(T => T.built.landmarks.stats.landmarks), resetFrames: () => { stats.frames.length = 0; worst = 0; stats.maxStep = 0; },
-    // resolves once every tile in the window is built (the frame loop must be running)
-    ready: (timeout = 60000) => new Promise(res => { const t0 = performance.now(); const poll = () => { const ok = [...desired].every(id => tiles.get(id)?.built || ['none', 'error'].includes(tiles.get(id)?.state)); if (ok || performance.now() - t0 > timeout) res(ok); else setTimeout(poll, 50); }; poll(); }) };
+  tk.map = minimap; tk.shadows = shadows; tk.townStats = town.tileStats;
+  tk.town = { tiles, stats, tileStats: town.tileStats, ring: town.ring, ringTrees: town.ringTrees, lod: town.lod, lodQ: town.lodQ, landmarks: town.landmarks,
+    resetFrames: () => { stats.frames.length = 0; stats.worst = 0; stats.maxStep = 0; }, ready: town.ready, api: town };
   console.info('town: runtime', info);
   if (params.get('nav') === '1') import('./nav-debug.js').then(m => m.showNav({ scene, heightAt })); // debug: the car graph (only then fetched)
   renderer.setAnimationLoop(t => { frame(Math.min(0.1, (t - (tk._last ?? t)) / 1000)); tk._last = t; });
