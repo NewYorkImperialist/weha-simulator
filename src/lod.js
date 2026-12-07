@@ -87,7 +87,7 @@ export function farLevels(meshes, { grid = LOD_GRID } = {}) {
   const list = meshes.filter(m => m.isMesh && !m.isInstancedMesh && !m.isSkinnedMesh).map(m => {
     if (!m.geometry.boundingSphere) m.geometry.computeBoundingSphere();
     m.userData.lodFull = m.geometry;
-    return { m, full: m.geometry, levels: null, tris: (m.geometry.index ? m.geometry.index.count : m.geometry.attributes.position.count) / 3 };
+    return { m, full: m.geometry, levels: null, cur: -1, tris: (m.geometry.index ? m.geometry.index.count : m.geometry.attributes.position.count) / 3 };
   }).filter(e => { if (e.tris > 2000) return true; delete e.m.userData.lodFull; return false; }); // (small batches are not worth a level)
   const c = new THREE.Vector3(), stats = { meshes: list.length, built: 0, buildMs: 0, savedTris: 0 };
   function* build(e) {
@@ -109,7 +109,11 @@ export function farLevels(meshes, { grid = LOD_GRID } = {}) {
         c.copy(s.center).applyMatrix4(e.m.matrixWorld);
         const d = c.distanceTo(camera.position) - s.radius * e.m.matrixWorld.getMaxScaleOnAxis();
         for (let k = grid.length - 1; k >= 0; k--) if (d > grid[k] * ppr) { want = k; break; }
+        // hysteresis: back to a finer level only 8 % inside the switch distance, so a camera bobbing (walking, the bike)
+        // right at a threshold does not flip a building's windows and trim on and off every few frames
+        if (e.cur > want && d > grid[e.cur] * ppr * 0.92) want = e.cur;
       }
+      e.cur = want;
       let geo = e.full;
       if (e.levels) for (let k = want; k >= 0; k--) if (e.levels[k]) { geo = e.levels[k]; break; }
       if (e.m.geometry !== geo) e.m.geometry = geo;
