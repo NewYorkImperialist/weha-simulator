@@ -662,3 +662,26 @@ User: "all of the parking lots dont look correct as if they would if they were o
   sheet-east.png, sheet-south.png, sheet-center.png.
 - Left: ct23/740269/0 (the second Cornerstone footprint, use unknown) is still not built; the C rows are massing plus kit
   detail, not individual facades.
+
+### 2026-12-07: generic houses by era and style, and lived-in lots (tier 2)
+- Decision (user, 2026-12-07): houses stay generated (no per-house work), but one generator upgrade so a 1920s colonial
+  street and a 1950s ranch street look different and no street reads as a row of identical boxes.
+- Data (94a3509): the tiles carry the assessor fields as compact codes (`yr`, `st`, `sty`, `wall`, `roofT`, `lu`, `pb`,
+  `u`, per-tile parcel group `pg`), written by tools/slim_town_tiles.py at the end of every export; tools/town_cama.py
+  now writes an anonymous lot number instead of the parcel id. Tiles 25.8 -> 23.0 MB, and no parcel ids are served.
+- Houses (src/house-lots.js plans each lot once, shared by buildings.js and the dressing): wall colours by finish and era
+  (pre-1940 white / cream / pale yellow / grey-blue / sage, post-war pale siding, 1970s+ stains and greys; mid-century
+  brick), brick lower storey on raised ranches, window proportions by style and era, attached garage doors on the
+  street side of a wing or at the end of a ranch / split-level front (none when the lot has a detached garage), a
+  one-storey wing on two-storey L / T houses, the half-level step of split levels, brick or concrete stoops, chimneys by
+  style (exterior end chimneys on colonials, central on old capes, on the gable away from the street).
+- Lots: driveways to the detached garage, the attached garage door or along the side of the house (side from the garage
+  or the 2023 aerial's paved patch), painted into the surface field with the paving; front walks (to the street, or to
+  the driveway on post-war lots), curbside mailboxes (most post-war lots, some older ones), foundation shrubs, and on
+  some lots a front hedge or post-and-rail fence. Walks, mailboxes, shrubs and fences are merged geometry per 500 m
+  chunk on one material, hidden past 340 m (phone 220 m). Landmarks are left out.
+- Checks: no console errors on `/` (desktop, phone) or `?data=weha`. Bench vs 94a3509's parent (same-browser A/B
+  medians): desktop -2.1 to +0.6 ms over 8 views (7 residential streets + spawn; noisy machine, 9-rep reruns +0.5,
+  -0.2, 0, +0.6), phone -0.1 to +0.3 ms; draw calls +3 to +8 desktop, +0 to +4 phone; triangles +1k to +41k. New build
+  steps (lots, dressing) at most 3 ms; buildings 15.8 ms vs 14.8 ms.
+- Left: fences are post-and-rail only (no pickets); driveways are asphalt only; corner lots take the nearest street.

@@ -185,7 +185,7 @@ export function* surfaceFieldSteps(data, field, renderer, styleTransform = null,
     for (const r of a.rings) for (let i = 0; i + 1 < r.length; i += 2) {
       const j = (i + 2) % r.length; stamp(pave, r[i], r[i + 1], r[j], r[j + 1], 0, 5);
     }
-    if ((++np & 15) === 0) yield 'r-paving';
+    if ((++np & 7) === 0) yield 'r-paving'; // (residential tiles: a few hundred paved patches and driveways)
   }
   // planted islands in a lot (tools/town_parking.py, k 'island'): cut out of the paving, their edges in its distance
   cx.globalCompositeOperation = 'destination-out';

@@ -7,19 +7,33 @@
 // townStyle() turns one record into a facade grammar: class (house, shop, brick block, civic), wall material and
 // colour from ext_wall (and style, year), storey height from stories, window rhythm, shutters, roof shape (CAMA
 // roof_struct for gable / hip / gambrel, lidar for pitch), roof colour from the 2023 imagery tamed to the palette,
-// and the extras the style implies (chimney, cape dormers, two-family stacked porches, colonial door portico).
+// and the extras the style implies (chimney, cape dormers, two-family stacked porches, colonial door portico, stoop).
 // Garages and sheds stay plain outbuildings, painted like the main house on their parcel.
 //
 // The tiles carry the assessor fields as compact codes (tools/slim_town_tiles.py): townRecord() decodes them once per
-// record into the names used here.
+// record into the names used here. Wall colours follow the finish and the era: painted clapboard before ~1940 is
+// mostly white, cream and pale yellow with grey-blue, sage and the odd barn red; post-war siding runs to pale greys,
+// beiges, soft blues and greens; houses from the 1970s on to stains, taupes and darker greys. Window proportions follow
+// the style (tall sashes on Victorians and old colonials, low wide windows on ranches).
 import * as THREE from 'three';
 import { palette } from './look.js';
 import { hash } from './geom.js';
 
 // wall finish codes, shared with the building shader (aExt.y = type + 10 * variant + 100 * mat + 1000 * door)
-export const MAT = { legacy: 0, clap: 1, brick: 2, stucco: 3, stone: 4, shingle: 5, tudor: 6, concrete: 7, glass: 8 };
+export const MAT = { legacy: 0, clap: 1, brick: 2, stucco: 3, stone: 4, shingle: 5, tudor: 6, concrete: 7, glass: 8, brickBase: 9 };
 
 // wall colours (sRGB) per finish. Painted wood is the default route's house palette.
+// painted clapboard by era (before 1940, 1940-1969, 1970 on), and vinyl / aluminium siding by era
+const WOOD_OLD = ['#ece8dc', '#ece8dc', '#e8e3d6', '#e8e3d6', '#efe6c8', '#e6dcc0', '#e8d9a0', '#dccfa0', '#9aa7b0', '#8b98a3',
+  '#a3ad8f', '#b0b89a', '#c2c3bd', '#7e4a42', '#5f6b5c', '#d6c7a8'];
+const WOOD_MID = ['#ece8dc', '#e8e3d6', '#e9dca6', '#e6dcc0', '#c9ccc6', '#b7c4cc', '#a3ad8f', '#c4cbb0', '#d6c7a8', '#9aa7b0'];
+const WOOD_NEW = ['#8b7a62', '#77705f', '#9a8f7a', '#a89c88', '#6f7c86', '#e8e3d6', '#c8b89a', '#8e9696', '#5d6a63'];
+const VINYL_OLD = ['#ece8dc', '#e9e5da', '#e8e3d6', '#efe6c8', '#e3d8b0', '#e8d9a0', '#cbc9bf', '#c8ced0', '#bcc3c0', '#cfd2c2',
+  '#9aa7b0', '#b0b89a'];
+const VINYL_MID = ['#e9e5da', '#e4dfd1', '#ddd3b8', '#d6cdb0', '#cbc9bf', '#c8ced0', '#b7c4cc', '#bcc3b0', '#e3d8b0', '#cfd2c2',
+  '#a9aa9c', '#b9b19c'];
+const VINYL_NEW = ['#e9e5da', '#d8ccb0', '#cdbfa3', '#b9b19c', '#a9aa9c', '#8e9696', '#bcc3c0', '#9c9483', '#c8ced0'];
+const BRICK_MID = ['#a8735a', '#9a6a55', '#b07a5e', '#8f5c4c', '#9c6452', '#b39079'];
 const VINYL = ['#e9e5da', '#e9e5da', '#e4dfd1', '#dcd3bb', '#d6cdb0', '#cbc9bf', '#bcc3c0', '#c8ced0', '#e3d8b0', '#cfd2c2',
   '#a9aa9c', '#b9b19c'];
 const VICTORIAN = ['#8f9a7a', '#b49a5a', '#7d6a7a', '#5f7480', '#c9b48a', '#e8e3d6', '#a3ad8f', '#7e4a42'];
@@ -32,22 +46,24 @@ const STONE = ['#a89f90', '#9b8f7d', '#b5ab98', '#8f8578'];
 const CONCRETE = ['#bdb6a8', '#c9c0ae', '#a9a49a', '#d2c8b2'];
 
 // per house style: shutter odds, chimney odds, default pitch range (lidar pitch wins), bay width, window width,
-// colonial symmetry, cape dormers, porch odds (levels from storeys for two-families), door portico odds
+// window height (fraction of the storey), colonial symmetry, cape dormers, porch odds (levels from storeys for
+// two-families), door portico odds, attached garage odds after 1945 (house-lots.js), foundation shrub odds
 const HOUSE = {
-  colonial:     { sh: 0.78, ch: 0.75, p: [32, 40], bay: [2.7, 3.2], ww: 0.95, sym: 1, dorm: 0, porch: 0.12, port: 0.4 },
-  cape:         { sh: 0.72, ch: 0.65, p: [40, 48], bay: [2.6, 3.0], ww: 0.9, sym: 1, dorm: 1, porch: 0, port: 0.25 },
-  ranch:        { sh: 0.45, ch: 0.5, p: [20, 27], bay: [3.2, 3.8], ww: 1.25, sym: 0, dorm: 0, porch: 0, port: 0 },
-  raised_ranch: { sh: 0.35, ch: 0.3, p: [20, 26], bay: [3.0, 3.5], ww: 1.2, sym: 0, dorm: 0, porch: 0, port: 0 },
-  split_level:  { sh: 0.4, ch: 0.4, p: [22, 28], bay: [3.0, 3.5], ww: 1.15, sym: 0, dorm: 0, porch: 0, port: 0 },
-  tudor:        { sh: 0, ch: 0.95, p: [45, 55], bay: [2.3, 2.7], ww: 0.85, sym: 0, dorm: 0, porch: 0, port: 0 },
-  victorian:    { sh: 0.5, ch: 0.7, p: [40, 50], bay: [2.3, 2.7], ww: 0.85, sym: 0, dorm: 0.3, porch: 0.9, port: 0 },
-  old_style:    { sh: 0.6, ch: 0.75, p: [36, 44], bay: [2.5, 2.9], ww: 0.9, sym: 1, dorm: 0, porch: 0.6, port: 0 },
-  cottage:      { sh: 0.6, ch: 0.5, p: [35, 42], bay: [2.5, 2.9], ww: 0.9, sym: 1, dorm: 0.3, porch: 0.35, port: 0 },
-  contemporary: { sh: 0, ch: 0.3, p: [18, 30], bay: [3.2, 3.8], ww: 1.5, sym: 0, dorm: 0, porch: 0, port: 0, plain: 1 },
-  multi_family: { sh: 0.4, ch: 0.4, p: [35, 42], bay: [2.5, 2.9], ww: 0.9, sym: 0, dorm: 0, porch: 0.75, port: 0 },
-  condo:        { sh: 0.3, ch: 0.2, p: [26, 34], bay: [2.8, 3.2], ww: 1.0, sym: 0, dorm: 0, porch: 0, port: 0 },
-  apartments:   { sh: 0.2, ch: 0.1, p: [24, 30], bay: [2.8, 3.2], ww: 1.0, sym: 0, dorm: 0, porch: 0, port: 0 },
+  colonial:     { sh: 0.78, ch: 0.75, p: [32, 40], bay: [2.7, 3.2], ww: 0.95, wh: 0.52, sym: 1, dorm: 0, porch: 0.22, port: 0.4, gar: 0.45, shrub: 0.65 },
+  cape:         { sh: 0.72, ch: 0.65, p: [40, 48], bay: [2.6, 3.0], ww: 0.9, wh: 0.5, sym: 1, dorm: 1, porch: 0.04, port: 0.25, gar: 0.3, shrub: 0.75 },
+  ranch:        { sh: 0.45, ch: 0.5, p: [20, 27], bay: [3.2, 3.8], ww: 1.25, wh: 0.42, sym: 0, dorm: 0, porch: 0, port: 0, gar: 0.6, shrub: 0.8 },
+  raised_ranch: { sh: 0.35, ch: 0.3, p: [20, 26], bay: [3.0, 3.5], ww: 1.2, wh: 0.44, sym: 0, dorm: 0, porch: 0, port: 0, gar: 0.75, shrub: 0.7 },
+  split_level:  { sh: 0.4, ch: 0.4, p: [22, 28], bay: [3.0, 3.5], ww: 1.15, wh: 0.44, sym: 0, dorm: 0, porch: 0, port: 0, gar: 0.7, shrub: 0.75 },
+  tudor:        { sh: 0, ch: 0.95, p: [45, 55], bay: [2.3, 2.7], ww: 0.85, wh: 0.48, sym: 0, dorm: 0, porch: 0, port: 0, gar: 0.15, shrub: 0.7 },
+  victorian:    { sh: 0.5, ch: 0.7, p: [40, 50], bay: [2.3, 2.7], ww: 0.85, wh: 0.58, sym: 0, dorm: 0.3, porch: 0.9, port: 0, gar: 0, shrub: 0.5 },
+  old_style:    { sh: 0.6, ch: 0.75, p: [36, 44], bay: [2.5, 2.9], ww: 0.9, wh: 0.54, sym: 1, dorm: 0, porch: 0.6, port: 0, gar: 0, shrub: 0.5 },
+  cottage:      { sh: 0.6, ch: 0.5, p: [35, 42], bay: [2.5, 2.9], ww: 0.9, wh: 0.5, sym: 1, dorm: 0.3, porch: 0.35, port: 0, gar: 0.2, shrub: 0.6 },
+  contemporary: { sh: 0, ch: 0.3, p: [18, 30], bay: [3.2, 3.8], ww: 1.5, wh: 0.5, sym: 0, dorm: 0, porch: 0, port: 0, plain: 1, gar: 0.7, shrub: 0.45 },
+  multi_family: { sh: 0.4, ch: 0.4, p: [35, 42], bay: [2.5, 2.9], ww: 0.9, wh: 0.54, sym: 0, dorm: 0, porch: 0.75, port: 0, gar: 0, shrub: 0.35 },
+  condo:        { sh: 0.3, ch: 0.2, p: [26, 34], bay: [2.8, 3.2], ww: 1.0, wh: 0.5, sym: 0, dorm: 0, porch: 0, port: 0, gar: 0, shrub: 0.4 },
+  apartments:   { sh: 0.2, ch: 0.1, p: [24, 30], bay: [2.8, 3.2], ww: 1.0, wh: 0.5, sym: 0, dorm: 0, porch: 0, port: 0, gar: 0, shrub: 0.3 },
 };
+export const houseTraits = style => HOUSE[style];
 const COMMERCIAL = new Set(['commercial', 'office', 'industrial']);
 const CIVIC = new Set(['school_civic', 'civic', 'religious']);
 const OUT = new Set(['garage', 'shed']);
@@ -105,19 +121,22 @@ export function roofColour(a, flat, j) {
 
 // Wall finish and colour for a house-like record.
 function wallFinish(a, style, seed) {
-  const ew = a.ext_wall, j = hash(seed + 'w'), y = a.year_built || 1950;
+  const ew = a.ext_wall, j = hash(seed + 'w'), y = a.year_built || 1950, era = y < 1940 ? 0 : y < 1970 ? 1 : 2;
   if (style === 'tudor' && ew !== 'vinyl_aluminum') return [MAT.tudor, pick(STUCCO, j)];
+  // raised ranches (and some split levels): a brick lower storey under the siding
+  if ((style === 'raised_ranch' || (style === 'split_level' && hash(seed + 'k') < 0.35)) && (ew === 'vinyl_aluminum' || ew === 'wood' || ew === 'fiber_cement'))
+    return [MAT.brickBase, pick(ew === 'vinyl_aluminum' ? [VINYL_OLD, VINYL_MID, VINYL_NEW][era] : [WOOD_OLD, WOOD_MID, WOOD_NEW][era], j)];
   switch (ew) {
-    case 'brick': return [MAT.brick, pick(BRICK, y < 1945 ? j * 0.7 : j)];
+    case 'brick': return [MAT.brick, y < 1945 ? pick(BRICK, j * 0.7) : pick(BRICK_MID, j)];
     case 'stone': return [MAT.stone, pick(STONE, j)];
     case 'stucco': case 'concrete': return [MAT.stucco, pick(STUCCO, j)];
     case 'wood_shingle': return [MAT.shingle, pick(CEDAR, j)];
     case 'asbestos_shingle': return [MAT.shingle, pick(ASBESTOS, j)];
-    case 'vinyl_aluminum': return [MAT.clap, pick(VINYL, j)];
+    case 'vinyl_aluminum': return [MAT.clap, pick([VINYL_OLD, VINYL_MID, VINYL_NEW][era], j)];
     default: // painted wood, fiber cement, unknown
       if (style === 'contemporary') return [MAT.clap, pick(STAIN, j)];
       if (style === 'victorian') return [MAT.clap, pick(VICTORIAN, j)];
-      return [MAT.clap, pick(palette.houseWalls, j)];
+      return [MAT.clap, pick([WOOD_OLD, WOOD_MID, WOOD_NEW][era], j)];
   }
 }
 
@@ -158,7 +177,7 @@ export function townStyle(a, b, A, ctx) {
   if (OUT.has(a.parcel_bldg) || (a.parcel_bldg === 'outbuilding' && !st)) {
     const main = a.lot ? ctx.mains.get(a.lot) : null;
     const [mat, col] = main ? (HOUSE[main.style] ? wallFinish(main, main.style, seed) : blockFinish(main, seed)) : [MAT.clap, pick(palette.houseWalls, hash(seed + 'w'))];
-    out.mat = mat === MAT.tudor ? MAT.stucco : mat === MAT.glass ? MAT.concrete : mat; out.wall = lit(col, jj('l'), 0.02);
+    out.mat = mat === MAT.tudor ? MAT.stucco : mat === MAT.glass ? MAT.concrete : mat === MAT.brickBase ? MAT.clap : mat; out.wall = lit(col, jj('l'), 0.02);
     out.variant = 8; out.shape = roofShape(a, b) ?? (A < 90 && b.roof !== 'flat' ? 'gabled' : null); out.pitch = 22 + jj('p') * 10;
     out.roofCol = roofColour(a, !out.shape, jj('r'));
     return out;
@@ -171,7 +190,9 @@ export function townStyle(a, b, A, ctx) {
     out.mat = mat; out.wall = lit(col, jj('l'), 0.025);
     const full = Math.max(1, Math.floor(stories + 0.05) || (h > 7.5 ? 2 : 1));
     out.full = full;
-    out.fh = 2.9; out.ww = H.ww; out.bay = lerp(H.bay, jj('b')); out.sym = H.sym; out.plain = H.plain || 0;
+    const yr = a.year_built || 1950;
+    out.fh = 2.9; out.ww = H.ww * (yr < 1930 ? 0.94 : yr >= 1965 ? 1.08 : 1); out.bay = lerp(H.bay, jj('b')); out.sym = H.sym; out.plain = H.plain || 0;
+    out.wh = Math.min(0.58, H.wh + (yr < 1930 ? 0.03 : 0)); out.yr = yr; out.style = st;
     out.variant = H.plain ? 7 : jj('s') < H.sh ? Math.floor(jj('S') * 4) : 9;
     out.shape = roofShape(a, b) ?? (b.roof === 'flat' ? null : 'gabled'); out.pitch = lerp(H.p, jj('p'));
     const old = (a.year_built || 1950) < 1990;
@@ -184,6 +205,8 @@ export function townStyle(a, b, A, ctx) {
     if (jj('o') < (two && st !== 'condo' && st !== 'apartments' ? Math.max(H.porch, 0.7) : H.porch * ((a.year_built || 1950) < 1930 ? 1.4 : 0.6)))
       out.porch = two ? Math.min(2, full) : 1;
     out.portico = !out.porch && jj('t') < H.port ? 1 : 0;
+    // everything else gets a stoop at the door: brick steps on the older and colonial-revival houses, concrete after
+    out.stoop = out.porch ? 0 : (yr < 1945 || st === 'colonial' || st === 'cape' || st === 'tudor') && jj('k') < 0.7 ? 2 : 1;
     out.roofCol = roofColour(a, out.shape === null, jj('r'));
     return out;
   }

@@ -19,10 +19,17 @@
 //   concrete) and colour, storeys, shutters, a front door on the street wall, chimneys, cape dormers, two-family
 //   stacked porches, door porticos, gambrel roofs, a main roof plus wing on L / T footprints, and the imagery roof
 //   colour. Footprints without those fields (the default route) are built exactly as before.
+// - Town houses take their lot plan from house-lots.js (the street side, roof parts, attached garage, split level,
+//   low wing), shared with the driveway and dressing so they agree: a garage door on the wing or at the end of the
+//   front wall, a one-storey wing on two-storey L / T houses, the half-level step of a split level, a brick or
+//   concrete stoop at the door, chimneys by style (exterior end chimneys on colonials, central ones on old capes) and
+//   window proportions by style and era (packed into aStyle.y: window width + 10 * height code).
 import * as THREE from 'three';
 import { U, LIGHT, FOG, palette } from './look.js';
 import { toPts, hash, area, inside, Grid } from './geom.js';
 import { townRecord, townStyle, roofColour } from './house-style.js';
+import { outward, obb, rectParts } from './footprint.js';
+import { lotContext, planFor } from './house-lots.js';
 
 const CHUNK_M = 250;
 const HOUSE = new Set(['house', 'detached', 'semidetached_house', 'terrace', 'bungalow', 'shed', 'garage', 'hut', 'cabin', 'farm', 'carport']);
@@ -66,10 +73,6 @@ const NO_STYLE = [3.6, 0, 1, 0], NO_EXT = [0, 0];
 const rgb = (hex, k = 1) => { const c = new THREE.Color(hex); return [c.r * k, c.g * k, c.b * k]; };
 const pick = (list, h) => list[Math.min(list.length - 1, Math.floor(h * list.length))];
 
-// Outward wall normal of edge a->b (outer rings are counter-clockwise in x/z, holes the other way; fetch_campus.py
-// orients them), so this points away from the solid for both.
-const outward = (a, b) => { const dx = b[0] - a[0], dz = b[1] - a[1], L = Math.hypot(dx, dz) || 1; return [dz / L, 0, -dx / L]; };
-
 // Miter-offset a ring by d metres toward its solid side.
 function inset(r, d) {
   return r.map((p, i) => {
@@ -105,63 +108,6 @@ function cap(B, rings, y, col) {
   const V = THREE.Vector2, contour = rings[0].map(p => new V(p[0], p[1])), holes = rings.slice(1).map(r => r.map(p => new V(p[0], p[1])));
   const all = [contour, ...holes].flat();
   for (const f of THREE.ShapeUtils.triangulateShape(contour, holes)) B.tri(f.map(i => [[all[i].x, y, all[i].y]]), [0, 1, 0], col);
-}
-
-// Minimum-area rectangle over the convex hull edges: [cx, cz, ux, uz (long axis), L, W].
-function obb(r) {
-  let best = null;
-  for (let i = 0; i < r.length; i++) {
-    const a = r[i], b = r[(i + 1) % r.length], L = Math.hypot(b[0] - a[0], b[1] - a[1]);
-    if (L < 0.5) continue;
-    const ux = (b[0] - a[0]) / L, uz = (b[1] - a[1]) / L;
-    let s0 = Infinity, s1 = -Infinity, t0 = Infinity, t1 = -Infinity;
-    for (const p of r) { const s = p[0] * ux + p[1] * uz, t = -p[0] * uz + p[1] * ux; s0 = Math.min(s0, s); s1 = Math.max(s1, s); t0 = Math.min(t0, t); t1 = Math.max(t1, t); }
-    if (!best || (s1 - s0) * (t1 - t0) < best.A) best = { A: (s1 - s0) * (t1 - t0), ux, uz, s: (s0 + s1) / 2, t: (t0 + t1) / 2, L: s1 - s0, W: t1 - t0 };
-  }
-  const { ux, uz, s, t } = best, cx = s * ux - t * uz, cz = s * uz + t * ux;
-  return best.L >= best.W ? [cx, cz, ux, uz, best.L, best.W, best.A] : [cx, cz, -uz, ux, best.W, best.L, best.A];
-}
-
-// The two largest rectangles inside a non-rectangular footprint, in its minimum-area rectangle's frame (scanline
-// fill of a grid of at most ~48 x 48 cells, then the largest rectangle under a histogram, twice). Each comes back in
-// obb()'s format, so an L- or T-shaped house gets a main roof and a cross-gabled wing instead of a flat-topped box.
-function rectParts(outer, box, minA) {
-  const [cx, cz, ux, uz, L0, W0] = box, c = Math.max(0.4, Math.max(L0, W0) / 48), nx = Math.ceil(L0 / c), ny = Math.ceil(W0 / c);
-  const S = p => (p[0] - cx) * ux + (p[1] - cz) * uz, Tt = p => -(p[0] - cx) * uz + (p[1] - cz) * ux;
-  const pts = outer.map(p => [S(p), Tt(p)]), occ = new Uint8Array(nx * ny);
-  for (let j = 0; j < ny; j++) { // scanline: crossings of the row's centre line, filled pairwise
-    const t = -W0 / 2 + (j + 0.5) * c, xs = [];
-    for (let i = 0; i < pts.length; i++) { const a = pts[i], b = pts[(i + 1) % pts.length];
-      if ((a[1] > t) !== (b[1] > t)) xs.push(a[0] + (t - a[1]) / (b[1] - a[1]) * (b[0] - a[0])); }
-    xs.sort((x, y) => x - y);
-    for (let k = 0; k + 1 < xs.length; k += 2) {
-      const i0 = Math.ceil((xs[k] + L0 / 2) / c - 0.5), i1 = Math.floor((xs[k + 1] + L0 / 2) / c - 0.5);
-      for (let i = Math.max(0, i0); i <= Math.min(nx - 1, i1); i++) occ[j * nx + i] = 1;
-    }
-  }
-  const out = [], hgt = new Int32Array(nx);
-  for (let pass = 0; pass < 2; pass++) {
-    let best = null; hgt.fill(0);
-    for (let j = 0; j < ny; j++) {
-      for (let i = 0; i < nx; i++) hgt[i] = occ[j * nx + i] ? hgt[i] + 1 : 0;
-      const st = [];
-      for (let i = 0; i <= nx; i++) { // largest rectangle under the histogram (stack)
-        const hh = i < nx ? hgt[i] : 0;
-        while (st.length && hgt[st[st.length - 1]] >= hh) {
-          const top = st.pop(), h = hgt[top], i0 = st.length ? st[st.length - 1] + 1 : 0, w = i - i0;
-          if (h && (!best || w * h > best.a)) best = { a: w * h, i0, i1: i, j0: j - h + 1, j1: j + 1 };
-        }
-        st.push(i);
-      }
-    }
-    if (!best || best.a * c * c < minA) break;
-    const { i0, i1, j0, j1 } = best;
-    for (let j = j0; j < j1; j++) for (let i = i0; i < i1; i++) occ[j * nx + i] = 0;
-    const s = -L0 / 2 + (i0 + i1) / 2 * c, t = -W0 / 2 + (j0 + j1) / 2 * c, l = (i1 - i0) * c, w = (j1 - j0) * c;
-    const px = cx + ux * s - uz * t, pz = cz + uz * s + ux * t;
-    out.push(l >= w ? [px, pz, ux, uz, l, w, l * w] : [px, pz, -uz, ux, w, l, l * w]);
-  }
-  return out;
 }
 
 // A planar quad (or triangle when c == d) with its normal from its corners, facing up (roofs, porch roofs).
@@ -216,10 +162,13 @@ function pitchedRoof(B, box, shape, eave, rise, wallCol, roofCol, base, code) {
   }
 }
 
-// A brick chimney on a house: a box through the roof near one gable end.
-function chimney(B, box, eave, rise, j) {
-  const [cx, cz, ux, uz, L0, W0] = box, s = (j > 0.5 ? 1 : -1) * (L0 / 2 - 0.6), t = (hash(j) - 0.5) * W0 * 0.3, hw = 0.45, hd = 0.35;
-  const y0 = eave, y1 = eave + rise + 0.9, col = rgb(pick(palette.brickWalls, hash(j * 7)), 0.95);
+// A brick chimney on a house: a box through the roof near one gable end ('end'), at the ridge's middle ('center', old
+// capes), a third of the way along ('mid', ranches), or outside the gable wall from the ground up ('ext', colonials).
+function chimney(B, box, eave, rise, j, pos = 'end', base = eave) {
+  const [cx, cz, ux, uz, L0, W0] = box, sg = j > 0.5 ? 1 : -1, ext = pos === 'ext';
+  const s = sg * (pos === 'center' ? 0 : pos === 'mid' ? L0 * 0.18 : ext ? L0 / 2 + 0.3 : L0 / 2 - 0.6);
+  const t = ext || pos === 'center' ? 0 : (hash(j) - 0.5) * W0 * 0.3, hw = ext ? 0.5 : 0.45, hd = ext ? 0.3 : 0.35;
+  const y0 = ext ? base - 0.3 : eave, y1 = eave + rise + 0.9, col = rgb(pick(palette.brickWalls, hash(j * 7)), 0.95);
   const P = (a, b) => [cx + ux * (s + a) - uz * (t + b), cz + uz * (s + a) + ux * (t + b)];
   const ring = [P(-hd, -hw), P(hd, -hw), P(hd, hw), P(-hd, hw)];
   if (area(ring) < 0) ring.reverse();
@@ -301,17 +250,34 @@ function portico(B, a, b, u, base, roofCol) {
   B.quad([P(-hw, d, y1 - 0.25)], [P(hw, d, y1 - 0.25)], [P(hw, d, y1)], [P(-hw, d, y1)], n, white); // entablature
 }
 
-// Direction from (x, z) to the nearest street (roads at least 6 m wide, within 45 m), and its distance.
-function towardStreet(grid, x, z) {
-  let best = null, bd = 45 * 45;
-  for (let i = -1; i <= 1; i++) for (let k = -1; k <= 1; k++) for (const [ax, az, bx, bz, hw] of grid.at(x + i * 32, z + k * 32)) {
-    const dx = bx - ax, dz = bz - az, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1)));
-    const px = ax + dx * t - x, pz = az + dz * t - z, d2 = px * px + pz * pz;
-    if (d2 < bd) { bd = d2; best = [px, pz, hw]; }
+// A stoop at the door at u along wall a->b: a landing and one step down, hw half wide.
+const STOOP = { brick: rgb('#8a4b3e'), concrete: rgb('#b5b0a6') };
+function stoop(B, a, b, u, hw, foot, base, col) {
+  const L = Math.hypot(b[0] - a[0], b[1] - a[1]), ex = (b[0] - a[0]) / L, ez = (b[1] - a[1]) / L, n = outward(a, b);
+  const P = (s, t, y) => [[a[0] + ex * (u + s) + n[0] * t, y, a[1] + ez * (u + s) + n[2] * t]], dark = col.map(c => c * 0.88);
+  for (const [s0, d, y] of [[hw, 1.15, base + 0.42], [hw + 0.25, 1.55, base + 0.2]]) {
+    B.quad(P(-s0, 0, y), P(s0, 0, y), P(s0, d, y), P(-s0, d, y), [0, 1, 0], col);
+    B.quad(P(-s0, d, foot), P(s0, d, foot), P(s0, d, y), P(-s0, d, y), n, dark);
+    B.quad(P(s0, 0, foot), P(s0, d, foot), P(s0, d, y), P(s0, 0, y), [ex, 0, ez], dark);
+    B.quad(P(-s0, d, foot), P(-s0, 0, foot), P(-s0, 0, y), P(-s0, d, y), [-ex, 0, -ez], dark);
   }
-  if (!best) return null;
-  const d = Math.sqrt(bd) || 1;
-  return { dx: best[0] / d, dz: best[1] / d, dist: d - best[2] };
+}
+
+// An attached garage door (house-lots.js plan.garage): a panel just proud of the wall, drawn by the shader (type 6:
+// four panel courses, a white casing). Its colour is the vertex colour.
+const GDOOR = ['#ece8df', '#ece8df', '#ece8df', '#e6e1d6', '#d8ccb4', '#d8ccb4', '#6b5544', '#4a4b4f'].map(h => rgb(h));
+// Above it, a plain siding header up to the ground floor's window heads (hTop above the pad) hides the windows the
+// wall would draw behind the door.
+function garageDoor(B, g, foot, base, col, wall, code, hTop) {
+  const ex = (g.q[0] - g.p[0]) / g.L, ez = (g.q[1] - g.p[1]) / g.L, o = 0.05, top = 2.2;
+  const P = (u, oo = o) => [g.p[0] + ex * u + g.nx * oo, g.p[1] + ez * u + g.nz * oo], a = P(g.u0), b = P(g.u1), w = g.u1 - g.u0, n = [g.nx, 0, g.nz];
+  B.quad([[a[0], foot, a[1]], [0, foot - base]], [[b[0], foot, b[1]], [w, foot - base]], [[b[0], base + top, b[1]], [w, top]], [[a[0], base + top, a[1]], [0, top]],
+    n, col, [top, 1], [2.9, 0, 1, w], [w, 6]);
+  if (hTop > top + 0.05) {
+    const c = P(g.u0 - 0.35, 0.04), d = P(g.u1 + 0.35, 0.04);
+    B.quad([[c[0], base + top, c[1]], [0, top]], [[d[0], base + top, d[1]], [w + 0.7, top]], [[d[0], base + hTop, d[1]], [w + 0.7, hTop]], [[c[0], base + hTop, c[1]], [0, hTop]],
+      n, wall, [1e4, 2], NO_STYLE, [1e4, code % 1000]);
+  }
 }
 
 // Distance from any outline point to the nearest main-road segment (only asked for buildings in the core).
@@ -350,17 +316,9 @@ export function* buildingsSteps(data, heightAt, skip = new Set(), styleTransform
   const count = {};
   const segs = [];
   for (const p of data.paths) if (p.k === 'road' && p.w >= 10) for (let i = 0; i + 3 < p.p.length; i += 2) segs.push([p.p[i], p.p[i + 1], p.p[i + 2], p.p[i + 3], p.w / 2]);
-  // town records (assessor + imagery fields): the main building of each parcel, and the streets, for orientation
-  const mains = new Map();
-  let streets = null;
-  for (const b of data.buildings) { const a = townRecord(b); if (a?.parcel_bldg === 'main' && a.lot) mains.set(a.lot, a); }
-  if (data.buildings.some(townRecord)) {
-    streets = new Grid(32);
-    for (const p of data.paths) if (p.k === 'road' && p.w >= 6) for (let i = 0; i + 3 < p.p.length; i += 2) {
-      const [ax, az, bx, bz] = [p.p[i], p.p[i + 1], p.p[i + 2], p.p[i + 3]];
-      streets.add([ax, az, bx, bz, p.w / 2], Math.min(ax, bx), Math.min(az, bz), Math.max(ax, bx), Math.max(az, bz));
-    }
-  }
+  // town records (assessor + imagery fields): each footprint's lot plan (house-lots.js; opts.lots: the context the
+  // streamed town planned the tile's lots in, so the driveways painted before this agree with the houses)
+  let lotCtx = opts.lots || null;
   for (const b of data.buildings) {
     if ((++nb & 31) === 0) yield;
     const rings = b.rings.map(toPts), outer = rings[0];
@@ -387,8 +345,8 @@ export function* buildingsSteps(data, heightAt, skip = new Set(), styleTransform
     const stylePoint = styleTransform ? styleTransform((x0 + x1) / 2, (z0 + z1) / 2) : [(x0 + x1) / 2, (z0 + z1) / 2];
     const core = inside([CORE], stylePoint[0], stylePoint[1]);
     const front = core && nearRoad(outer, segs) < 14;
-    const a = townRecord(b), toStreet = a ? towardStreet(streets, (x0 + x1) / 2, (z0 + z1) / 2) : null;
-    const S = a ? townStyle(a, b, A, { mains, front: toStreet && toStreet.dist < 22 - Math.min(x1 - x0, z1 - z0) / 2 }) : null;
+    const a = townRecord(b), P = a ? planFor(b, lotCtx ??= lotContext(data.buildings, data.paths)) : null;
+    const toStreet = P ? P.toStreet : null, S = P ? P.S : null;
     const cls = S ? S.cls : classify(b, A, core, front, j);
     count[cls] = (count[cls] ?? 0) + 1;
     const lit = (hex, d = 0.05) => { const c = new THREE.Color(hex), h = {}; c.getHSL(h); return c.setHSL(h.h, h.s, h.l + (j - 0.5) * 2 * d).toArray(); };
@@ -427,25 +385,16 @@ export function* buildingsSteps(data, heightAt, skip = new Set(), styleTransform
       if (shape) roofCol = rgb(pick(palette.houseRoofs, j3), 0.92 + j * 0.16);
     }
     if (a && !S) { const rc = roofColour(a, !shape, j3); if (rc) roofCol = rc; } // unstyled town record: the imagery roof
-    const style = [fh, ww, bay, 0], code = type + 10 * variant + 100 * mat;
+    const style = [fh, S?.wh ? ww + 10 * Math.round((S.wh - 0.38) / 0.02) : ww, bay, 0], code = type + 10 * variant + 100 * mat;
 
-    let box = shape ? obb(outer) : null;
-    let pitched = box && rings.length === 1 && A / box[6] > 0.72, parts = null;
     const house = S && type === T.house && variant !== 8; // a town house: storeys, front door, extras
-    if (house && box && !pitched && rings.length === 1 && A < 900) { // L / T shapes: main block plus one wing
-      parts = rectParts(outer, box, Math.max(20, A * 0.12));
-      if (parts.length && parts[0][6] > A * 0.4) { box = parts[0]; pitched = true; } else parts = null;
+    let box, pitched, parts = null;
+    if (P && P.box !== undefined) ({ box, pitched, parts } = P); // the lot plan (house-lots.js) made these for houses
+    else {
+      box = shape ? obb(outer) : null;
+      pitched = box && rings.length === 1 && A / box[6] > 0.72;
     }
-    let frontEdge = -1, eaveY = top;
-    if (house && toStreet && rings.length === 1) { // the wall that faces the street gets the door (and porch)
-      let bestS = -Infinity;
-      for (let i = 0; i < outer.length; i++) {
-        const p = outer[i], q = outer[(i + 1) % outer.length], L = Math.hypot(q[0] - p[0], q[1] - p[1]);
-        if (L < 2.5) continue;
-        const n = outward(p, q), sc = n[0] * toStreet.dx + n[2] * toStreet.dz + 0.02 * Math.min(L, 12);
-        if (sc > bestS) { bestS = sc; frontEdge = i; }
-      }
-    }
+    let frontEdge = P?.front ?? -1, eaveY = top; // the wall that faces the street gets the door (and porch)
     if (pitched) {
       if (b.pitch > 5 && b.pitch < 70) pitch = b.pitch; // a measured pitch wins (the streamed town: CT 3D Buildings)
       let rise = Math.min(box[5] / 2 * Math.tan(THREE.MathUtils.degToRad(pitch)), b.h * 0.45);
@@ -457,17 +406,45 @@ export function* buildingsSteps(data, heightAt, skip = new Set(), styleTransform
         style[0] = Math.min(3.4, Math.max(2.5, (b.h - rise - 0.35) / full));
       }
       const eave = eaveY = top - rise;
-      for (const r of rings) walls(B, r, foot, eave, base, eave - base, wall, variant === 8 ? 2 : 1, style, code, frontEdge, !S || S.sym);
-      pitchedRoof(B, box, shape, eave, rise, wall, roofCol, base, code);
-      if (parts) { // the rest of an L / T: a flat deck at the eave, the wing under its own (lower) roof
-        cap(B, rings, eave - 0.02, roofCol);
-        for (const w of parts.slice(1)) pitchedRoof(B, w, shape === 'hipped' ? 'hipped' : 'gabled', eave,
-          Math.min(rise, w[5] / 2 * Math.tan(THREE.MathUtils.degToRad(Math.min(pitch, 45)))), wall, roofCol, base, code);
+      // a lower eave: the one-storey wing of a two-storey L / T, or the low half of a split level (house-lots.js)
+      let low = null, mainBox = box;
+      if (house && P.lowWing && parts) low = { eave: Math.max(base + 2.6, Math.min(eave - 1.2, base + style[0] + 0.3)), upper: parts[0] };
+      else if (house && P.split && shape !== 'gambrel' && eave - base > 3.9) {
+        const [cx, cz, ux, uz, L0, W0] = box, f = P.split.f, sg = P.split.s, oA = sg * L0 * (1 - f) / 2, oB = -sg * L0 * f / 2;
+        mainBox = [cx + ux * oA, cz + uz * oA, ux, uz, L0 * f, W0, L0 * f * W0];
+        low = { eave: eave - 1.4, upper: mainBox, lowBox: [cx + ux * oB, cz + uz * oB, ux, uz, L0 * (1 - f), W0, L0 * (1 - f) * W0] };
       }
-      if (type === T.house && variant !== 8 && A > 60 && (S ? S.chimney : hash(b.id + 'h') < 0.6)) chimney(B, box, eave, rise, j);
+      if (low) {
+        const [cx, cz, ux, uz, L0, W0] = low.upper, c = (s, t) => [cx + ux * s - uz * t, cz + uz * s + ux * t];
+        const ring = [c(-L0 / 2, -W0 / 2), c(L0 / 2, -W0 / 2), c(L0 / 2, W0 / 2), c(-L0 / 2, W0 / 2)];
+        if (area(ring) < 0) ring.reverse();
+        for (const r of rings) walls(B, r, foot, low.eave, base, low.eave - base, wall, 1, style, code, frontEdge, S.sym);
+        walls(B, ring, low.eave - 0.02, eave, base, eave - base, wall, 1, style, code, -1, S.sym);
+        cap(B, rings, low.eave - 0.02, roofCol);
+        pitchedRoof(B, mainBox, shape, eave, rise, wall, roofCol, base, code);
+        if (low.lowBox) pitchedRoof(B, low.lowBox, shape, low.eave, rise, wall, roofCol, base, code);
+        for (const w of parts ? parts.slice(1) : []) pitchedRoof(B, w, shape === 'hipped' ? 'hipped' : 'gabled', low.eave,
+          Math.min(rise, w[5] / 2 * Math.tan(THREE.MathUtils.degToRad(Math.min(pitch, 40)))), wall, roofCol, base, code);
+      } else {
+        for (const r of rings) walls(B, r, foot, eave, base, eave - base, wall, variant === 8 ? 2 : 1, style, code, frontEdge, !S || S.sym);
+        pitchedRoof(B, box, shape, eave, rise, wall, roofCol, base, code);
+        if (parts) { // the rest of an L / T: a flat deck at the eave, the wing under its own (lower) roof
+          cap(B, rings, eave - 0.02, roofCol);
+          for (const w of parts.slice(1)) pitchedRoof(B, w, shape === 'hipped' ? 'hipped' : 'gabled', eave,
+            Math.min(rise, w[5] / 2 * Math.tan(THREE.MathUtils.degToRad(Math.min(pitch, 45)))), wall, roofCol, base, code);
+        }
+      }
+      if (type === T.house && variant !== 8 && A > 60 && (S ? S.chimney : hash(b.id + 'h') < 0.6)) {
+        const st = S?.style, yr = S?.yr || 1950, jc = hash(b.id + 'cp');
+        const pos = !S ? 'end' : st === 'colonial' ? (jc < 0.5 ? 'ext' : 'end') : st === 'cape' ? (yr < 1900 ? 'center' : jc < 0.4 ? 'ext' : 'end')
+          : st === 'tudor' ? (jc < 0.6 ? 'ext' : 'end') : /ranch|split|contemporary/.test(st || '') ? 'mid' : 'end';
+        // (an end chimney goes on the gable end away from the street when a gable faces it)
+        const ax = toStreet ? mainBox[2] * toStreet.dx + mainBox[3] * toStreet.dz : 0, jj = Math.abs(ax) > 0.5 ? (ax > 0 ? 0.2 : 0.8) : j;
+        chimney(B, mainBox, eave, rise, jj, shape === 'hipped' && pos === 'ext' ? 'end' : pos, base);
+      }
       if (house && S.dormers && toStreet && shape !== 'gambrel') { // on the slope facing the street
-        const g = -box[3] * toStreet.dx + box[2] * toStreet.dz >= 0 ? 1 : -1;
-        dormers(B, box, shape, g, eave, rise, wall, roofCol, base, T.house + 90 + 100 * mat);
+        const g = -mainBox[3] * toStreet.dx + mainBox[2] * toStreet.dz >= 0 ? 1 : -1;
+        dormers(B, mainBox, shape, g, eave, rise, wall, roofCol, base, T.house + 90 + 100 * (mat === 9 ? 1 : mat));
       }
     } else if (house) {
       style[0] = Math.min(3.4, Math.max(2.5, (b.h - 0.4) / (S.full || 1)));
@@ -485,13 +462,21 @@ export function* buildingsSteps(data, heightAt, skip = new Set(), styleTransform
       for (const r of rings) walls(B, r, foot, top, base, top - base, wall, variant === 8 ? 2 : 1, style, code);
       cap(B, rings, top, roofCol);
     }
-    if (house && frontEdge >= 0 && (S.porch || S.portico)) { // porch or door portico on the street wall
+    if (house && frontEdge >= 0) { // porch, door portico or stoop on the street wall
       const p = outer[frontEdge], q = outer[(frontEdge + 1) % outer.length], L = Math.hypot(q[0] - p[0], q[1] - p[1]);
       const fh2 = style[0], nb = bays(L, bay, code, S.sym), uDoor = (L - nb * bay) / 2 + (Math.floor(nb / 2) + 0.5) * bay;
       if (S.porch && L >= 5 && eaveY - base > fh2 + 0.3) {
         const lv = S.porch > 1 && eaveY - base > 2 * fh2 + 0.3 ? 2 : 1, w = lv > 1 ? L - 0.3 : Math.max(3.5, L * 0.7);
         porch(B, p, q, (L - w) / 2, (L + w) / 2, 2.4, lv, foot, base, fh2, roofCol);
-      } else if (S.portico && nb >= 1 && eaveY - base > 3.6) portico(B, p, q, uDoor, base, roofCol);
+      } else {
+        const port = S.portico && nb >= 1 && eaveY - base > 3.6;
+        if (port) portico(B, p, q, uDoor, base, roofCol);
+        if (nb >= 1 && (S.stoop || port)) stoop(B, p, q, uDoor, port ? 1.15 : 0.95, foot, base, S.stoop === 2 ? STOOP.brick : STOOP.concrete);
+      }
+    }
+    if (house && P.garage) {
+      const fh2 = style[0], whf = S.wh || 0.5, hTop = Math.min(fh2 * (0.32 + whf) + 0.15, (P.lowWing && P.garage.kind === 'wing' ? eaveY - 1.2 : eaveY) - base - 0.3);
+      garageDoor(B, P.garage, foot, base, GDOOR[Math.floor(P.garage.col * GDOOR.length)], wall, code, hTop);
     }
   }
 
@@ -566,16 +551,23 @@ function buildingMaterial() {
           float detail = 1.0 - smoothstep(0.12, 0.5, fw);                 // fade fine lines out with distance
           if (garage) detail = 1.0 - smoothstep(0.4, 1.2, fw);           // deck slots are big: keep them further
           vec3 trim = house || civic ? uPaint : uTrim;
-          float fh = vStyle.x, ww = vStyle.y, bay = vStyle.z, span = vStyle.w;
+          float fh = vStyle.x, ww = mod(vStyle.y, 10.0), whq = floor(vStyle.y / 10.0), bay = vStyle.z, span = vStyle.w;
           float inSpan = step(0.0, u) * step(u, span);
+          if (abs(type - 6.0) < 0.5) {                                     // garage door: four panel courses, panel joints, casing
+            float cb = min(fract(v / 0.535), 1.0 - fract(v / 0.535)) * 0.535, pb = min(fract(u / 0.6), 1.0 - fract(u / 0.6)) * 0.6;
+            col *= 1.0 - detail * (0.22 * (1.0 - smoothstep(0.012, 0.012 + fv, cb)) + 0.07 * (1.0 - smoothstep(0.01, 0.01 + fw, pb)));
+            col = mix(col, uPaint, 1.0 - smoothstep(0.09 - fw, 0.09 + fw, min(min(u, span - u), top - v)));
+          } else {
+          bool brickBase = mat > 8.5 && v < fh * 0.92;                     // raised ranch: brick lower storey, siding above
           if (house) {
-            if (mat < 1.5) {
+            if (brickBase) col = brickWall(vec3(0.30, 0.11, 0.075), u, v, fw, fv);
+            else if (mat < 1.5 || mat > 8.5) {
               // clapboard: 0.2 m courses; each board darkens toward its top, tucked under the lap of the one above
               float cb = fract(v / 0.2), k = 1.0 - smoothstep(0.012, 0.05, fv);
               col *= 1.0 - k * (0.035 * cb + 0.09 * smoothstep(0.8, 1.0, cb));
             } else col = finish(col, mat, u, v, fw, fv, fh, top, detail);
             float dc = min(u - (span - vExt.x), vExt.x - u);              // corner boards (wood sidings only)
-            if (mat < 1.5 || abs(mat - 5.0) < 0.5) col = mix(col, trim, 1.0 - smoothstep(0.16 - fw, 0.16 + fw, dc));
+            if (!brickBase && (mat < 1.5 || abs(mat - 5.0) < 0.5 || mat > 8.5)) col = mix(col, trim, 1.0 - smoothstep(0.16 - fw, 0.16 + fw, dc));
             col = mix(col, trim, smoothstep(top - 0.24 - fw, top - 0.24 + fw, v) * step(kind, 1.5)); // eave frieze board
           }
           else if (mat > 6.5 && mat < 7.5) col = finish(col, mat, u, v, fw, fv, fh, top, detail);
@@ -587,7 +579,7 @@ function buildingMaterial() {
             float lines = civic || house ? 0.0 : 0.07;
             col *= 1.0 - lines * detail * step(0.5, fl) * (1.0 - smoothstep(0.05, 0.05 + fw, abs(fy - 0.06))); // floor lines
             float cx = (fract(u / bay) - 0.5) * bay;
-            float wh = fh * (civic ? 0.6 : house ? 0.5 : 0.52), sill = fh * (civic ? 0.22 : house ? 0.32 : 0.3);
+            float wh = fh * (whq > 0.5 ? 0.38 + 0.02 * whq : civic ? 0.6 : house ? 0.5 : 0.52), sill = fh * (civic ? 0.22 : house ? 0.32 : 0.3);
             float on = inSpan * step(0.6, v) * step(sf + 0.3, v) * step(sf + fl * fh + sill + wh, top - (house ? 0.4 : 0.85)) * (garage ? 0.0 : 1.0); // whole windows only
             // the average a distant facade reads as: glass coverage, deck openings, storefront glass
             float cover = garage ? inSpan * step(1.0, v) * step(v, top - 1.2) * (fh - 1.6) / fh : shop && v < sf ? 0.5 * inSpan : on * ww * wh / (bay * fh);
@@ -638,6 +630,7 @@ function buildingMaterial() {
               near = mix(near, uFrame * 0.55 + col * 0.12 * smoothstep(1.05, fh, fy), open);  // dark deck interior
               col = mix(far, near, detail);
             } else col = far;
+          }
           }
           if (abs(n.y) < 0.5) col *= mix(0.82, 1.0, smoothstep(-0.2, 1.2, v)); // contact darkening at the wall base
         } else if (n.y > 0.2 && n.y < 0.97) {                             // asphalt shingle courses on pitched roofs

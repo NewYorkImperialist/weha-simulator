@@ -30,6 +30,7 @@ import * as THREE from 'three';
 import { makeLatticeField, buildTerrainTile, buildFarTerrain } from './terrain.js';
 import { paintGroundSteps, LITTER_REACH } from './ground.js';
 import { buildingsSteps } from './buildings.js';
+import { lotPlansSteps, lotDressingSteps } from './house-lots.js';
 import { placeTreesSteps, createTreeRenderer } from './trees.js';
 import { streetsSteps } from './streets.js';
 import { surfaceFieldSteps } from './roads.js';
@@ -169,7 +170,7 @@ export async function runTownWorld({ canvas, bar }) {
     for (const k of ['roads', 'crossings', 'sidewalks']) s[k] = (s[k] || []).map(r => (Array.isArray(r) ? { p: r, box: flatBox(r) } : { ...r, box: flatBox(r.p) }));
     s.nodes = s.nodes || {};
     for (const b of raw.osm_buildings || []) semanticByOsm.set(b.id, b);
-    for (const b of d.rawBuildings) if (b.pg) b.lot = `${T.id}/${b.pg}`; // (footprints on one parcel: house-style.js)
+    for (const b of d.rawBuildings) if (b.pg) b.lot = `${T.id}/${b.pg}`; // (footprints on one parcel: house-style.js, house-lots.js)
     T.osm = raw.osm_buildings || [];
     T.data = d;
   };
@@ -238,13 +239,18 @@ export async function runTownWorld({ canvas, bar }) {
     const A = assemble(T);
     yield;
     const fieldRect = { x0: x0 - MARGIN, z0: z0 - MARGIN, W: x1 - x0 + 2 * MARGIN, D: z1 - z0 + 2 * MARGIN };
+    // house lots (house-lots.js): every house the surface sees is planned once (cached per record, so both sides of
+    // a seam agree); the driveways are painted with the paving, the front walks keep the grass off
+    phase = 'lots';
+    const lots = yield* lotPlansSteps(A.maskB, A.paths, A.areas, [x0 - MARGIN, z0 - MARGIN, x1 + MARGIN, z1 + MARGIN], b => !!LANDMARKS[b.id]);
+    const paved = lots.drives.length ? A.areas.concat(lots.drives) : A.areas;
     phase = 'surface';
-    const surface = yield* surfaceFieldSteps({ paths: A.paths, areas: A.areas, buildings: A.maskB }, fieldRect, renderer, styleTransform, { local: true, splitCore: true });
+    const surface = yield* surfaceFieldSteps({ paths: A.paths, areas: paved, buildings: A.maskB }, fieldRect, renderer, styleTransform, { local: true, splitCore: true });
     const tileField = { x0, z0, W: x1 - x0, D: z1 - z0, paintScale: tier.paint, heightAt, styleTransform };
     phase = 'ground';
     const ground = yield* paintGroundSteps({ areas: A.padAreas.length ? A.areas.concat(A.padAreas) : A.areas, paths: A.paths }, tileField, renderer, { surface, world: true, seed });
     phase = 'buildings';
-    const buildings = yield* buildingsSteps({ buildings: A.own, paths: A.paths }, heightAt, { has: id => !!LANDMARKS[id] }, styleTransform, { material: true, chunk: 500 }); // (ids registered at any time)
+    const buildings = yield* buildingsSteps({ buildings: A.own, paths: A.paths }, heightAt, { has: id => !!LANDMARKS[id] }, styleTransform, { material: true, chunk: 500, lots: lots.ctx }); // (ids registered at any time)
     // hand-built landmarks outside the Center (src/landmarks LANDMARKS, keyed by OSM id or CT id): built here per tile,
     // batched per tile; the footprint keeps its collision record. A builder that fails falls back to the extrusion.
     phase = 'landmarks';
@@ -287,6 +293,9 @@ export async function runTownWorld({ canvas, bar }) {
     ground.release();
     phase = 'streets';
     const streets = yield* streetsSteps({ data: { paths: A.paths }, heightAt, buildings: masks, mobile, streetData: A.streets, surface, rect, origin: centerOrigin, quiet: true, material: streetMat, lots: T.data.parking });
+    phase = 'dressing'; // front walks, mailboxes, shrubs and fences of the tile's own houses (house-lots.js), with the street furniture
+    const dress = yield* lotDressingSteps(A.own.filter(b => b.ct && !LANDMARKS[b.id]), heightAt, { mobile });
+    if (dress.group.children.length) { streets.group.add(dress.group); const su = streets.update; streets.update = cam => { su?.(cam); dress.update(cam); }; }
     phase = 'bridges';
     const bridges = buildBridges({ bridges: T.data.paths.filter(p => p.b), paths: A.paths, heightAt, material: streetMat });
     const centerTile = hits(centerBox, rect);
@@ -299,7 +308,7 @@ export async function runTownWorld({ canvas, bar }) {
     phase = 'grass';
     let tileLow = centerTile ? lowTris : null;
     if (tileLm) { const t = landmarkLowTris(tileLm.group, heightAt); tileLow = tileLow ? Float32Array.from([...tileLow, ...t]) : t; }
-    const grass = yield* grassSteps({ data: { buildings: A.maskB, areas: A.areas }, field: { ...tileField, heightAt }, ground, mobile, rect, lowTris: tileLow, clock: grassClock, lazy: true, quiet: true });
+    const grass = yield* grassSteps({ data: { buildings: A.maskB, areas: lots.walks.length ? paved.concat(lots.walks) : paved }, field: { ...tileField, heightAt }, ground, mobile, rect, lowTris: tileLow, clock: grassClock, lazy: true, quiet: true });
     yield;
     phase = 'upload'; renderer.initTexture(ground.texture); yield;
     renderer.initTexture(surface.tex); yield;
