@@ -176,9 +176,12 @@ export function northMain15(ctx) {
     for (let y = H - 1.2; y < H - 0.1; y += 0.5) e.box(-0.2, e.len + 0.2, y, y + 0.2, -0.1, 0.38, ST);   // striped parapet
     // the Regus door: the bay at the south end of the North Main front
     if (e.street > 0.8) {
-      const south = e.at(0, 0)[1] > e.at(e.len, 0)[1] ? bw * 0.5 : e.len - bw * 0.5;
-      e.box(south - 1.1, south + 1.1, g + 0.4, g + 2.6, 0.12, 0.17, '#262a30');
-      SH.text(e, south, g + 2.85, 'REGUS', { h: 0.36, col: '#f6f6f2', d: 0.2 });
+      // door and name sit in the north half of the corner bay, so the street lamp at the corner does not cut the
+      // letters from across North Main (it split the G in the 2026-12-06 sheet)
+      const sN = e.at(0, 0)[1] > e.at(e.len, 0)[1] ? 1 : -1, south = sN > 0 ? bw * 0.5 : e.len - bw * 0.5;
+      const cd = south + sN * 0.6, ct = south + sN * 1.0;
+      e.box(cd - 1.0, cd + 1.0, g + 0.4, g + 2.6, 0.12, 0.17, '#262a30');
+      SH.text(e, ct, g + 2.85, 'REGUS', { h: 0.32, col: '#f6f6f2', d: 0.2 });
     }
   }
   for (const [x, z] of [[-17, -165], [-12, -175], [-22, -172]]) kit.box(x, H, z, 2.4, 1.4, 2.0, '#a3a19c');
