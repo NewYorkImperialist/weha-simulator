@@ -252,7 +252,8 @@ export function* buildLandmarksSteps(records, heightAt, { batch = true } = {}) {
     const build = LANDMARKS[rec.id];
     if (!build) continue;
     try {
-      const obj = build({ THREE, building: rec, heightAt, palette, paint, mergeGeometries, material });
+      let obj = build({ THREE, building: rec, heightAt, palette, paint, mergeGeometries, material });
+      if (obj && typeof obj.next === 'function') obj = yield* obj; // a heavy builder can be a generator: it yields 'lm-part' between sections
       obj.name = `landmark:${rec.id}`;
       group.add(obj);
       built.push(rec.id);

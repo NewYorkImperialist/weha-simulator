@@ -336,3 +336,8 @@ HEAD (3f61496) against the last deploy (ff68272). Headless Chrome on Metal, load
 | Bishops Corner | 6.1 | 6.2 | 5.1 | 5.5 |
 
 Everything is within 0.5 ms except the desktop view at the Trout Brook interchange, which is about +1 ms (the 16 overpass decks and ramps). It is accepted for now; trimming the decks is on the list. No console errors on either route, desktop or phone.
+
+### 2026-12-07: QA #7, the tile-build stall
+- The 829 ms `pools` step from the QA sweep doesn't reproduce. Measured alone, pools and courts build in 2-7 ms per tile, and the phase peaks at 15 ms; the sweep had several pages loading at once.
+- The real worst step was a landmark: the Elizabeth Park rose garden (w914416161) built in one 100-147 ms step. Landmark builders may now be generators (`function*`, yielding `'lm-part'`); `buildLandmarksSteps` runs them across frames and the sync `buildLandmarks` drains them. The rose garden yields between its sections; its worst step is now about 16 ms.
+- The town's worst build step over a teleport route is now about 31 ms, down from 90-103 ms. The next-slowest builders are w88854462 (~39 ms), w138368403, ct23/857566/0 and ct23/856282/0 (~30 ms). They can be split the same way if driving shows hitches.

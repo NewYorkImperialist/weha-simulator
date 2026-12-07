@@ -52,7 +52,7 @@ const edgeD = (x, z) => { let d = 1e9; for (let i = 0; i < OUTLINE.length; i++) 
 
 // The garden house in the Perennial Garden (w914416161 / ct23/975674/0; CT 3D: hipped, ridge 5.0, eaves 4.2) plus
 // the whole Rose Garden: summer house, ~60 arches, ~250 beds, hedges and benches.
-export function roseGarden(ctx) {
+export function* roseGarden(ctx) { // (a generator: the streamed town spreads it over several frames)
   const K = makePK(ctx), { ring } = K;
   // -- the garden house: fieldstone base, shingled walls, a low hip, French doors to the garden
   const { F } = K.frameOf(ring, [1, 0]);
@@ -65,6 +65,7 @@ export function roseGarden(ctx) {
     });
   }
   void F;
+  yield 'lm-part';
 
   // -- the summer house at the centre (OSM w914416098; ortho: ~9 m across with its eaves)
   K.summerHouse(C[0], C[1], 3.9, { eave: 2.9, ridge: 6.3, rot: Math.PI / 8 + Math.atan2(EA[1], EA[0]) });
@@ -87,6 +88,7 @@ export function roseGarden(ctx) {
       const [x, z] = G(w.a[0] * r, w.a[1] * r);
       K.roseArch(x, z, ang, { w: 2.9, h: 3.0, seed: seed++, bloom: seed % 5 ? w.col : PK.roseWhite });
     }
+    yield 'lm-part';
   }
 
   // -- beds. Walk test in the garden frame: the 8 radial walks (2.6 m half-width) and the summer-house lawn.
@@ -113,7 +115,8 @@ export function roseGarden(ctx) {
     K.roseBed(x, z, Math.atan2(d[1], d[0]), L, wid, { seed: bseed++ });
   };
   // the square: rows of short beds, end-on to the axis walks
-  for (let n = -33; n <= 33; n += 3.1) for (let e = -32; e <= 32; e += 5.3) bed(e + (Math.round(n / 3.1) % 2 ? 1.2 : 0), n, 4.0, 1.3, 0);
+  for (let n = -33; n <= 33; n += 3.1) { for (let e = -32; e <= 32; e += 5.3) bed(e + (Math.round(n / 3.1) % 2 ? 1.2 : 0), n, 4.0, 1.3, 0); if (n > 0 && n < 3.1) yield 'lm-part'; }
+  yield 'lm-part';
   // rings of beds round the summer house
   for (const [r, L] of [[8.0, 3.0], [11.5, 3.4], [14.6, 3.6]]) {
     const m = Math.round(2 * Math.PI * r / (L + 1.2));
@@ -136,8 +139,10 @@ export function roseGarden(ctx) {
         bed(e, n, 3.6, 1.2, tan);
       }
     }
+    yield 'lm-part';
   }
 
+  yield 'lm-part';
   // -- hedges and benches
   for (const P of HEDGES) K.hedge(P, { h: 0.9, w: 0.75 });
   for (const [x, z] of BENCHES) {
