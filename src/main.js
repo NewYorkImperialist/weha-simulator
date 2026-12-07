@@ -15,6 +15,7 @@ import { installDebug } from './debug.js';
 import { createTouch, guardContext, isMobile } from './touch.js';
 import { buildStreets } from './streets.js';
 import { createPost } from './post.js';
+import { createDaylight } from './daylight.js';
 import { createShadows } from './shadows.js';
 import { U } from './look.js';
 import { LANDMARKS, buildLandmarks, clearTreesOf } from './landmarks/index.js';
@@ -91,6 +92,7 @@ async function main() {
   { let any = false; player.rig.traverse(o => { if (o.castShadow) any = true; }); if (!any) player.rig.traverse(o => { if (o.isMesh) o.castShadow = true; }); }
   const shadows = createShadows({ renderer, scene, camera, sunDir: U.uSunDir.value, heightAt, dynamic: [player.rig], mobile });
   const post = createPost({ renderer, scene, camera, mobile, before: () => shadows.render(player.pos) });
+  const daylight = createDaylight(); // the sun, sky and lamps follow the real clock in West Hartford (?time=HH:MM pins it)
   createTouch({ canvas, look: player.turn, setMove: player.setMove, setSprint: player.setSprint, jump: player.jump, zoomBy: player.zoomBy });
   // spawn at data.spawn (a recognisable spot) or the origin, or the nearest point outside every building
   const sp = data.spawn || { x: 0, z: 0 };
@@ -137,6 +139,7 @@ async function main() {
     player.update(dt);
     const fc = window.toolkit?.freeCam; // debug: a free camera { pos: [x, y, z], at: [x, y, z] }
     if (fc) { camera.position.set(...fc.pos); camera.lookAt(...fc.at); }
+    daylight.update();
     sky.update(camera.position); trees.update(camera.position); grass.update(dt, player.pos, camera); poolClock.value += dt;
     place(performance.now());
     streets.update?.(camera.position);

@@ -41,6 +41,7 @@ import { buildSky } from './sky.js';
 import { createPlayer } from './player.js';
 import { createTouch, guardContext, isMobile } from './touch.js';
 import { createPost } from './post.js';
+import { createDaylight } from './daylight.js';
 import { installDebug } from './debug.js';
 import { U, solidMaterial } from './look.js';
 import { createShadows } from './shadows.js';
@@ -495,6 +496,7 @@ export async function runTownWorld({ canvas, bar }) {
     treeR: ringTrees, styleTransform, mobile, shadows, range: tier.load, keep: tier.keep - tier.load });
   scene.add(ring.group);
   const post = createPost({ renderer, scene, camera, mobile, before: () => shadows.render(player.pos) });
+  const daylight = createDaylight(); // the sun, sky and lamps follow the real clock in West Hartford (?time=HH:MM pins it)
   const resize = () => { const w = innerWidth || 1280, h = innerHeight || 800; renderer.setSize(w, h); camera.aspect = w / h; camera.updateProjectionMatrix(); post.resize(w, h); };
   addEventListener('resize', resize); resize();
 
@@ -548,6 +550,7 @@ export async function runTownWorld({ canvas, bar }) {
     pump(budget);
     ring.plan(player.pos.x, player.pos.z); ring.pump(budget - (performance.now() - P[1])); P.push(performance.now()); // (the ring: what the town's builds leave)
     grassClock.value += dt; poolClock.value += dt;
+    daylight.update();
     sky.update(camera.position); treeR.update(camera.position); ringTrees.update(camera.position); P.push(performance.now());
     for (const T of tiles.values()) if (T.built) { T.built.streets.update?.(camera.position); T.built.grass.update(dt, player.pos, camera); }
     P.push(performance.now());

@@ -144,7 +144,7 @@ export function createShadows({ renderer, scene, camera, sunDir, heightAt, dynam
     const ahead = Math.min(zoom > 1 ? hit : Infinity, 0.5 * A) * Math.min(1, hl * 3);
     const mx = P.x + (hl > 1e-4 ? dir.x / hl : 0) * ahead, mz = P.z + (hl > 1e-4 ? dir.z / hl : 0) * ahead;
     c.set(mx, heightAt(mx, mz), mz);
-    U.uShadowBox.value.set(mx, mz, A, 1);
+    U.uShadowBox.value.set(mx, mz, A, U.uShadowK?.value ?? 1); // (strength: daylight.js fades it out at dusk)
     // light-space axes: x across the light (horizontal), y up the light plane
     cx.set(L.z, 0, -L.x).normalize(); cy.crossVectors(L, cx).normalize(); if (cy.y < 0) { cx.negate(); cy.negate(); }
     const ys = A * sinE, top = ys + HMAX * cosE, bot = -ys - LOW * cosE;

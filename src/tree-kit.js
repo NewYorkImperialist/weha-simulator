@@ -231,7 +231,8 @@ vec3 foliageDab(vec3 alb, vec3 kS, vec3 kL, vec3 n, float sh, float ao, vec3 V, 
   float w = (dot(n, uSunDir) * 0.5 + 0.5) * mix(0.45, 1.0, sh) * mix(0.55, 1.0, ao) + jit * 0.14;
   vec3 sun = mix(vec3(dot(uSunTint, Y)), uSunTint, 0.6); // leaves take the sun's colour only part-way: gold, never orange
   vec3 cool = uShadeMul / dot(uShadeMul, Y);
-  vec3 shade = alb * kS * mix(vec3(1.0), cool, 0.12), midT = alb * mix(vec3(1.0), sun, 0.55) * 0.92, lit = alb * kL * sun;
+  vec3 shade = alb * kS * mix(vec3(1.0), cool, 0.12) * (dot(uShadeMul, Y) / 0.4645), // (dims with the light: 1 at the golden hour)
+       midT = alb * mix(vec3(1.0), sun, 0.55) * 0.92 * clamp(dot(uSunTint, Y) / 0.97, 0.0, 1.15), lit = alb * kL * sun;
   vec3 c = mix(shade, midT, smoothstep(0.34, 0.42, w));
   c = mix(c, lit, smoothstep(0.58, 0.66, w));
   c = mix(c, lit * vec3(1.16, 1.1, 0.92), smoothstep(0.8, 0.88, w + jit * 0.2) * sh); // the sun side's few lighter, warmer dabs

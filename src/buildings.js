@@ -543,6 +543,7 @@ function buildingMaterial() {
       void main() {
         vec3 n = normalize(vN), col = vCol;
         float u = vFac.x, v = vFac.y, top = vFac.z, kind = vFac.w;
+        float glowW = 0.0;                                                 // lit window glass at night (daylight.js uNight)
         if (kind > 0.5) {
           float code = vExt.y + 0.5, type = floor(mod(code, 10.0)), vari = floor(mod(code / 10.0, 10.0));
           float mat = floor(mod(code / 100.0, 10.0)), door = floor(code / 1000.0);   // town only: finish, front-door wall
@@ -584,6 +585,8 @@ function buildingMaterial() {
             // the average a distant facade reads as: glass coverage, deck openings, storefront glass
             float cover = garage ? inSpan * step(1.0, v) * step(v, top - 1.2) * (fh - 1.6) / fh : shop && v < sf ? 0.5 * inSpan : on * ww * wh / (bay * fh);
             vec3 far = mix(col, garage ? uFrame * 0.6 : uGlass, cover * 0.8);
+            float litP = shop && v < sf ? 0.85 : house ? 0.45 : 0.35;      // share of windows lit at night
+            glowW = garage ? 0.0 : cover * 0.8 * litP;
             if (detail > 0.0) {                                            // near detail only where it can show
               vec2 p = vec2(cx, fy - sill - wh * 0.5);
               float glass = rect(p, vec2(ww, wh) * 0.5, fw) * on;
@@ -629,6 +632,9 @@ function buildingMaterial() {
               near = mix(near, g, clamp(glass, 0.0, 1.0));
               near = mix(near, uFrame * 0.55 + col * 0.12 * smoothstep(1.05, fh, fy), open);  // dark deck interior
               col = mix(far, near, detail);
+              float hl = fract(sin(floor(u / bay) * 7.13 + fl * 3.71 + floor(top) * 1.37 + vExt.x * 0.29) * 43758.5453);
+              if (shop && v < sf) hl = fract(sin(floor(u / (bay * 2.0)) * 5.3 + floor(top) * 1.37 + vExt.x * 0.29) * 43758.5453);
+              glowW = mix(glowW, clamp(glass, 0.0, 1.0) * step(hl, litP) * (0.6 + 0.6 * fract(hl * 13.7)), detail);
             } else col = far;
           }
           }
@@ -637,7 +643,7 @@ function buildingMaterial() {
           float tv = vWorld.y / 0.14, k = 1.0 - smoothstep(0.012, 0.035, fwidth(vWorld.y));
           col *= 1.0 - k * 0.12 * smoothstep(0.75, 1.0, fract(tv));
         }
-        gl_FragColor = vec4(fog(twoTone(col, n, sunShadow(vWorld, n)), vWorld), 1.0);
+        gl_FragColor = vec4(fog(twoTone(col, n, sunShadow(vWorld, n)) + uNight * glowW * vec3(1.0, 0.66, 0.32) * 0.75, vWorld), 1.0);
         #include <colorspace_fragment>
       }`,
   });

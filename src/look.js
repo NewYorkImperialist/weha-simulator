@@ -84,13 +84,16 @@ export const U = {
 };
 Object.assign(U, SHADOW_UNIFORMS); // the sun's shadow maps (shadows.js): every material that spreads U gets them
 U.uAirMid = { value: U.uSkyMid.value }; // the same colour under a name no other shader declares (FOG uses it)
+// time of day (daylight.js): uNight 0..1 turns the lamps and some windows on; uStars and uDisc are the sky's (sky.js)
+U.uNight = { value: 0 }; U.uStars = { value: 0 }; U.uDisc = { value: 1 };
+U.uShadowK = { value: 1 }; // how strongly cast shadows show (shadows.js): fades out as the light goes flat at dusk
 
 // Two-tone lighting. One sun; each fragment is lit or in shade with a tight terminator. Shade multiplies the
 // surface's own colour (it keeps its hue: red stays red, grass stays green) and never gets brighter than ~60% of lit.
 // `shadow` is the cast shadow (0 = in cast shadow, 1 = lit): pass sunShadow(worldPos, normal) from shadows.js (SHADOW,
 // included here), so a cast shadow goes to the same cool shade colour as a face turned from the sun, never to black.
 export const LIGHT = /* glsl */`
-uniform vec3 uSunDir, uSunTint, uShadeMul, uBounce;
+uniform vec3 uSunDir, uSunTint, uShadeMul, uBounce; uniform float uNight;
 ${SHADOW}
 float luma(vec3 c) { return dot(c, vec3(0.2126, 0.7152, 0.0722)); }
 vec3 twoTone(vec3 albedo, vec3 n, float shadow) {
@@ -104,6 +107,20 @@ vec3 twoTone(vec3 albedo, vec3 n, float shadow) {
   shade *= min(1.0, 0.6 * luma(sun) / max(luma(shade), 1e-4));
   sun *= mix(1.0, mix(0.82, 1.0, clamp(ndl, 0.0, 1.0)), wall); // two sunlit faces of a box still differ
   return mix(shade, sun, lit);
+}
+// Light given off at night (uNight 0 by day), added after twoTone: parts painted brighter than 1 (lamp globes, the lit
+// signal lens: streets/props.js), the kits' lamp heads (town-bishops-kit BC.lamp, painted exactly #f4efdf), and dark
+// blue-grey glass on walls, lit warm in a random ~40% of 2.6 x 3.1 m cells (a window, an office bay).
+vec3 nightGlow(vec3 a, vec3 n, vec3 wp) {
+  if (uNight <= 0.0) return vec3(0.0);
+  if (max(a.r, max(a.g, a.b)) > 1.0) return a * 0.85 * uNight;
+  if (all(lessThan(abs(a - vec3(0.9047, 0.8632, 0.7379)), vec3(0.003)))) return vec3(2.4, 2.0, 1.3) * uNight;
+  if (abs(n.y) < 0.35 && a.b > a.r * 1.45 && a.b > a.g * 1.2 && luma(a) < 0.12) {
+    vec3 c = floor(wp / vec3(2.6, 3.1, 2.6));
+    float h = fract(sin(dot(c, vec3(12.9898, 78.233, 37.719))) * 43758.5453);
+    if (h < 0.4) return vec3(1.0, 0.66, 0.32) * (0.3 + 0.55 * fract(h * 17.3)) * uNight;
+  }
+  return vec3(0.0);
 }`;
 
 // Fog to the horizon colour: exponential distance fog plus analytic height fog, capped so far silhouettes survive.
@@ -164,7 +181,7 @@ export function solidMaterial() {
       varying vec3 vCol, vN, vWorld;
       void main() {
         vec3 n = normalize(vN);
-        gl_FragColor = vec4(fog(twoTone(vCol, n, sunShadow(vWorld, n)), vWorld), 1.0);
+        gl_FragColor = vec4(fog(twoTone(vCol, n, sunShadow(vWorld, n)) + nightGlow(vCol, n, vWorld), vWorld), 1.0);
         #include <colorspace_fragment>
       }`,
   });
