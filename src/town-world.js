@@ -178,7 +178,8 @@ export async function runTownWorld({ canvas, bar }) {
     const measured = b => /lidar|ct3d|measured/i.test(b.height_source || '');
     for (const b of T.data.rawBuildings) {
       const bx = flatBox(b.rings[0]), cx = (bx[0] + bx[2]) / 2, cz = (bx[1] + bx[3]) / 2;
-      if (inCenterBox(cx, cz) || (b.osm_id && centerIds.has(b.osm_id)) || centerGrid.at(cx, cz).some(r => inside(r.rings, cx, cz))) continue; // the Center's own footprints stand here
+      // (a footprint across the Center box's edge is the town's unless the Center has it: weha.json holds only what lies inside)
+      if ((inCenterBox(bx[0], bx[1]) && inCenterBox(bx[2] - 1e-6, bx[3] - 1e-6)) || (b.osm_id && centerIds.has(b.osm_id)) || centerGrid.at(cx, cz).some(r => inside(r.rings, cx, cz))) continue; // the Center's own footprints stand here
       const osm = b.osm_id ? semanticByOsm.get(b.osm_id) : null, ct3d = b.height_source === 'ct3d-2023';
       // measured (CT 3D Buildings 2023): the record's own height, roof and pitch; OSM only for name, kind and levels.
       // roof_shape 'flat' is passed as 'flat' (buildings.js: no pitched roof), 'mixed' left to the builder.
