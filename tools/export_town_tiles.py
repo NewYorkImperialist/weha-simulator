@@ -7,7 +7,8 @@ The export is a candidate for future streaming; it does not alter the app's
 current data or wire tile loading into the runtime. Polygon features have a
 single owner tile based on their outer-ring vertex mean. Linear features are
 clipped at tile edges so roads, sidewalks and paths join across neighboring
-tiles. The full DEM is stored once in terrain.json.
+tiles, except grade-separating bridges (paths with b, tools/town_roads.py),
+which stay whole in the tile of their middle point. The full DEM is stored once in terrain.json.
 
 The export ends with tools/slim_town_tiles.py, which drops what the app never reads from the served tiles (audit-only
 per-building fields, OSM building rings, tile_segment; landcover_2023 moves to data/weha-town-landcover-2023.json); the
@@ -167,7 +168,11 @@ def main():
                 for k in ('name','kind','lv','roof'):
                     if k in match: enriched[f'osm_{k}']=match[k]
             ensure(tiles,*owner,base)['buildings_2023'].append(enriched)
-    for i,p in enumerate(osm['paths']): add_lines(tiles,p['p'],{k:v for k,v in p.items() if k!='p'},base,'paths',i)
+    for i,p in enumerate(osm['paths']):
+        if p.get('b'):  # a grade-separating bridge (tools/town_roads.py) stays whole in the tile of its middle: bridges.js
+            pts=flat_points(p['p']); m=pts[len(pts)//2] if len(pts)%2 else tuple((a+b)/2 for a,b in zip(pts[len(pts)//2-1],pts[len(pts)//2]))
+            obj=dict(p); obj['tile_segment']=f'{i}:0'; ensure(tiles,*point_tiles(*m),base)['paths'].append(obj); continue  # draws its deck from end to end
+        add_lines(tiles,p['p'],{k:v for k,v in p.items() if k!='p'},base,'paths',i)
     for i,a in enumerate(osm['areas']):
         owner=polygon_owner(a.get('rings',[]))
         if owner: ensure(tiles,*owner,base)['areas'].append(a)
@@ -209,10 +214,10 @@ def main():
             for k in ('walk_yes','walk_no'):
                 v=old.get('streets',{}).get('nodes',{}).get(k)
                 if v: tile['streets']['nodes'][k]=v
-            # imagery-derived areas (k:'paving' parking lots etc., src 'ortho-2023') are appended after the OSM areas
-            tile['areas']+= [a for a in old.get('areas',[]) if a.get('src')=='ortho-2023' and a.get('k') not in ('pool','court')]
-            # pools and courts written by town_pools_courts.py (OSM and ortho-2023 sources alike)
+            # pools and courts written by town_pools_courts.py (OSM and ortho-2023 sources alike), then the imagery-derived
+            # areas (k:'paving' parking lots etc., src 'ortho-2023'), after the OSM areas: the order town_ortho.py writes
             tile['areas']+= [a for a in old.get('areas',[]) if a.get('k') in ('pool','court')]
+            tile['areas']+= [a for a in old.get('areas',[]) if a.get('src')=='ortho-2023' and a.get('k') not in ('pool','court')]
             for c in old.get('credits',[]):
                 if c in ENRICH_CREDITS and c not in tile['credits']: tile['credits'].append(c)
         with open(path,'w') as f: json.dump(tile,f,separators=(',',':'),ensure_ascii=False)

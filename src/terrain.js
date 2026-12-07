@@ -259,11 +259,13 @@ export function buildTerrain(field, groundTex) {
 // every tile's mesh is built from exactly the heightAt() samples its neighbours use: shared edges are bit-identical
 // and nothing floats or sinks. Same bilinear-then-triangle rule as makeHeightField (diagonal c-b).
 //
-// Detail patches (t.detail, tools/town_terrain_detail.py): 1 m bare-earth DEM boxes round hand-built landmarks whose
-// ground the lattice smooths away (a retaining wall, a terrace). Every lattice cell touching a box is meshed at 1 m
-// instead; a 1 m node takes lattice + w * (patch - lattice), with w rising from 0 at the box edge to 1 `taper` m inside,
-// so the refined cells meet the plain lattice exactly (w = 0 there) and heightAt() follows the same 1 m triangles.
-export function makeLatticeField(t, cell = 10) {
+// Detail patches (t.detail, tools/town_terrain_detail.py): bare-earth DEM boxes round hand-built landmarks whose ground
+// the lattice smooths away (a retaining wall, a terrace; 1 m cells) and round the I-84 cuts under the overpasses (2 m
+// cells). Every lattice cell touching a box is meshed at the patch's cell instead (the nearest step that divides the
+// lattice cell: 2 m on a 20 m lattice, 25/13 m on 25 m); a fine node takes lattice + w * (patch - lattice), with w rising
+// from 0 at the box edge to 1 `taper` m inside, so the refined cells meet the plain lattice exactly (w = 0 there) and
+// heightAt() follows the same fine triangles.
+export function makeLatticeField(t, cell = 10, { coarseMin = 0 } = {}) { // coarseMin: mesh patches coarser than 1 m at no finer than this (phones)
   const { x0, z0, dx, dz, nx, nz, h } = t;
   const inner = (x, z) => {
     const fx = Math.min(Math.max((x - x0) / dx, 0), nx - 1.0001), fz = Math.min(Math.max((z - z0) / dz, 0), nz - 1.0001);
@@ -287,16 +289,25 @@ export function makeLatticeField(t, cell = 10) {
     return tri(fx, fz, grid(X, Z), grid(X + cell, Z), grid(X, Z + cell), grid(X + cell, Z + cell));
   };
   // ---- detail patches: refined lattice cells, and the 1 m node heights in them
-  const patches = (t.detail || []).filter(p => p.cell === 1 && cell % 1 === 0 && p.h?.length === p.nx * p.nz).map(p => ({
-    ...p, x1: p.x0 + p.nx - 1, z1: p.z0 + p.nz - 1,
-    ci0: Math.floor(p.x0 / cell), ci1: Math.ceil((p.x0 + p.nx - 1) / cell) - 1, cj0: Math.floor(p.z0 / cell), cj1: Math.ceil((p.z0 + p.nz - 1) / cell) - 1 }));
-  const refined = (i, j) => patches.some(p => i >= p.ci0 && i <= p.ci1 && j >= p.cj0 && j <= p.cj1);
+  for (const p of t.detail || []) if (!p.h && p.hd) { // (packed: q cm steps, each minus the value a row above)
+    const h = new Int32Array(p.hd.length), q = p.q || 1;
+    for (let i = 0; i < h.length; i++) h[i] = p.hd[i] + (i >= p.nx ? h[i - p.nx] : 0);
+    p.h = Array.from(h, v => v * q);
+  }
+  const patches = (t.detail || []).filter(p => p.cell >= 1 && Number.isInteger(p.cell) && cell % 1 === 0 && p.h?.length === p.nx * p.nz).map(p => ({
+    ...p, x1: p.x0 + (p.nx - 1) * p.cell, z1: p.z0 + (p.nz - 1) * p.cell, f: cell / Math.max(1, Math.round(cell / (p.cell > 1 ? Math.max(p.cell, coarseMin) : p.cell))),
+    ci0: Math.floor(p.x0 / cell), ci1: Math.ceil((p.x0 + (p.nx - 1) * p.cell) / cell) - 1, cj0: Math.floor(p.z0 / cell), cj1: Math.ceil((p.z0 + (p.nz - 1) * p.cell) / cell) - 1 }));
+  // the fine step of a refined lattice cell (0: not refined)
+  const refined = (i, j) => { for (const p of patches) if (i >= p.ci0 && i <= p.ci1 && j >= p.cj0 && j <= p.cj1) return p.f; return 0; };
   const smooth = e => { const q = Math.min(Math.max(e, 0), 1); return q * q * (3 - 2 * q); };
-  // a 1 m node (integer x, z): the lattice plus the patch's pull; its weight w for the normals' blend
+  // a fine node: the lattice plus the patch's pull (bilinear in the patch's grid; exact at its own nodes); its weight w
   const nodeW = (x, z) => {
     for (const p of patches) if (x >= p.x0 && x <= p.x1 && z >= p.z0 && z <= p.z1) {
       const e = Math.min(x - p.x0, p.x1 - x, z - p.z0, p.z1 - z), w = smooth(e / p.taper);
-      if (w > 0) return [w, p.h[(z - p.z0) * p.nx + (x - p.x0)] / 100];
+      if (w <= 0) continue;
+      if (p.cell === 1 && x % 1 === 0 && z % 1 === 0) return [w, p.h[(z - p.z0) * p.nx + (x - p.x0)] / 100];
+      const fx = Math.min((x - p.x0) / p.cell, p.nx - 1.0001), fz = Math.min((z - p.z0) / p.cell, p.nz - 1.0001), i = fx | 0, j = fz | 0, u = fx - i, v = fz - j, k = j * p.nx + i;
+      return [w, ((p.h[k] * (1 - u) + p.h[k + 1] * u) * (1 - v) + (p.h[k + p.nx] * (1 - u) + p.h[k + p.nx + 1] * u) * v) / 100];
     }
     return null;
   };
@@ -304,9 +315,12 @@ export function makeLatticeField(t, cell = 10) {
   let bx0 = Infinity, bz0 = Infinity, bx1 = -Infinity, bz1 = -Infinity; // the refined cells' bounds (a cheap first test)
   for (const p of patches) { bx0 = Math.min(bx0, p.ci0 * cell); bz0 = Math.min(bz0, p.cj0 * cell); bx1 = Math.max(bx1, (p.ci1 + 1) * cell); bz1 = Math.max(bz1, (p.cj1 + 1) * cell); }
   const heightAt = (x, z) => {
-    if (x >= bx0 && x < bx1 && z >= bz0 && z < bz1 && refined(Math.floor(x / cell), Math.floor(z / cell))) {
-      const X = Math.floor(x), Z = Math.floor(z);
-      return tri(x, z, node(X, Z), node(X + 1, Z), node(X, Z + 1), node(X + 1, Z + 1));
+    const ci = Math.floor(x / cell), cj = Math.floor(z / cell), f = x >= bx0 && x < bx1 && z >= bz0 && z < bz1 ? refined(ci, cj) : 0;
+    if (f === 1) { const X = Math.floor(x), Z = Math.floor(z); return tri(x, z, node(X, Z), node(X + 1, Z), node(X, Z + 1), node(X + 1, Z + 1)); }
+    if (f) {
+      const n = Math.round(cell / f), a = Math.min(n - 1, Math.floor((x - ci * cell) / f)), b = Math.min(n - 1, Math.floor((z - cj * cell) / f));
+      const X = ci * cell + a * f, Z = cj * cell + b * f, X1 = ci * cell + (a + 1) * f, Z1 = cj * cell + (b + 1) * f; // (the mesh's own node positions)
+      return tri(a + (x - X) / f, b + (z - Z) / f, node(X, Z), node(X1, Z), node(X, Z1), node(X1, Z1));
     }
     return coarseAt(x, z);
   };
@@ -315,12 +329,12 @@ export function makeLatticeField(t, cell = 10) {
 
 // One tile of ground on the lattice: rect [x0, z0, x1, z1] (multiples of the cell), the terrain shader over the
 // tile's own painted canvas and surface field, and a 3 m skirt round the rim (hides any hairline crack where a
-// detailed tile meets the coarse far ground). Lattice cells under a detail patch are meshed at 1 m (makeLatticeField).
+// detailed tile meets the coarse far ground). Lattice cells under a detail patch are meshed at its step (makeLatticeField).
 export function buildTerrainTile(field, rect, groundTex, step = field.cell) {
   const [rx0, rz0, rx1, rz1] = rect, n = Math.round((rx1 - rx0) / step), m = Math.round((rz1 - rz0) / step), { grid } = field;
   const D = step === field.cell ? field.detail : null, fine = [];
-  if (D) for (let j = 0; j < m; j++) for (let i = 0; i < n; i++) if (D.refined(Math.round(rx0 / step) + i, Math.round(rz0 / step) + j)) fine.push([i, j]);
-  const fineV = fine.length * (step + 1) * (step + 1);
+  if (D) for (let j = 0; j < m; j++) for (let i = 0; i < n; i++) { const f = D.refined(Math.round(rx0 / step) + i, Math.round(rz0 / step) + j); if (f) fine.push([i, j, f]); }
+  const fineV = fine.reduce((s, q) => s + (Math.round(step / q[2]) + 1) ** 2, 0);
   const row = n + 1, pos = new Float32Array((row * (m + 1) + 2 * (n + m) * 2 + fineV) * 3), idx = [];
   let v = 0;
   for (let j = 0; j <= m; j++) for (let i = 0; i <= n; i++) { const x = rx0 + i * step, z = rz0 + j * step; pos[v++] = x; pos[v++] = grid(x, z); pos[v++] = z; }
@@ -334,12 +348,13 @@ export function buildTerrainTile(field, rect, groundTex, step = field.cell) {
   const base = v / 3;
   ring.forEach(k => { pos[v++] = pos[k * 3]; pos[v++] = pos[k * 3 + 1] - 3; pos[v++] = pos[k * 3 + 2]; });
   ring.forEach((k, q) => { const w = ring[(q + 1) % ring.length], s0 = base + q, s1 = base + (q + 1) % ring.length; idx.push(k, w, s0, w, s1, s0, k, s0, w, w, s0, s1); });
-  // refined cells: (step + 1)^2 nodes each at 1 m (the shared edges are duplicated: same positions, same heights)
-  const fineStart = v / 3;
-  for (const [ci, cj] of fine) {
-    const b0 = v / 3, X0 = rx0 + ci * step, Z0 = rz0 + cj * step, r = step + 1;
-    for (let j = 0; j <= step; j++) for (let i = 0; i <= step; i++) { pos[v++] = X0 + i; pos[v++] = D.node(X0 + i, Z0 + j); pos[v++] = Z0 + j; }
-    for (let j = 0; j < step; j++) for (let i = 0; i < step; i++) { const a = b0 + j * r + i, b = a + 1, c = a + r, d = c + 1; idx.push(a, c, b, c, d, b); }
+  // refined cells: (k + 1)^2 nodes each at the fine step f = step / k (the shared edges are duplicated: same positions,
+  // same heights)
+  const fineStart = v / 3, fineF = [];
+  for (const [ci, cj, f] of fine) {
+    const k = Math.round(step / f), b0 = v / 3, X0 = rx0 + ci * step, Z0 = rz0 + cj * step, r = k + 1;
+    for (let j = 0; j <= k; j++) for (let i = 0; i <= k; i++) { const x = X0 + i * f, z = Z0 + j * f; pos[v++] = x; pos[v++] = D.node(x, z); pos[v++] = z; fineF.push(f); }
+    for (let j = 0; j < k; j++) for (let i = 0; i < k; i++) { const a = b0 + j * r + i, b = a + 1, c = a + r, d = c + 1; idx.push(a, c, b, c, d, b); }
   }
   // normals from the height field itself (not from this tile's triangles), so both sides of a seam light alike; under a
   // patch, from the 1 m nodes, blended by the patch weight (plain lattice normals where it fades out)
@@ -348,8 +363,8 @@ export function buildTerrainTile(field, rect, groundTex, step = field.cell) {
     const x = pos[k], z = pos[k + 2];
     let gx = (grid(x + e, z) - grid(x - e, z)) / (2 * e), gz = (grid(x, z + e) - grid(x, z - e)) / (2 * e);
     if (k >= fineStart * 3) {
-      const q = D.nodeW(x, z);
-      if (q) { const fx = (D.node(x + 1, z) - D.node(x - 1, z)) / 2, fz = (D.node(x, z + 1) - D.node(x, z - 1)) / 2; gx += (fx - gx) * q[0]; gz += (fz - gz) * q[0]; }
+      const q = D.nodeW(x, z), f = fineF[k / 3 - fineStart];
+      if (q) { const fx = (D.node(x + f, z) - D.node(x - f, z)) / (2 * f), fz = (D.node(x, z + f) - D.node(x, z - f)) / (2 * f); gx += (fx - gx) * q[0]; gz += (fz - gz) * q[0]; }
     }
     const L = Math.hypot(gx, 1, gz);
     nrm[k] = -gx / L; nrm[k + 1] = 1 / L; nrm[k + 2] = -gz / L;

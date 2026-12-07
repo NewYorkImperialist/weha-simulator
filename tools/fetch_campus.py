@@ -112,7 +112,8 @@ ROOFS = {'gabled': 'gabled', 'saltbox': 'gabled', 'skillion': 'gabled', 'hipped'
          'gambrel': 'hipped', 'mansard': 'hipped', 'side_hipped': 'hipped', 'pyramidal': 'pyramidal'}
 ROAD_W = {'motorway': 14, 'trunk': 12, 'primary': 11, 'secondary': 10, 'tertiary': 8, 'residential': 7,
           'unclassified': 6, 'service': 4.5, 'living_street': 5, 'pedestrian': 5, 'footway': 2.4, 'path': 1.8,
-          'cycleway': 2.4, 'bridleway': 2, 'track': 3, 'steps': 2.4}
+          'cycleway': 2.4, 'bridleway': 2, 'track': 3, 'steps': 2.4,
+          'motorway_link': 7, 'trunk_link': 7, 'primary_link': 7, 'secondary_link': 7, 'tertiary_link': 6, 'busway': 7}
 
 def building_height(tags, area):
     h = num(tags.get('height'))

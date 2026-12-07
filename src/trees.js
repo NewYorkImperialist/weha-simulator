@@ -412,7 +412,7 @@ export function* placeTreesSteps(data, heightAt, buildings, ground, spawn = { x:
   const gapNoise = (x, z) => Math.sin(x / 41 + ph[3]) * Math.sin(z / 47 + ph[0]) + Math.sin((x - z) / 23 + ph[1]) * 0.4;
   let np = 0;
   for (const p of data.paths) {
-    if (p.k !== 'road' || p.w < 6) continue;
+    if (p.k !== 'road' || p.w < 6 || p.m || p.b) continue; // (no street trees on motorways, ramps, the busway or a bridge deck)
     if ((++np & 63) === 0) yield;
     const pts = toPts(p.p), w = p.w;
     at(pts[0][0] + pts[pts.length - 1][0], pts[0][1] + pts[pts.length - 1][1], 3);

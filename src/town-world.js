@@ -12,6 +12,7 @@
 //             crowns), procedural only for a tile without them; one tree renderer (near tier, far cells) for every tile.
 //   streets   streets.js furniture, crosswalks, curbs and lane lines from the tile's streets data plus the margin;
 //             each thing is drawn only by the tile that owns its position (Markings and curbs clip to the rect).
+//   bridges   bridges.js decks for the tile's own grade-separating bridges (paths with b: each is whole in one tile).
 // A tile is built only once its eight neighbours' data have arrived (the data ring is one tile wider than the build
 // ring), as a generator that the frame loop runs for a few ms a frame, so crossing into new tiles never stalls.
 // Tiles that leave the window are disposed: geometry, per-tile materials, canvases, data textures, minimap layer.
@@ -32,6 +33,7 @@ import { buildingsSteps } from './buildings.js';
 import { placeTreesSteps, createTreeRenderer } from './trees.js';
 import { streetsSteps } from './streets.js';
 import { surfaceFieldSteps } from './roads.js';
+import { buildBridges } from './bridges.js';
 import { grassSteps, landmarkLowTris } from './grass.js';
 import { buildPoolsCourts, poolClock } from './pools-courts.js';
 import { buildSky } from './sky.js';
@@ -56,7 +58,7 @@ const roadAt = sf => {
 };
 const TIERS = {
   desk: { load: 1000, keep: 1200, first: 500, lattice: 20, paint: 1.5, budget: 5, scale: 2, trees: 800 },
-  phone: { load: 650, keep: 850, first: 500, lattice: 25, paint: 1, budget: 3, scale: 1.5, trees: 600 },
+  phone: { load: 650, keep: 850, first: 500, lattice: 25, fineMin: 4, paint: 1, budget: 3, scale: 1.5, trees: 600 },
 };
 const $ = id => document.getElementById(id);
 const idFor = (x, z) => `x${x >= 0 ? '+' : '-'}${String(Math.abs(x)).padStart(3, '0')}_z${z >= 0 ? '+' : '-'}${String(Math.abs(z)).padStart(3, '0')}`;
@@ -87,7 +89,7 @@ export async function runTownWorld({ canvas, bar }) {
     const t = terrainData.terrain;
     if (t.hd && !t.h) { const n = t.nx, d = Int32Array.from(t.hd); for (let i = n; i < d.length; i++) d[i] += d[i - n]; t.h = Float64Array.from(d, v => v / 10); }
   }
-  const field = makeLatticeField(terrainData.terrain, tier.lattice), { heightAt } = field;
+  const field = makeLatticeField(terrainData.terrain, tier.lattice, { coarseMin: tier.fineMin || 0 }), { heightAt } = field;
   const manifestTiles = new Map(manifest.tiles.map(t => [t.tile_id, t]));
 
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
@@ -283,6 +285,8 @@ export async function runTownWorld({ canvas, bar }) {
     ground.release();
     phase = 'streets';
     const streets = yield* streetsSteps({ data: { paths: A.paths }, heightAt, buildings: masks, mobile, streetData: A.streets, surface, rect, origin: centerOrigin, quiet: true, material: streetMat });
+    phase = 'bridges';
+    const bridges = buildBridges({ bridges: T.data.paths.filter(p => p.b), paths: A.paths, heightAt, material: streetMat });
     const centerTile = hits(centerBox, rect);
     phase = 'pools'; // the tile's own pools and courts (areas owned by this tile), on the shared solid material
     const pools = buildPoolsCourts(T.data.areas, heightAt, { material: streetMat });
@@ -320,7 +324,7 @@ export async function runTownWorld({ canvas, bar }) {
     const streetSegs = [];
     for (const p of T.data.paths) if (p.n && p.k === 'road') for (let i = 0; i + 3 < p.p.length; i += 2) streetSegs.push([p.p[i], p.p[i + 1], p.p[i + 2], p.p[i + 3], p.w / 2 + 5, p.n]);
     const named = T.data.areas.filter(a => a.name && a.k !== 'paving').map(a => ({ name: a.name, rings: a.rings.map(toPts), box: a.box, size: Math.abs(area(toPts(a.rings[0]))) }));
-    return { terrain, buildings, streets, grass, ground, surface, place, painted, landmarks: tileLm, pools, streetSegs, named, osm: T.osm,
+    return { terrain, buildings, streets, bridges, grass, ground, surface, place, painted, landmarks: tileLm, pools, streetSegs, named, osm: T.osm,
       bytes: Math.round(((x1 - x0) * tier.paint) ** 2 * 4 * 1.33 + surface.nx * surface.nz * 4 * 1.33 + (x1 - x0) * (z1 - z0) * 4) };
   }
 
@@ -331,6 +335,7 @@ export async function runTownWorld({ canvas, bar }) {
     group.add(B.terrain, B.buildings.group, B.streets.group, B.grass.mesh);
     if (B.landmarks) group.add(B.landmarks.group); // (after the four the debug tools index by position)
     if (B.pools.group.children.length) group.add(B.pools.group);
+    if (B.bridges.group.children.length) group.add(B.bridges.group);
     scene.add(group);
     B.group = group; B.trees = treeR.add(B.place);
     if (B.landmarks) { B.lod = B.landmarks.lod; lmLods.add(B.lod); }
@@ -451,7 +456,12 @@ export async function runTownWorld({ canvas, bar }) {
     for (const T of tiles.values()) if (T.built && x >= T.rect[0] - 60 && x <= T.rect[2] + 60 && z >= T.rect[1] - 60 && z <= T.rect[3] + 60) for (const b of T.built.pools.colliders.at(x, z)) out.push(b);
     return out;
   } };
-  const player = createPlayer({ camera, dom: canvas, heightAt, buildings: { grid: buildingIndex }, obstacles: obstacleIndex, canMove: (x, z) => withinBoundary(x, z) && !!builtAt(x, z) });
+  // the player stands on a bridge deck (bridges.js) when it comes at it from the deck's level, and walks under it from below
+  let playerRef = null;
+  const deckAt = (x, z) => { let d = null; for (const T of tiles.values()) if (T.built?.bridges.stats.bridges && x >= T.rect[0] - 300 && x <= T.rect[2] + 300 && z >= T.rect[1] - 300 && z <= T.rect[3] + 300) { const y = T.built.bridges.deckAt(x, z); if (y !== null && (d === null || y > d)) d = y; } return d; };
+  const playerHeight = (x, z) => { const g = heightAt(x, z), d = playerRef ? deckAt(x, z) : null; return d !== null && d > g && playerRef.pos.y > d - 1.6 ? d : g; };
+  const player = createPlayer({ camera, dom: canvas, heightAt: playerHeight, buildings: { grid: buildingIndex }, obstacles: obstacleIndex, canMove: (x, z) => withinBoundary(x, z) && !!builtAt(x, z) });
+  playerRef = player;
   player.go(spawn.x, spawn.z); player.look(centerData.spawn.yaw || 0, centerData.spawn.pitch ?? -0.08); scene.add(player.rig);
   { // ?at=x,z (town metres) starts there instead; &face=x,z turns to look at that point
     const q = new URLSearchParams(location.search), at = q.get('at')?.split(',').map(Number), face = q.get('face')?.split(',').map(Number);

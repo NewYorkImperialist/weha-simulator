@@ -3,6 +3,8 @@
 // 1. roadChains(): OSM road ways joined into continuous chains (same name and width, running on through a shared end),
 //    each with a class: 0 service road / parking aisle (no curb), 1 residential street (curb, grass tree lawn),
 //    2 downtown street (curb, concrete sidewalk), 3 downtown main street (curb, wide sidewalk with a brick paver band).
+//    Optional path fields (tools/town_roads.py): o one-way (points run with the traffic), l lanes, m limited access
+//    (motorway, ramp, busway: class 0, no curb or walk), b grade-separating bridge (left out here: bridges.js draws it).
 // 2. surfaceField(): a 1 m signed-distance texture the terrain shader reads instead of painted road strokes:
 //    R = distance to the carriageway edge (negative on the road; chains meet through a smooth minimum, so every
 //    corner gets a curb radius), G = distance to the edge of footways and steps, B = distance to the edge of paved
@@ -29,9 +31,9 @@ export const SIDEWALK = [0, 0, 2.6, 4.4]; // m of concrete from the curb, by cla
 // on how much of it a tile happens to see (each tile joins only the ways near it).
 export function roadChains(paths, styleTransform = null, opts = {}) {
   const ways = [];
-  for (const p of paths) if (p.k === 'road' && p.p.length >= 4) {
+  for (const p of paths) if (p.k === 'road' && p.p.length >= 4 && !p.b) {
     const pts = []; for (let i = 0; i + 1 < p.p.length; i += 2) pts.push([p.p[i], p.p[i + 1]]);
-    ways.push({ w: p.w, n: p.n || '', pts, used: false });
+    ways.push({ w: p.w, n: p.n || '', o: p.o || 0, l: p.l || 0, m: p.m || 0, pts, used: false });
   }
   const key = q => `${Math.round(q[0] * 4)},${Math.round(q[1] * 4)}`, ends = new Map();
   ways.forEach(w => { for (const q of [w.pts[0], w.pts[w.pts.length - 1]]) { const k = key(q); if (!ends.has(k)) ends.set(k, []); ends.get(k).push(w); } });
@@ -48,8 +50,9 @@ export function roadChains(paths, styleTransform = null, opts = {}) {
       const q = atEnd ? pts[pts.length - 1] : pts[0], out = dirAt(pts, atEnd);
       let best = null, bc = 0.75;
       for (const w of ends.get(key(q)) || []) {
-        if (w.used || w.n !== w0.n || w.w !== w0.w) continue;
+        if (w.used || w.n !== w0.n || w.w !== w0.w || w.o !== w0.o || w.m !== w0.m) continue;
         const rev = key(w.pts[0]) !== key(q), wp = rev ? w.pts.slice().reverse() : w.pts; // wp starts at q
+        if (w.o && rev === atEnd) continue; // a one-way way joins only head to tail (the chain keeps the travel direction)
         const L = Math.hypot(wp[1][0] - wp[0][0], wp[1][1] - wp[0][1]) || 1, c = ((wp[1][0] - wp[0][0]) * out[0] + (wp[1][1] - wp[0][1]) * out[1]) / L;
         if (c > bc) { bc = c; best = { w, wp }; }
       }
@@ -71,8 +74,8 @@ function chainOf(pts, w0, styleTransform, i) {
     for (let i = 1; i < pts.length; i++) { const L = Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]); if (acc + L >= len / 2) { const t = (len / 2 - acc) / (L || 1); mid = [pts[i - 1][0] + (pts[i][0] - pts[i - 1][0]) * t, pts[i - 1][1] + (pts[i][1] - pts[i - 1][1]) * t]; break; } acc += L; }
     const stylePoint = styleTransform ? styleTransform(mid[0], mid[1]) : mid;
     const core = inside([CORE], stylePoint[0], stylePoint[1]);
-    const cls = w0.w < 6 ? 0 : !core ? 1 : w0.w >= 10 ? 3 : 2;
-    return { i, w: w0.w, hw: w0.w / 2, n: w0.n, cls, pts, len };
+    const cls = w0.w < 6 || w0.m ? 0 : !core ? 1 : w0.w >= 10 ? 3 : 2;
+    return { i, w: w0.w, hw: w0.w / 2, n: w0.n, cls, pts, len, o: w0.o, l: w0.l, m: w0.m };
   }
 }
 function splitAtCore(pts, styleTransform) {
@@ -563,17 +566,29 @@ export const offsetLine = (p, d) => p.map((q, i) => {
 });
 
 // Lane lines from the chains: double yellow centre lines on two-way streets 8 m and wider, white parking lines downtown
-// (2.2 m in from each curb) and white edge lines on the wider roads elsewhere. oneway(chain) says if a chain is one-way.
+// (2.2 m in from each curb) and white edge lines on the wider roads elsewhere. oneway(chain) says if a chain is one-way
+// (a chain's own o flag, from tools/town_roads.py, says so too). One-way roads with l >= 2 lanes get dashed lines between
+// the lanes; limited-access ones (m: motorway, ramp) a yellow left edge and a white right edge round 3.65 m lanes, the
+// shoulders left over.
+export const LANE_W = 3.65;
 export function laneMarkings(mk, chains, oneway = () => false, clear = () => false) {
   const idx = chainIndex(chains);
   for (const c of chains) {
-    if (c.w < 8 || c.len < 12) continue;
-    const ow = oneway(c);
+    if ((c.w < 8 && !(c.m && c.o)) || c.len < 12) continue;
+    const ow = c.o || oneway(c);
     const keepC = (x, z) => !clear(x, z) && !idx.nearOther(x, z, c, 6.5, 2.5);
     const keepE = (x, z) => !clear(x, z) && !idx.nearOther(x, z, c, 0, 1.2);
-    if (!ow) { mk.line(offsetLine(c.pts, -0.11), 0.055, PAINT.yellow, null, keepC); mk.line(offsetLine(c.pts, 0.11), 0.055, PAINT.yellow, null, keepC); }
-    else if (c.w >= 10) mk.line(c.pts, 0.06, PAINT.white, [3, 9], keepC);
+    if (c.m && ow) { // lanes block across the carriageway: shoulders 3 : 1.25 right : left (ramps keep the same ratio)
+      const n = c.l || Math.max(1, Math.round((c.w - 4.25) / LANE_W)), span = Math.min(c.w - 1, n * LANE_W), left = -c.hw + (c.w - span) * 0.3;
+      mk.line(offsetLine(c.pts, left), 0.07, PAINT.yellow, null, keepE);
+      mk.line(offsetLine(c.pts, left + span), 0.07, PAINT.white, null, keepE);
+      for (let k = 1; k < n; k++) mk.line(offsetLine(c.pts, left + k * span / n), 0.07, PAINT.white, [3, 9], keepC);
+      continue;
+    }
     const e = c.cls >= 2 ? c.hw - 2.3 : c.hw - 0.45;
+    if (!ow) { mk.line(offsetLine(c.pts, -0.11), 0.055, PAINT.yellow, null, keepC); mk.line(offsetLine(c.pts, 0.11), 0.055, PAINT.yellow, null, keepC); }
+    else if (c.l >= 2) for (let k = 1; k < c.l; k++) mk.line(offsetLine(c.pts, -e + 2 * e * k / c.l), 0.06, PAINT.white, [3, 9], keepC);
+    else if (c.w >= 10) mk.line(c.pts, 0.06, PAINT.white, [3, 9], keepC);
     for (const s of [-1, 1]) mk.line(offsetLine(c.pts, s * e), 0.06, PAINT.white, null, keepE);
   }
 }
