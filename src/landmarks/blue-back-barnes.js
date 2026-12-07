@@ -1,125 +1,482 @@
-// landmarks/blue-back-barnes.js: the Barnes & Noble / cinema / Crate & Barrel block of Blue Back Square (OSM w138368403),
-// between the library plaza (north), Isham Road (east), Memorial Road (south) and South Main Street (west).
+// landmarks/blue-back-barnes.js: the Barnes & Noble / Cinépolis / Crate & Barrel block of Blue Back Square (OSM
+// w138368403), between the library plaza (north), Isham Road (east), Memorial Road (south) and South Main Street (west).
 //
-// From photos (Wikimedia Commons, 2008-2012): a three-storey block in orange-red brick over a cast-stone shop storey
-// with black awnings; tall framed windows on the second floor and square blind panels on the third; a deep cream
-// cornice. At the plaza corner a cast-stone rotunda: glass between piers for two storeys, a plain drum carrying the
-// shop sign, a heavily projecting crown. A buff-brick bay steps forward on the plaza side; Crate & Barrel is a white
-// rendered box at the Isham / Memorial corner; the cinema's vertical blade sign hangs over Isham Road.
-import { BB, makeKit, storefront, windows, cornice } from './blue-back-kit.js';
+// Sources: Google Street View (user-authorised visual reference; 2018-05 and 2024-09 panoramas on South Main, Memorial
+// Rd, Isham Rd and the library plaza) and Google satellite imagery for the layout; USGS 2016 LiDAR (scratch raster of
+// the cached point cloud) for heights; OSM for the footprint. Nothing from those images is used as a texture.
+// - It is three buildings under one outline. LiDAR (absolute heights): the main block's flat roof ~9.5 with ~10.8
+//   parapets; the south strip ~5.0 (6.2 parapets); a slate ridge ~13.3 and a 23.5 m clock tower on the South Main end.
+//   Ground falls from ~+1 on South Main to ~-5.4 on Isham Rd.
+// - South Main end: a two-storey red-brick building with a slate gable roof, stepped brick end walls with chimneys and
+//   a white entablature; a pedimented four-column portico on the street, three arched windows over three doors behind
+//   it; a white clock tower with a gold dome on the ridge behind the pediment. Fleming's (black awnings, white sign
+//   on the brick) in the north half, a restaurant with white awnings in the south half; fenced brick patios either
+//   side of the portico, a lawn and planting bed in front.
+// - Crate & Barrel: the whole white south strip. A tall one-storey glass front on white square columns at the South
+//   Main corner with CRATE&BARREL on the parapet (lawn, concrete planters and a brick walk in front); a white wall,
+//   two transformer cabinets and a two-bay loading dock with a grey panel band on Memorial Rd; two storeys of glass
+//   and louvres between white piers towards Isham Rd; a glazed clerestory along the roof.
+// - Cinépolis: the entrance is on the library plaza side, a terrace with a brick wall painted with big letters
+//   ("...xyz!") and an iron fence along it, red doors under a black marquee; a buff-brick stair tower east of it
+//   carries a small Cinépolis blade sign; a tall vertical blade sign hangs on the Isham Rd face. The real terrace is
+//   ~3 m above the plaza walk; the game's ground is a smooth ramp there, so it is paving on the ground and the
+//   lettered wall stands about a metre high.
+// - The old model's tall 19 m "cinema" mass over the west half is gone: LiDAR has no such thing.
+import { BB } from './blue-back-kit.js';
+import { makeBC } from './town-bishops-kit.js';
+
+const BRICK = BB.brick, BRICK_C = '#8f4634', STONE = BB.stone, TRIM = '#eeeae1', TRIM_SH = '#ded8cc', SLATE = '#5c5a61',
+  WHITE = '#efede7', WHITE_SH = '#dcd9d2', PANEL = '#a9adb0', GLASS = '#39414e', GLASS_UP = '#4f5d70', IRON = '#26282b',
+  GOLD = '#c9a24b', BUFF = '#d5c3a1', BUFF_DK = '#c2ae8a', RED = '#8a2a2a', AWN = '#232326', AWN_W = '#dedcd6',
+  PAVER = '#9b6b58', PAVE = '#bcb6aa', MULCH = '#5c3426', SHRUB = '#41623a', SHRUB2 = '#55703f', PLANTER = '#bdb8ae',
+  UMB = '#a8323a', XFMR = '#3d5843', DOOR = '#2e2b2a', YELLOW = '#d6b23a', ROOF = '#67656a';
 
 export default function blueBackBarnes(ctx) {
-  const kit = makeKit(ctx), { ring, foot } = kit;
-  const H = 15.6, SH = 5.2;                          // cornice line, shop storey height
-  const near = (x, z) => ring.reduce((b, p, i) => (Math.hypot(p[0] - x, p[1] - z) < Math.hypot(ring[b][0] - x, ring[b][1] - z) ? i : b), 0);
+  const K = makeBC(ctx), { THREE } = ctx, { Y, gy, ring } = K;
+  const V = (x, z) => ring.reduce((b, p) => (Math.hypot(p[0] - x, p[1] - z) < Math.hypot(b[0] - x, b[1] - z) ? p : b), ring[0]);
+  const lerp2 = (a, b, f) => [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f];
 
-  // footprint corners we dress specially (looked up by position, so a re-fetched map with the same outline still works)
-  const iRot0 = near(97, 140), iRot1 = near(106, 148), iSE = near(116, 188);
-  const C = [99.6, 146.8], R = 7.4;                  // rotunda centre and radius
+  // ---- the South Main frame: t south along the street face (0 at the north-west corner), s inward (east) -------------
+  const NW = V(24.9, 136.4), SW = V(20.0, 175.4);
+  const F = K.axes(NW, [SW[0] - NW[0], SW[1] - NW[1]]), L = Math.hypot(SW[0] - NW[0], SW[1] - NW[1]);
+  const W = (t, s) => F.xz(t, s), P3 = (t, s, y) => { const [x, z] = W(t, s); return [x, y, z]; };
+  const ryF = -Math.atan2(F.u[1], F.u[0]);
+  const fbox = (t0, t1, s0, s1, y0, y1, col) => { const [x, z] = W((t0 + t1) / 2, (s0 + s1) / 2); K.box(x, y0, z, t1 - t0, y1 - y0, s1 - s0, col, ryF); };
+  const DEP = 13;                                       // the classical building's depth (slate roof ridge at DEP / 2)
 
-  // the core mass, with the chamfered plaza corner replaced by the rotunda's centre
-  const core = [];
-  for (let i = 0; i < ring.length; i++) {
-    if (i > iRot0 && i < iRot1) { if (i === iRot0 + 1) core.push(C); continue; }
-    core.push(ring[i]);
-  }
-  kit.prism(core, foot, H, BB.brick);
-  kit.cap(core, H + 0.05, BB.roof, 0.4);
+  // ---- the three parts ------------------------------------------------------------------------------------------------
+  const NE = V(56.7, 139.7), north = (() => { // the main block's north edge meets the classical building's back wall
+    const f = DEP / F.ts(NE)[1]; return lerp2(NW, NE, f);
+  })();
+  const ISH0 = V(106.3, 147.6), ISH1 = V(116.2, 188.1), isham = lerp2(ISH0, ISH1, (172.5 - ISH0[1]) / (ISH1[1] - ISH0[1]));
+  const back = W(L, DEP);
+  // where the main block's roof meets Crate & Barrel's (LiDAR: a shallow bow from South Main to Isham Rd), west -> east
+  const seam = [[36, 178.9], [48, 181.5], [72, 181.5], [86, 178.5], [100, 175.5]];
+  const C = [99.6, 146.8], R = 7.4;                     // the rotunda at the plaza / Isham corner
+  const classical = K.rect(F, 0, L, 0, DEP);
+  const tower = K.pos([V(70.7, 135.0), V(70.9, 132.2), V(78.8, 130.7), V(80.5, 138.3)]);
+  const main = K.pos([north, NE, V(57.8, 133.3), V(70.7, 135.0), V(80.5, 138.3), V(96.6, 140.1), C, ISH0, isham, ...seam.slice().reverse(), back]);
+  const cb = K.pos([isham, ISH1, V(66.3, 199.9), V(65.4, 196.5), V(16.2, 209.3), V(14.3, 199.5), V(13.4, 184.9), V(17.3, 184.9),
+    V(17.3, 175.1), SW, back, ...seam]);
 
-  // Crate & Barrel: a white rendered box at the SE corner, a little taller than the brick
-  const E = kit.edges();
-  const eIsham = E[iRot1], eMem = E[iSE];
-  const cb = 14;                                      // its frontage on each street
+  const yMain = Y(10.2), yCB = Y(6.1), yCBroof = Y(5.0), yEave = Y(10.4), yRidge = Y(13.3);
+  const mainE = K.flat(main, yMain, BRICK, { others: [classical, cb, tower], coping: STONE, cap: ROOF });
+  const cbE = K.flat(cb, yCB, WHITE, { others: [main, classical], coping: WHITE_SH, cap: ROOF });
+  K.prism(classical, K.foot, yEave, BRICK_C);
+  K.rtus(K.insetRing(main, 6), yMain, 14, { seed: 7, inset: 2, size: [2.6, 1.8] });
+  K.rtus(K.insetRing(cb, 4), yCB, 4, { seed: 3, inset: 2, size: [3.2, 2.2] });
+
+  // the clerestory along Crate & Barrel's roof by the seam (LiDAR ~7.2; a long white skylight bar from the air)
   {
-    const a = eIsham.at(eIsham.len - cb, -12), b = eIsham.at(eIsham.len - cb), c = eIsham.at(eIsham.len), d = eMem.at(cb), e = eMem.at(cb, -12);
-    kit.prism([a, b, c, d, e], foot, H + 1.6, BB.stucco);
-    kit.cap([a, b, c, d, e], H + 1.65, BB.roof, 0.5);
+    const a = [40, 183.6], b = [98, 179.6], Lc = Math.hypot(b[0] - a[0], b[1] - a[1]), ry = -Math.atan2(b[1] - a[1], b[0] - a[0]);
+    const m = lerp2(a, b, 0.5);
+    K.box(m[0], yCB - 0.2, m[1], Lc, Y(7.0) - yCB + 0.2, 3.0, GLASS_UP, ry);
+    K.box(m[0], Y(7.0), m[1], Lc + 0.3, 0.25, 3.3, WHITE, ry);
+    for (let k = 0; k <= 16; k++) { const p = lerp2(a, b, k / 16); K.box(p[0], yCB - 0.1, p[1], 0.16, Y(7.0) - yCB + 0.1, 3.12, WHITE, ry); }
   }
 
-  E.forEach((e, i) => {
-    if (i > iRot0 && i < iRot1) return;              // inside the rotunda
-    if (e.len < 1.5) return;
-    const isIsham = i === iRot1, isMem = i === iSE;
-    let s0 = 0, s1 = e.len;
-    if (i === iRot0) s1 = e.len - 2.6;               // stop short of the drum
-    if (isIsham) s0 = 2.4;
-    const buffBay = e.len < 9 && e.az < 139 && e.ax > 69 && e.ax < 82; // the stepped buff bay on the plaza side
-    const shopEnd = isIsham ? e.len - cb : s1, shopStart = isMem ? cb : s0;
+  // ground under an edge point (0.6 m out)
+  const GL = (e, s) => { const [x, z] = e.at(Math.min(e.len - 0.2, Math.max(0.2, s)), 0.6); return gy(x, z); };
+  const mid = e => e.at(e.len / 2, 0);
+  const isEdge = (e, x, z, r = 2.5) => { const [mx, mz] = mid(e); return Math.hypot(mx - x, mz - z) < r; };
+  const sOn = (e, x, z) => (x - e.ax) * e.ux + (z - e.az) * e.uz;           // a point's s along edge e
+  // distances along edge e measured from its end nearest p -> e's own s (rings may run either way round)
+  const from = (e, p) => (sOn(e, ...p) < e.len / 2 ? d => d : d => e.len - d);
+  const span = (e, p, d0, d1) => { const f = from(e, p), a = f(d0), b = f(d1); return [Math.min(a, b), Math.max(a, b)]; };
 
-    if (buffBay) {
-      e.box(-0.15, e.len + 0.15, foot, H, -0.3, 0.06, BB.buff);
-      e.box(0, e.len, foot, 0.5, -0.3, 0.14, BB.stone);
-      if (e.len > 5) {                                // the big three-light window and the square panels above
-        e.plane(e.len / 2 - 2.6, e.len / 2 + 2.6, 6.2, 10.2, 0.09, BB.glassUp);
-        for (const k of [-1, 0, 1]) e.box(e.len / 2 + k * 1.75 - 0.06, e.len / 2 + k * 1.75 + 0.06, 6.2, 10.2, 0.06, 0.14, BB.frame);
-        e.box(e.len / 2 - 2.6, e.len / 2 + 2.6, 8.6, 8.7, 0.06, 0.14, BB.frame);
-        e.box(e.len / 2 - 2.9, e.len / 2 + 2.9, 5.9, 6.2, 0, 0.2, BB.stone);
-        for (const k of [-1, 0, 1]) e.plane(e.len / 2 + k * 1.75 - 0.75, e.len / 2 + k * 1.75 + 0.75, 11.4, 13.6, 0.09, BB.glassUp);
-        e.plane(e.len / 2 - 2.2, e.len / 2 + 2.2, 1.0, 4.2, 0.09, BB.glass);
+  // ---- shared facade pieces ---------------------------------------------------------------------------------------
+  function sash(e, c, w, y0, y1, d = 0) { K.sash(e, c, w, y0, y1, { glass: GLASS_UP, frame: TRIM, d }); }
+  function awning(e, c, w, y, col) {                      // a sloped fabric awning with a valance, top edge at y
+    e.box(c - w / 2, c + w / 2, y - 0.12, y, 0, 1.5, col, 0.42);
+    e.box(c - w / 2, c + w / 2, y - 0.78, y - 0.55, 1.32, 1.4, col);
+  }
+  // white square columns and glass between them (Crate & Barrel), from the local ground to a band under the parapet
+  function cbGlass(e, s0, s1, { yTop = yCB, bay = 4.4, canopy = false, louvres = false, band = false } = {}) {
+    if (s1 - s0 < 1.5) return;
+    const n = Math.max(1, Math.round((s1 - s0) / bay)), bw = (s1 - s0) / n;
+    for (let i = 0; i < n; i++) {
+      const c = s0 + bw * (i + 0.5), gl = GL(e, c), yg = louvres ? gl + 4.1 : Math.min(yTop - 1.6, gl + 4.3);
+      e.box(c - bw / 2, c + bw / 2, gl - 0.6, gl + 0.25, -0.2, 0.1, PANEL);
+      e.plane(c - bw / 2 + 0.3, c + bw / 2 - 0.3, gl + 0.25, yg, 0.06, GLASS);
+      for (const k of [1, 2]) e.box(c - bw / 2 + 0.3, c + bw / 2 - 0.3, gl + 0.25 + (yg - gl - 0.25) * k / 3 - 0.04, gl + 0.25 + (yg - gl - 0.25) * k / 3 + 0.04, 0.02, 0.12, '#c9ccce');
+      e.box(c - 0.05, c + 0.05, gl + 0.25, yg, 0.02, 0.12, '#c9ccce');
+      if (louvres && yTop - gl > 7.5) {                    // the upper storey: glass behind horizontal grey louvres
+        e.plane(c - bw / 2 + 0.3, c + bw / 2 - 0.3, gl + 5.0, yTop - 1.2, 0.06, GLASS_UP);
+        for (let y = gl + 5.2; y < yTop - 1.3; y += 0.42) e.box(c - bw / 2 + 0.3, c + bw / 2 - 0.3, y, y + 0.1, 0.1, 0.4, '#d3d5d6');
       }
-      e.box(-0.3, e.len + 0.3, SH, SH + 0.4, -0.3, 0.25, BB.stone);
-      cornice(e, H - 0.6, { proj: 0.6, frieze: 0.6 });
-      return;
     }
-
-    // shop storey along every street face
-    if (shopEnd - shopStart > 3) {
-      storefront(e, shopStart, shopEnd, { h: SH, bay: e.len > 30 ? 6.5 : 5.5, awning: BB.dark, awnEvery: isIsham ? 1 : 2, signEvery: 3, foot });
-      // upper floors: tall framed windows, then square blind panels with a cast-stone grid
-      windows(e, shopStart, shopEnd, [[6.3, 10.3]], { bay: 4.3, w: 2.3 });
-      windows(e, shopStart, shopEnd, [[11.5, 13.9]], { bay: 4.3, w: 2.3, glass: '#8f8a8a', mullion: true, head: null });
-    }
-    if (isIsham) {                                    // Crate & Barrel on Isham: blank white upper wall, deep glazed entrance
-      const a = e.len - cb;
-      e.box(a - 0.1, e.len + 0.1, foot, H + 1.6, -0.3, 0.06, BB.stucco);
-      e.plane(a + 2.5, e.len - 2.5, 0.2, 5.6, 0.09, BB.glass);
-      e.box(a + 2.2, e.len - 2.2, 5.6, 6.3, -0.2, 0.9, BB.stucco);
-      e.box(a + 1, e.len - 1, 11.2, 12.3, 0.06, 0.12, BB.sign);   // text-free sign board high on the white wall
-      e.box(a - 0.3, e.len + 0.4, H + 1.4, H + 2.0, -0.3, 0.35, BB.stucco);
-      // the cinema's vertical blade sign, north of Crate & Barrel
-      const sb = a - 3;
-      e.box(sb - 0.25, sb + 0.25, 7.0, 14.5, 0.06, 1.7, '#7d2b2b');
-      e.box(sb - 0.3, sb + 0.3, 6.8, 7.0, 0.06, 1.8, BB.stone);
-      e.box(sb - 0.3, sb + 0.3, 14.5, 14.7, 0.06, 1.8, BB.stone);
-    }
-    if (isMem) {                                      // Crate & Barrel's Memorial Road side
-      e.box(-0.1, cb + 0.1, foot, H + 1.6, -0.3, 0.06, BB.stucco);
-      e.plane(2.5, cb - 2.5, 0.2, 4.8, 0.09, BB.glass);
-      e.box(-0.4, cb + 0.1, H + 1.4, H + 2.0, -0.3, 0.35, BB.stucco);
-      for (const k of [0.3, 0.7]) e.plane(cb * k - 0.8, cb * k + 0.8, 8, 10.5, 0.09, BB.glassUp);
-    }
-    // shop-storey string course and cornice on the brick parts
-    const c0 = isMem ? cb : (isIsham ? s0 : null), c1 = isIsham ? e.len - cb : (i === iRot0 ? s1 : null);
-    cornice(e, H - 0.6, { s0: c0, s1: c1, proj: 0.75, frieze: 0.8 });
-    if (e.len < 5) e.box(0, e.len, foot, 0.45, -0.3, 0.1, BB.stone); // short jogs still get the base course
-  });
-
-  // ---- the rotunda --------------------------------------------------------------------------------------------------
-  const [cx, cz] = C, seg = 16;
-  kit.cyl(cx, cz, R + 0.2, R + 0.2, foot, 0.5, BB.stone, seg);              // plinth
-  kit.cyl(cx, cz, R - 0.25, R - 0.25, 0.5, 11, BB.glass, seg);              // two storeys of glass
-  kit.cyl(cx, cz, R + 0.12, R + 0.12, 5.1, 5.9, BB.stone, seg);             // floor band
-  kit.cyl(cx, cz, R + 0.15, R + 0.15, 10.8, 15.4, '#d4c6aa', seg);           // the sign drum
-  kit.cyl(cx, cz, R + 0.3, R + 0.3, 12.5, 13.9, BB.sign, 8, true, Math.PI * 0.75 - 0.6, 1.2); // text-free sign band facing the plaza corner
-  kit.cyl(cx, cz, R + 0.4, R + 1.3, 15.4, 16.1, BB.stone, seg);             // crown, flaring out
-  kit.cyl(cx, cz, R + 1.3, R + 1.3, 16.1, 16.6, BB.stone, seg);
-  kit.cyl(cx, cz, R + 0.9, R + 0.9, 16.6, 16.9, BB.stone, seg);
-  kit.cyl(cx, cz, R + 0.6, R + 0.6, 16.9, 17.0, BB.roof, seg);
-  for (let k = 0; k < 6; k++) {                                             // broad piers between the glass bays
-    const th = Math.PI * 0.75 + (k - 2.5) * 0.5;
-    if (Math.abs(th - Math.PI * 0.75) > 1.75) continue;                    // the back half is inside the block
-    const px = cx + Math.sin(th) * R, pz = cz + Math.cos(th) * R;
-    kit.box(px, 0.5, pz, 1.4, 10.3, 0.7, BB.stone, th);
-    kit.box(cx + Math.sin(th) * (R + 0.75), 15.6, cz + Math.cos(th) * (R + 0.75), 0.5, 0.5, 1.2, BB.stone, th); // crown brackets
+    for (let i = 0; i <= n; i++) { const s = s0 + bw * i; e.box(s - 0.32, s + 0.32, GL(e, s) - 0.6, band ? GL(e, s) + 4.3 : yTop - 0.6, -0.2, 0.42, WHITE); } // (under a lettered band: stop below it)
+    if (canopy) e.bays(s0, s1, 12, c => { e.box(c - 5.6, c + 5.6, GL(e, c) + 4.35, GL(e, c) + 4.5, 0.42, 1.9, '#5e6164'); });
   }
-  // entrance canopy on the drum, facing the corner
-  { const th = Math.PI * 0.75, px = cx + Math.sin(th) * (R + 1.2), pz = cz + Math.cos(th) * (R + 1.2);
-    kit.box(px, 4.4, pz, 4.2, 0.35, 2.4, BB.dark, th); }
+  function xfmr(x, z, ry) { const y = gy(x, z); K.box(x, y - 0.2, z, 1.9, 1.75, 1.3, XFMR, ry); K.box(x, y - 0.3, z, 2.1, 0.35, 1.5, PLANTER, ry); }
+  function bollard(x, z, col = YELLOW) { K.cyl(x, z, 0.13, 0.13, gy(x, z) - 0.2, gy(x, z) + 1.05, col, 8); }
+  function shrub(x, z, r = 0.6, col = SHRUB) { const g = new THREE.IcosahedronGeometry(r, 0); g.scale(1, 0.75, 1); K.add(g.translate(x, gy(x, z) + r * 0.55, z), col); }
 
-  // ---- the cinema: a taller brick mass over the west half -------------------------------------------------------
-  const cin = [[22, 152], [58, 147], [62, 190], [24, 196]];
-  kit.prism(cin, H - 0.5, 19.2, BB.brick);
-  kit.cap(cin, 19.25, BB.roof, 0.3);
-  for (const e of kit.edges(cin)) e.box(-0.4, e.len + 0.4, 18.6, 19.6, -0.3, 0.3, BB.stone);
-  return kit.mesh();
+  // ---- Crate & Barrel's faces -------------------------------------------------------------------------------------
+  const mem0 = V(65.4, 196.5), mem1 = V(16.2, 209.3);
+  for (const e of cbE) {
+    const [mx, mz] = mid(e);
+    if (isEdge(e, (isham[0] + ISH1[0]) / 2, (isham[1] + ISH1[1]) / 2)) {              // Isham Rd: two storeys of glass
+      cbGlass(e, 0, e.len, { canopy: true, louvres: true });
+      e.box(-0.3, e.len + 0.3, Y(7.4), Y(7.8), -0.3, 0.35, WHITE_SH);                  // the raised corner parapet
+      e.box(0, e.len, yCB, Y(7.4), -0.3, 0.05, WHITE);
+    } else if (e.len > 40 && mz > 185 && mx > 70) {                                      // Memorial Rd east
+      const [g0, g1] = span(e, ISH1, 0, e.len * 0.55), [w0, w1] = span(e, ISH1, e.len * 0.55, e.len);
+      cbGlass(e, g0, g1, { canopy: true, louvres: true });
+      for (let s = w0 + 4; s < w1 - 2; s += 7) e.box(s - 0.3, s + 0.3, GL(e, s) - 0.6, yCB - 0.6, -0.2, 0.3, WHITE_SH);
+      e.box(w0, w1, GL(e, (w0 + w1) / 2) + 3.1, GL(e, (w0 + w1) / 2) + 3.25, -0.2, 0.08, WHITE_SH);
+    } else if (e.len > 40 && mz > 195) {                                                 // Memorial Rd west
+      const f = from(e, mem0), dk = f(12), dir = f(1) - f(0);                            // dk: the dock's east end
+      // the loading dock: two bays under a grey metal-panel band
+      const [p0, p1] = span(e, mem0, 10.5, 25), gm = GL(e, (p0 + p1) / 2);
+      e.box(p0, p1, gm + 4.6, yCB - 0.6, -0.2, 0.12, PANEL);
+      for (let y = gm + 4.9; y < yCB - 0.8; y += 0.5) e.box(p0, p1, y, y + 0.06, 0.12, 0.17, '#959a9e');
+      for (const c of [dk + dir * 2.5, dk + dir * 9]) {
+        const gl = GL(e, c);
+        e.box(c - 2.1, c + 2.1, gl - 0.1, gl + 4.0, -0.2, 0.05, '#2c2c2e');
+        e.box(c - 2.3, c + 2.3, gl + 4.0, gl + 4.25, -0.2, 0.14, PANEL);
+        for (const sd of [-1, 1]) { const [x, z] = e.at(c + sd * 2.6, 0.5); bollard(x, z); }
+      }
+      { const c = dk + dir * 5.7, gl = GL(e, c); e.box(c - 0.55, c + 0.55, gl, gl + 2.2, -0.1, 0.07, '#d7d6d1'); }
+      // the white wall (panel joints) with two transformer cabinets in front
+      const [j0, j1] = span(e, mem0, 0, e.len - 9);
+      for (let y = 2; y < 6; y += 3.2) e.box(j0, j1, GL(e, e.len / 2) + y - 0.02, GL(e, e.len / 2) + y + 0.03, 0.0, 0.04, WHITE_SH);
+      for (const d of [e.len - 18.5, e.len - 14]) { const [x, z] = e.at(f(d), 1.6); xfmr(x, z, -Math.atan2(e.uz, e.ux)); }
+      // the glass corner at the west end
+      const [q0, q1] = span(e, mem0, e.len - 9, e.len);
+      cbGlass(e, q0, q1, { bay: 4.5 });
+    } else if (mx < 18.5 && e.len > 12) {                                               // the corner on South Main: CRATE&BARREL
+      cbGlass(e, 0, e.len, { bay: 4.2, band: true });
+      const yb = GL(e, e.len / 2) + 4.25;
+      e.box(-0.3, e.len + 0.3, yb, yCB + 0.1, -0.3, 0.32, WHITE);
+      K.text(e, e.len / 2, (yb + yCB) / 2 - 0.62, 'CRATE&BARREL', { h: 1.25, col: '#2a2a2c', d: 0.38, w: e.len - 1.4, bold: 0.12 });
+    } else if (mx < 19 && e.len > 2.5) {                                                // the other short glass faces on the corner
+      cbGlass(e, 0, e.len, { bay: 4.2, band: true });
+      e.box(-0.3, e.len + 0.3, GL(e, e.len / 2) + 4.25, yCB + 0.1, -0.3, 0.32, WHITE);
+    } else if (e.len > 1) {
+      for (let s = 3; s < e.len - 1; s += 7) e.box(s - 0.3, s + 0.3, GL(e, s) - 0.6, yCB - 0.6, -0.2, 0.25, WHITE_SH);
+    }
+  }
+  // the corner's lawn: concrete planter boxes with clipped shrubs (and no generic tree in them)
+  {
+    const e = cbE.find(e => K.inside(...e.at(e.len / 2, -1), cb) && e.at(e.len / 2, 0)[0] < 15 && e.len > 12);
+    if (e) for (const [s, d] of [[2.5, 3.6], [5.4, 5.8], [8.3, 3.8], [10.6, 6.2], [12.8, 3.7]]) {
+      const [x, z] = e.at(s, d), y = gy(x, z), ry = -Math.atan2(e.uz, e.ux);
+      K.box(x, y - 0.2, z, 1.3, 0.75, 1.3, PLANTER, ry); K.box(x, y + 0.5, z, 1.45, 0.1, 1.45, '#cfcac0', ry);
+      const g = new THREE.IcosahedronGeometry(0.62, 0); g.scale(1, 0.7, 1); K.add(g.translate(x, y + 0.85, z), s > 8 ? SHRUB2 : SHRUB);
+    }
+  }
+
+  // ---- the classical building on South Main --------------------------------------------------------------------------
+  const tc = 18.1, pt0 = 11.8, pt1 = 24.4;                  // the portico's centre and extent along t
+  {
+    // slate gable roof between stepped brick end walls; the slopes run 5 cm into the end walls
+    const h = DEP / 2, ov = 0.4, slope = (yRidge - yEave) / h, yo = yEave - slope * ov;
+    for (const sd of [-1, 1]) {
+      const sE = h + sd * (h + ov);
+      K.quad(P3(-0.05, sE, yo), P3(L + 0.05, sE, yo), P3(L + 0.05, h, yRidge), P3(-0.05, h, yRidge), SLATE, [F.v[0] * sd, 1, F.v[1] * sd]);
+      K.quad(P3(-0.05, sE, yo - 0.12), P3(L + 0.05, sE, yo - 0.12), P3(L + 0.05, h + sd * h, yEave - 0.1), P3(-0.05, h + sd * h, yEave - 0.1), TRIM_SH, [0, -1, 0]);
+    }
+    for (const [a, out] of [[0, -1], [L, 1]]) {
+      const af = a + out * 0.14, ab = a - out * 0.3, ytop = yRidge + 0.7;
+      const pts = (aa, dy) => [P3(aa, -0.1, yEave - 0.5 + dy), P3(aa, DEP + 0.1, yEave - 0.5 + dy), P3(aa, h, ytop + dy)];
+      const [f0, f1, f2] = pts(af, 0), [b0, b1, b2] = pts(ab, 0);
+      K.tri(f0, f1, f2, BRICK_C, [F.u[0] * out, 0, F.u[1] * out]);
+      K.tri(b0, b1, b2, BRICK_C, [-F.u[0] * out, 0, -F.u[1] * out]);
+      for (const [p, q] of [[f0, f2], [f1, f2]]) {                                      // stone coping on the rakes
+        const dv = [(q[0] - p[0]), (q[1] - p[1]), (q[2] - p[2])];
+        const A = P3(af + out * 0.08, 0, 0), B = P3(ab - out * 0.08, 0, 0), off = [B[0] - A[0], 0, B[2] - A[2]];
+        const p0 = [p[0] + F.u[0] * out * 0.08, p[1] + 0.12, p[2] + F.u[1] * out * 0.08];
+        K.quad(p0, [p0[0] + dv[0], p0[1] + dv[1], p0[2] + dv[2]], [p0[0] + dv[0] + off[0], p0[1] + dv[1], p0[2] + dv[2] + off[2]], [p0[0] + off[0], p0[1], p0[2] + off[2]], STONE, [0, 1, 0]);
+        K.quad(p0, [p0[0] + dv[0], p0[1] + dv[1], p0[2] + dv[2]], [p0[0] + dv[0], p0[1] + dv[1] - 0.2, p0[2] + dv[2]], [p0[0], p0[1] - 0.2, p0[2]], STONE, [F.u[0] * out, 0, F.u[1] * out]);
+      }
+      const ts = a + out * 0.2 - out * 1.0, sc = a === 0 ? 8.2 : 2.2;                     // the chimney stack
+      fbox(ts - 0.75, ts + 0.75, sc - 1.1, sc + 1.1, yRidge - 2.2, Y(14.4), BRICK_C);
+      fbox(ts - 0.9, ts + 0.9, sc - 1.25, sc + 1.25, Y(14.4), Y(14.65), STONE);
+    }
+  }
+  const cE = K.edges(classical);
+  const eW = cE.find(e => e.nx < -0.9), eN = cE.find(e => e.nz < -0.9), eS = cE.find(e => e.nz > 0.9);
+  const sW = t => sOn(eW, ...W(t, 0));                       // t -> s on the street face
+  {
+    const e = eW, yS = Y(4.9);
+    // white entablature and a stone string course right round the three visible faces
+    for (const f of [eW, eN, eS]) {
+      f.box(-0.4, f.len + 0.4, yEave - 0.95, yEave, -0.3, 0.3, TRIM);
+      f.box(-0.55, f.len + 0.55, yEave - 0.12, yEave + 0.1, -0.3, 0.5, TRIM);
+      f.box(-0.12, f.len + 0.12, yS, yS + 0.3, -0.3, 0.12, STONE);
+      f.box(-0.08, f.len + 0.08, GL(f, f.len / 2) - 0.6, GL(f, f.len / 2) + 0.45, -0.3, 0.08, STONE);
+    }
+    // the wings: four sashes upstairs, shopfronts under awnings (black for Fleming's, white to the south)
+    const wing = (ta, tb, n, awn, long) => {
+      const s0 = Math.min(sW(ta), sW(tb)), s1 = Math.max(sW(ta), sW(tb)), bw = (s1 - s0) / n;
+      for (let i = 0; i < n; i++) {
+        const c = s0 + bw * (i + 0.5), gl = GL(e, c);
+        sash(e, c, 1.45, Y(5.7), Y(8.3));
+        e.plane(c - bw / 2 + 0.5, c + bw / 2 - 0.5, gl + 0.55, gl + 3.1, 0.06, GLASS);
+        e.box(c - bw / 2 + 0.4, c + bw / 2 - 0.4, gl + 3.1, gl + 3.25, -0.1, 0.12, '#2d2d30');
+        e.box(c - 0.05, c + 0.05, gl + 0.55, gl + 3.1, 0.02, 0.12, '#2d2d30');
+        if (!long) awning(e, c, bw - 0.9, gl + 3.6, awn);
+      }
+      if (long) for (const [a, b] of long) { const c = s0 + (s1 - s0) * (a + b) / 2, w = (s1 - s0) * (b - a); awning(e, c, w, GL(e, c) + 3.6, awn); }
+    };
+    wing(0.6, pt0 - 0.4, 4, AWN, null);
+    wing(pt1 + 0.4, L - 0.6, 4, AWN_W, [[0.03, 0.22], [0.27, 0.97]]);
+    { const s = sW(6), gl = GL(e, s); K.text(e, s, gl + 3.95, "FLEMING'S", { h: 0.55, col: TRIM, d: 0.12, w: 5.6, bold: 0.1 }); }
+    // behind the portico: three arched windows over three doors
+    for (const k of [-1, 0, 1]) {
+      const c = sW(tc + k * 3.5), gl = GL(e, c) + 0.55;
+      K.archWindow(e, c, 1.5, Y(5.8), Y(7.9), { glass: GLASS_UP, frame: TRIM });
+      e.box(c - 0.95, c + 0.95, gl, gl + 3.1, -0.1, 0.1, TRIM);
+      e.box(c - 0.75, c + 0.75, gl, gl + 2.4, 0.1, 0.15, DOOR);
+      e.plane(c - 0.75, c + 0.75, gl + 2.5, gl + 2.95, 0.16, GLASS);
+    }
+    // the north and south ends: two sashes upstairs, one down
+    for (const f of [eN, eS]) for (const k of [0.3, 0.7]) { sash(f, f.len * k, 1.3, Y(5.7), Y(8.3)); if (k < 0.5) sash(f, f.len * k, 1.3, GL(f, f.len * k) + 1.2, GL(f, f.len * k) + 3.2); }
+  }
+  // the portico: podium and steps, four columns, entablature, pediment under a slate cross gable
+  {
+    const gl = gy(...W(tc, -3)), yP = gl + 0.55, yC = Y(9.3), ped = '#e5dfd3';
+    fbox(pt0 - 0.2, pt1 + 0.2, -2.9, 0.1, gl - 0.6, yP, STONE);
+    fbox(pt0 + 1.5, pt1 - 1.5, -3.5, -2.9, gl - 0.6, gl + 0.37, STONE);
+    fbox(pt0 + 1.5, pt1 - 1.5, -4.1, -3.5, gl - 0.6, gl + 0.19, STONE);
+    for (const t of [pt0 + 0.8, tc - 1.9, tc + 1.9, pt1 - 0.8]) { const [x, z] = W(t, -2.1); K.column(x, z, 0.42, yP, yC, TRIM, 12); }
+    fbox(pt0 - 0.1, pt1 + 0.1, -2.65, 0.1, yC, yEave, TRIM);
+    fbox(pt0 - 0.3, pt1 + 0.3, -2.9, 0.1, yEave - 0.12, yEave + 0.12, TRIM);
+    const yA = Y(12.8);
+    K.tri(P3(pt0 - 0.1, -2.6, yEave + 0.1), P3(pt1 + 0.1, -2.6, yEave + 0.1), P3(tc, -2.6, yA), ped, [-F.v[0], 0, -F.v[1]]);
+    for (const sd of [-1, 1]) {
+      const te = sd < 0 ? pt0 - 0.45 : pt1 + 0.45, ye = yEave + 0.05;
+      K.quad(P3(te, -3.0, ye), P3(te, 6.4, ye), P3(tc, 6.4, yA + 0.25), P3(tc, -3.0, yA + 0.25), SLATE, [F.u[0] * sd, 1, F.u[1] * sd]);
+      K.quad(P3(te, -3.0, ye), P3(tc, -3.0, yA + 0.25), P3(tc, -3.0, yA + 0.02), P3(te, -3.0, ye - 0.22), TRIM, [-F.v[0], 0, -F.v[1]]); // raking cornice
+    }
+    // the clock tower on the ridge: square white base with clock faces, arched belfry, octagonal lantern, gold dome
+    const sc = DEP / 2, [cx, cz] = W(tc, sc);
+    const sq = K.rect(F, tc - 2.1, tc + 2.1, sc - 2.1, sc + 2.1);
+    K.prism(sq, Y(12.2), Y(16.4), TRIM);
+    fbox(tc - 2.35, tc + 2.35, sc - 2.35, sc + 2.35, Y(16.4), Y(16.75), TRIM_SH);
+    const bel = K.rect(F, tc - 1.55, tc + 1.55, sc - 1.55, sc + 1.55);
+    K.prism(bel, Y(16.75), Y(19.1), TRIM);
+    fbox(tc - 1.8, tc + 1.8, sc - 1.8, sc + 1.8, Y(19.1), Y(19.35), TRIM_SH);
+    for (const e of K.edges(sq)) {
+      const [x, z] = e.at(e.len / 2, 0.06), th = Math.atan2(e.nx, e.nz);
+      K.add(new THREE.CylinderGeometry(1.0, 1.0, 0.08, 20).rotateX(Math.PI / 2).rotateY(th).translate(x, Y(14.6), z), '#2b2b2e');
+      const [x2, z2] = e.at(e.len / 2, 0.11);
+      K.add(new THREE.CylinderGeometry(0.88, 0.88, 0.06, 20).rotateX(Math.PI / 2).rotateY(th).translate(x2, Y(14.6), z2), '#f4f1e8');
+      e.box(e.len / 2 - 0.04, e.len / 2 + 0.04, Y(14.6), Y(15.25), 0.15, 0.19, '#2b2b2e');
+      e.box(e.len / 2 - 0.04, e.len / 2 + 0.45, Y(14.56), Y(14.64), 0.15, 0.19, '#2b2b2e');
+    }
+    for (const e of K.edges(bel)) e.arch(e.len / 2, 1.1, Y(17.1), Y(18.3), 0.05, '#3a3d42');
+    K.cyl(cx, cz, 1.25, 1.25, Y(19.35), Y(21.0), TRIM, 8);
+    K.cyl(cx, cz, 1.45, 1.45, Y(21.0), Y(21.25), TRIM_SH, 8);
+    K.add(new THREE.SphereGeometry(1.25, 14, 6, 0, Math.PI * 2, 0, Math.PI / 2).translate(cx, Y(21.25), cz), GOLD);
+    K.cyl(cx, cz, 0.12, 0.06, Y(22.4), Y(23.4), GOLD, 6);
+    K.cyl(cx, cz, 0.03, 0.03, Y(23.4), Y(24.6), '#2b2b2e', 4);
+    K.box(cx, Y(24.0), cz, 1.1, 0.06, 0.06, '#2b2b2e', ryF);
+    K.box(cx, Y(24.0), cz, 0.06, 0.06, 1.1, '#2b2b2e', ryF);
+    K.box(cx, Y(24.35), cz, 0.9, 0.22, 0.04, '#2b2b2e', ryF + 0.6);
+  }
+  // in front: fenced brick patios either side of the portico (closed red umbrellas), a planting bed under the steps
+  const rail = (a, b, h = 1.0) => { // an iron fence a -> b ([t, s]) with brick piers at the ends
+    const [ax, az] = W(...a), [bx, bz] = W(...b), Lr = Math.hypot(bx - ax, bz - az), ry = -Math.atan2(bz - az, bx - ax);
+    for (let k = 0; k < Lr; k += 0.12 * 4) { const x = ax + (bx - ax) * k / Lr, z = az + (bz - az) * k / Lr; K.box(x, gy(x, z) + 0.15, z, 0.035, h - 0.2, 0.035, IRON); }
+    const m = [(ax + bx) / 2, (az + bz) / 2], gm = gy(...m);
+    K.box(m[0], gm + h - 0.1, m[1], Lr, 0.06, 0.06, IRON, ry); K.box(m[0], gm + 0.12, m[1], Lr, 0.06, 0.06, IRON, ry);
+    for (const [x, z] of [[ax, az], [bx, bz]]) { K.box(x, gy(x, z) - 0.3, z, 0.55, h + 0.5, 0.55, BRICK_C, ry); K.box(x, gy(x, z) + h + 0.2, z, 0.65, 0.12, 0.65, STONE, ry); }
+  };
+  const drapeF = (t0, t1, s0, s1, lift, col, step = 1.5) => {          // a paved rectangle draped on the ground
+    const nt = Math.max(1, Math.ceil((t1 - t0) / step)), ns = Math.max(1, Math.ceil((s1 - s0) / step)), P = [];
+    const Vx = (i, j) => { const t = t0 + (t1 - t0) * i / nt, s = s0 + (s1 - s0) * j / ns, [x, z] = W(t, s); return [x, gy(x, z) + lift, z]; };
+    for (let i = 0; i < nt; i++) for (let j = 0; j < ns; j++) { const a = Vx(i, j), b = Vx(i + 1, j), c = Vx(i + 1, j + 1), d = Vx(i, j + 1); P.push(...a, ...c, ...b, ...a, ...d, ...c); }
+    // wind every triangle to face up
+    for (let k = 0; k < P.length; k += 9) {
+      const n = (P[k + 5] - P[k + 2]) * (P[k + 6] - P[k]) - (P[k + 3] - P[k]) * (P[k + 8] - P[k + 2]);
+      if (n > 0) for (let c = 0; c < 3; c++) { const tmp = P[k + 3 + c]; P[k + 3 + c] = P[k + 6 + c]; P[k + 6 + c] = tmp; }
+    }
+    K.tris(P, col);
+  };
+  const umbrella = (t, s) => {                     // a table and a furled red umbrella
+    const [x, z] = W(t, s), y = gy(x, z) + 0.15;
+    K.cyl(x, z, 0.04, 0.04, y, y + 0.72, '#303033', 6); K.cyl(x, z, 0.45, 0.45, y + 0.7, y + 0.76, '#3a3a3c', 10);
+    K.cyl(x, z, 0.03, 0.03, y + 0.76, y + 1.2, '#cfcfcf', 4); K.cyl(x, z, 0.24, 0.05, y + 1.2, y + 2.75, UMB, 8);
+    for (const ds of [-0.75, 0.75]) { const [cx2, cz2] = W(t + ds, s); K.box(cx2, y, cz2, 0.45, 0.46, 0.45, '#2f3033', ryF); }
+  };
+  for (const [ta, tb] of [[0.4, pt0 - 0.8], [pt1 + 0.8, L - 0.4]]) {
+    drapeF(ta, tb, -7.6, -0.1, 0.15, PAVER);
+    rail([ta, -7.8], [tb, -7.8]); rail([ta, -7.8], [ta, -0.3]); rail([tb, -7.8], [tb, -0.3]);
+    for (let t = ta + 1.8; t < tb - 1; t += 2.6) for (const s of [-2.3, -5.4]) umbrella(t, s);
+  }
+  drapeF(pt0 + 0.6, pt1 - 0.6, -7.6, -4.4, 0.18, MULCH, 2);
+  for (let t = pt0 + 1.2; t < pt1 - 0.8; t += 1.5) { const [x, z] = W(t, -5.4 - ((t * 7) % 3) * 0.6); shrub(x, z, 0.55, (t | 0) % 2 ? SHRUB : SHRUB2); }
+
+  // ---- the main block's faces (Cinépolis entrance, the buff stair tower, B&N's simple dressing) ----------------------
+  K.flat(tower, Y(11.2), BUFF, { others: [main], coping: STONE, cap: ROOF });
+  const rows = [[Y(1.5), Y(4.0)], [Y(5.7), Y(8.4)]];
+  function brickFace(e, s0, s1, { bay = 4.3, shop = true } = {}) {
+    if (s1 - s0 < 2) return;
+    e.bays(s0, s1, bay, (c, bw) => {
+      const gl = GL(e, c);
+      for (const [y0, y1] of rows) if (y0 > gl + 3.4) sash(e, c, Math.min(2.0, bw - 1.6), y0, y1);
+      if (shop && gl < Y(-2.8)) {                                    // a shop storey where the ground is low enough
+        const top = Math.min(gl + 4.6, Y(0.6));
+        e.plane(c - bw / 2 + 0.5, c + bw / 2 - 0.5, gl + 0.45, top - 1.1, 0.04, GLASS);
+        e.box(c - bw / 2 + 0.4, c + bw / 2 - 0.4, top - 1.0, top - 0.3, -0.1, 0.14, BB.sign);
+        awning(e, c, bw - 1.0, top - 1.1, AWN);
+      }
+    });
+    if (shop) { const n = Math.max(1, Math.round((s1 - s0) / bay)), bw = (s1 - s0) / n;
+      for (let i = 0; i <= n; i++) { const s = s0 + bw * i, gl = GL(e, s); if (gl < Y(-2.8)) e.box(s - 0.45, s + 0.45, gl - 0.6, Math.min(gl + 4.6, Y(0.6)), -0.2, 0.28, STONE); } }
+    e.box(s0 - 0.05, s1 + 0.05, Y(4.75), Y(5.1), -0.3, 0.15, STONE);
+    e.box(s0 - 0.05, s1 + 0.05, yMain - 1.4, yMain - 0.6, -0.3, 0.2, STONE);
+  }
+  const ent0 = V(57.8, 133.3);
+  for (const e of mainE) {
+    const [mx, mz] = mid(e);
+    if (e.len < 1) continue;
+    if (Math.hypot(mx - C[0], mz - C[1]) < R + 0.5) continue;                      // inside the rotunda
+    if (isEdge(e, (ent0[0] + 70.7) / 2, (ent0[1] + 135.0) / 2, 4)) {               // Cinépolis: red doors, black marquee
+      const gl = GL(e, e.len / 2), f = from(e, ent0);
+      e.box(0.5, e.len - 0.5, gl - 0.6, gl + 0.3, -0.2, 0.05, STONE);
+      for (const c of [f(3.2), f(5.6), f(8.0)]) {
+        e.box(c - 1.05, c + 1.05, gl + 0.3, gl + 2.75, -0.1, 0.06, '#5d2424');
+        for (const sd of [-1, 1]) e.plane(c + sd * 0.5 - 0.45, c + sd * 0.5 + 0.45, gl + 0.3, gl + 2.6, 0.12, RED);
+        e.plane(c - 0.95, c + 0.95, gl + 2.95, gl + 3.5, 0.12, GLASS);
+      }
+      const ym = gl + 3.8;
+      const [m0, m1] = span(e, ent0, 1.3, 9.9);
+      e.box(m0, m1, ym, ym + 0.95, -0.2, 2.7, AWN);
+      e.box(m0, m1, ym - 0.06, ym, 0.1, 2.6, '#f1e7c8');                          // lit soffit
+      K.text(e, f(5.6), ym + 0.22, 'CINEPOLIS', { h: 0.5, col: TRIM, d: 2.76, w: 7.4, bold: 0.12 });
+      for (const [y0, y1] of rows) if (y0 > ym + 1.6) e.bays(1, e.len - 1, 4.2, c => sash(e, c, 1.9, y0, y1));
+      e.box(-0.05, e.len + 0.05, yMain - 1.4, yMain - 0.6, -0.3, 0.2, STONE);
+    } else if (mz < 141 && mx < 57 && e.len > 15) {                                // on the terrace, west of the entrance
+      brickFace(e, 0.4, e.len - 0.4, { shop: false });
+      e.bays(1.5, e.len - 1.5, 6.5, c => { const gl = GL(e, c) + 0.15;
+        e.box(c - 1.1, c + 1.1, gl, gl + 2.7, -0.1, 0.08, STONE); e.plane(c - 0.9, c + 0.9, gl, gl + 2.5, 0.1, GLASS); awning(e, c, 2.4, gl + 3.2, AWN); });
+    } else if (e.nz < -0.5 || e.nx > 0.5 || e.nx < -0.5) {
+      brickFace(e, 0.3, e.len - 0.3);
+      if (e.nx > 0.5 && e.len > 20) {                                                 // the Cinépolis blade sign on Isham Rd
+        const sb = from(e, isham)(3.5), gl = GL(e, sb), y0 = gl + 5.2, word = 'CINEPOLIS', lh = 0.62, pitch = 0.82;
+        e.box(sb - 0.22, sb + 0.22, y0, y0 + word.length * pitch + 0.5, 0.06, 1.75, '#1f2a44');
+        e.box(sb - 0.26, sb + 0.26, y0 + word.length * pitch + 0.5, y0 + word.length * pitch + 0.7, 0.06, 1.85, TRIM);
+        // the letters stacked down both faces of the blade
+        for (const side of [1, -1]) {
+          const [ax, az] = e.at(sb - side * 0.23, 0.3), [bx, bz] = e.at(sb - side * 0.23, 1.6);
+          let B = K.frame(ax, az, bx, bz); if (B.nx * e.ux * side + B.nz * e.uz * side < 0) B = K.frame(bx, bz, ax, az);
+          [...word].forEach((ch, i) => K.text(B, B.len / 2, y0 + word.length * pitch + 0.1 - (i + 1) * pitch, ch, { h: lh, col: TRIM, d: 0.03, bold: 0.12 }));
+        }
+      }
+    }
+  }
+  // the buff stair tower: a tall stacked window, a cast panel, a door; the small Cinépolis blade at its corner
+  for (const e of K.outerEdges(tower, [main])) {
+    const gl = GL(e, e.len / 2);
+    e.box(-0.1, e.len + 0.1, gl - 0.6, gl + 0.5, -0.3, 0.1, STONE);
+    e.box(-0.35, e.len + 0.35, Y(10.3), Y(10.9), -0.3, 0.45, STONE);
+    if (e.len > 6) {
+      const c = e.len / 2;
+      e.box(c - 1.3, c + 1.3, gl + 5.5, Y(9.4), -0.1, 0.06, TRIM);
+      e.plane(c - 1.1, c + 1.1, gl + 5.7, Y(9.2), 0.09, GLASS_UP);
+      for (let y = gl + 6.9; y < Y(9.1); y += 1.2) e.box(c - 1.1, c + 1.1, y, y + 0.08, 0.06, 0.14, TRIM);
+      for (const k of [-0.37, 0.37]) e.box(c + k - 0.04, c + k + 0.04, gl + 5.7, Y(9.2), 0.06, 0.14, TRIM);
+      e.box(c - 1.3, c + 1.3, gl + 3.7, gl + 5.1, -0.1, 0.08, BUFF_DK);
+      e.box(c - 0.7, c + 0.7, gl, gl + 2.6, -0.1, 0.05, DOOR);
+      e.box(c - 0.9, c + 0.9, gl + 2.6, gl + 2.85, -0.1, 0.12, STONE);
+      if (e.nz < -0.5) {                                        // the blade, projecting north from the tower's west end
+        const sb = from(e, V(70.9, 132.2))(0.6), y0 = gl + 6.2, [ax, az] = e.at(sb, 0.2), [bx, bz] = e.at(sb, 1.9);
+        e.box(sb - 0.1, sb + 0.1, y0, y0 + 1.0, 0.06, 1.95, '#1f2a44');
+        for (const side of [1, -1]) {
+          let B = K.frame(ax + e.ux * side * 0.11, az + e.uz * side * 0.11, bx + e.ux * side * 0.11, bz + e.uz * side * 0.11);
+          if (B.nx * e.ux * side + B.nz * e.uz * side < 0) B = K.frame(bx + e.ux * side * 0.11, bz + e.uz * side * 0.11, ax + e.ux * side * 0.11, az + e.uz * side * 0.11);
+          K.text(B, B.len / 2, y0 + 0.36, 'CINEPOLIS', { h: 0.28, col: TRIM, d: 0.03, w: 1.5, bold: 0.1 });
+        }
+      }
+    }
+  }
+
+  // the B&N rotunda at the plaza / Isham corner (simple until it gets its own pass)
+  {
+    const [cx, cz] = C, seg = 16, gl = gy(cx - 5, cz - 5);
+    K.cyl(cx, cz, R + 0.2, R + 0.2, gl - 0.6, gl + 0.5, STONE, seg);
+    K.cyl(cx, cz, R - 0.25, R - 0.25, gl + 0.5, gl + 11, GLASS, seg);
+    K.cyl(cx, cz, R + 0.12, R + 0.12, gl + 5.1, gl + 5.9, STONE, seg);
+    K.cyl(cx, cz, R + 0.15, R + 0.15, gl + 10.8, yMain - 0.2, '#d4c6aa', seg);
+    K.cyl(cx, cz, R + 0.4, R + 1.3, yMain - 0.2, yMain + 0.5, STONE, seg);
+    K.cyl(cx, cz, R + 1.3, R + 1.3, yMain + 0.5, yMain + 1.0, STONE, seg);
+    K.cyl(cx, cz, R + 0.6, R + 0.6, yMain + 1.0, yMain + 1.1, ROOF, seg);
+    for (let k = 0; k < 6; k++) {
+      const th = Math.PI * 0.75 + (k - 2.5) * 0.5;
+      if (Math.abs(th - Math.PI * 0.75) > 1.75) continue;
+      K.box(cx + Math.sin(th) * R, gl + 0.5, cz + Math.cos(th) * R, 1.4, 10.3, 0.7, STONE, th);
+    }
+  }
+
+  // ---- the Cinépolis terrace on the plaza side -------------------------------------------------------------------
+  // north-face frame: t east along the face from the classical building, s north (out)
+  const Fn = K.axes(north, [NE[0] - north[0], NE[1] - north[1]]);       // (its s already points north, out)
+  const ryN = -Math.atan2(Fn.u[1], Fn.u[0]);
+  {
+    const Wn = (t, s) => Fn.xz(t, s);
+    const drapeN = (t0, t1, s0, s1, lift, col) => {
+      const nt = Math.max(1, Math.ceil((t1 - t0) / 1.5)), ns = Math.max(1, Math.ceil((s1 - s0) / 1.5)), P = [];
+      const Vx = (i, j) => { const [x, z] = Wn(t0 + (t1 - t0) * i / nt, s0 + (s1 - s0) * j / ns); return [x, gy(x, z) + lift, z]; };
+      for (let i = 0; i < nt; i++) for (let j = 0; j < ns; j++) { const a = Vx(i, j), b = Vx(i + 1, j), c = Vx(i + 1, j + 1), d = Vx(i, j + 1); P.push(...a, ...b, ...c, ...a, ...c, ...d); }
+      for (let k = 0; k < P.length; k += 9) {
+        const n = (P[k + 5] - P[k + 2]) * (P[k + 6] - P[k]) - (P[k + 3] - P[k]) * (P[k + 8] - P[k + 2]);
+        if (n > 0) for (let c = 0; c < 3; c++) { const tmp = P[k + 3 + c]; P[k + 3 + c] = P[k + 6 + c]; P[k + 6 + c] = tmp; }
+      }
+      K.tris(P, col);
+    };
+    const eT = Fn.ts(ent0)[0], sEnt = Fn.ts(ent0)[1];
+    drapeN(-3, eT, 0.1, 9, 0.15, PAVE);
+    drapeN(eT, 29, sEnt + 0.1, 9, 0.15, PAVE);
+    // the lettered wall along the terrace's north edge, an iron fence on top
+    // (its top follows the paving a metre up, so it ramps down with the ground as the real terrace's steps do)
+    const wall = (t0, t1, s, th = 0.42) => {
+      const n = Math.ceil((t1 - t0) / 1.0), T = [], Bt = [], Q = [];
+      for (let k = 0; k <= n; k++) {
+        const t = t0 + (t1 - t0) * k / n;
+        T.push(gy(...Wn(t, s - 0.4)) + 1.05); Bt.push(Math.min(gy(...Wn(t, s + th + 0.4)), gy(...Wn(t, s - 0.4))) - 0.4); Q.push(t);
+      }
+      const p = (t, ss, y) => { const [x, z] = Wn(t, ss); return [x, y, z]; }, nN = [Fn.v[0], 0, Fn.v[1]];
+      for (let k = 0; k < n; k++) {
+        const ta = Q[k], tb = Q[k + 1];
+        K.quad(p(ta, s + th, Bt[k]), p(tb, s + th, Bt[k + 1]), p(tb, s + th, T[k + 1]), p(ta, s + th, T[k]), BRICK_C, nN);
+        K.quad(p(ta, s, Bt[k]), p(tb, s, Bt[k + 1]), p(tb, s, T[k + 1]), p(ta, s, T[k]), BRICK_C, [-nN[0], 0, -nN[2]]);
+        K.quad(p(ta, s - 0.06, T[k] + 0.12), p(tb, s - 0.06, T[k + 1] + 0.12), p(tb, s + th + 0.06, T[k + 1] + 0.12), p(ta, s + th + 0.06, T[k] + 0.12), STONE, [0, 1, 0]);
+        K.quad(p(ta, s + th + 0.06, T[k] - 0.02), p(tb, s + th + 0.06, T[k + 1] - 0.02), p(tb, s + th + 0.06, T[k + 1] + 0.12), p(ta, s + th + 0.06, T[k] + 0.12), STONE, nN);
+        K.quad(p(ta, s - 0.06, T[k] - 0.02), p(tb, s - 0.06, T[k + 1] - 0.02), p(tb, s - 0.06, T[k + 1] + 0.12), p(ta, s - 0.06, T[k] + 0.12), STONE, [-nN[0], 0, -nN[2]]);
+        const [mx, mz] = Wn((ta + tb) / 2, s + th / 2), ym = (T[k] + T[k + 1]) / 2;
+        K.box(mx, ym + 1.07, mz, tb - ta + 0.01, 0.06, 0.06, IRON, ryN);
+        for (let q = 0.2; q < tb - ta; q += 0.39) { const [px, pz] = Wn(ta + q, s + th / 2), y = T[k] + (T[k + 1] - T[k]) * q / (tb - ta); K.box(px, y + 0.12, pz, 0.035, 0.98, 0.035, IRON); }
+      }
+      const pe = (t, k) => { K.quad(p(t, s, Bt[k]), p(t, s + th, Bt[k]), p(t, s + th, T[k]), p(t, s, T[k]), BRICK_C, [Fn.u[0] * (k ? 1 : -1), 0, Fn.u[1] * (k ? 1 : -1)]); };
+      pe(t0, 0); pe(t1, n);
+      return T;
+    };
+    wall(4, 29, 9);
+    // the painted letters on its north face (big serif letters in the original; block letters here)
+    const [ax, az] = Wn(29, 9.42), [bx, bz] = Wn(4, 9.42);
+    let B = K.frame(ax, az, bx, bz); if (B.nz > 0) B = K.frame(bx, bz, ax, az);
+    const letters = [['S', '#e9e4d8'], ['T', '#3e6d8e'], ['U', '#8b2f32'], ['V', '#e9e4d8'], ['W', '#e9e4d8'], ['X', '#3e7fa8'], ['Y', '#8b2f32'], ['Z', '#e9e4d8'], ['!', '#2f5f9e']];
+    letters.forEach(([ch, col], i) => {
+      const t = 26.5 - i * 2.5, s = sOn(B, ...Wn(t, 9.42)), g = Math.max(gy(...Wn(t - 0.4, 9.8)), gy(...Wn(t + 0.4, 9.8)));
+      const top = Math.min(gy(...Wn(t - 0.45, 8.6)), gy(...Wn(t + 0.45, 8.6))) + 1.05;
+      K.text(B, s, g + 0.06, ch, { h: Math.min(0.95, top - g - 0.12), col, d: 0.06, bold: 0.25 });
+    });
+    for (const t of [2, 16]) { const [x, z] = Wn(t, 7.6); K.globeLamp(x, z, { ry: ryN }); }
+  }
+  return K.mesh();
 }
+
+// no generic trees on the patios, the portico steps, the Cinépolis terrace or in the planter lawn (Center frame;
+// landmarks/index.js maps it onto the town route)
+blueBackBarnes.clearTrees = (() => {
+  const o = [24.9, 136.4], q = [20.0, 175.4], L = Math.hypot(q[0] - o[0], q[1] - o[1]), u = [(q[0] - o[0]) / L, (q[1] - o[1]) / L], v = [u[1], -u[0]];
+  const xz = ([t, s]) => [o[0] + u[0] * t + v[0] * s, o[1] + u[1] * t + v[1] * s];
+  return [
+    [[0, -8.5], [L, -8.5], [L, 0], [0, 0]].map(xz),                    // patios and the portico
+    [[36.5, 129], [58, 129.2], [67, 131.5], [67, 136], [36.5, 138]],   // the terrace
+    [[6.5, 184], [13, 184], [14, 200], [7.5, 200]],                    // the planter lawn
+  ];
+})();
