@@ -16,13 +16,15 @@ const WEST = [-1, 0.03];
 
 // pick a tenant sign by where the wall's middle is: list of [limit, name, board, text colour] sorted by limit along
 // key(x, z); one sign per wall at least minLen long
-const tenants = (list, key, { minLen = 8, h = 1.3 } = {}) => E => {
+// (each tenant once: a wall whose tenant is already up gets the next one along)
+const tenants = (list, key, { minLen = 8, h = 1.3 } = {}) => { const used = new Set(); return E => {
   if (E.len < minLen) return [];
   const [x, z] = E.at(E.len / 2, 0), k = key(x, z);
-  const hit = list.find(t => k < t[0]);
+  const hit = list.find(t => k < t[0] && !used.has(t));
+  if (hit) used.add(hit);
   if (!hit || !hit[1]) return [];
   return [[0.5, hit[1], hit[2] ?? null, hit[3] ?? SM.white, Math.min(E.len - 2, Math.max(4, hit[1].length * h * 0.62))]];
-};
+}; };
 // a raised parapet panel behind each tenant sign (the strip's "towers")
 const towers = (K, top, wall, trim, minLen = 8) => (E, k) => {
   if (k !== 'front' || E.len < minLen) return;
