@@ -32,7 +32,7 @@ function tudorFace(kit, e, { foot, corner = null, awnings = [CB.awnGreen, CB.awn
       e.plane(a, b, 0.4, SH - 0.9, 0.04, CB.glass);
       e.box(a, b, SH - 1.4, SH - 1.32, 0.02, 0.08, CB.timber);
       for (let k = 1; k < Math.round((b - a) / 1.4); k++) { const m = a + (b - a) * k / Math.round((b - a) / 1.4); e.box(m - 0.03, m + 0.03, 0.4, SH - 0.9, 0.02, 0.08, CB.timber); }
-      e.box(c - 0.6, c + 0.6, 0.0, 2.35, 0.02, 0.1, '#3a2e26');                       // the door
+      e.box(c - 0.6, c + 0.6, 0.0, 2.35, 0.02, 0.17, '#3a2e26');                       // the door
       if (t.awn) {
         D.awning(e, a, b, SH - 0.95, { proj: 1.2, fall: 0.75, val: 0.32, color: t.awn });
         if (t.name && !t.fascia) text(e, c, SH - 1.7 - 0.32 + 0.07, t.name, { h: 0.19, col: t.col ?? '#f4f1ea', d: 1.3, w: b - a - 0.3 });

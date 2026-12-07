@@ -2,9 +2,9 @@
 //
 //   south side, east to west (between 1 South Main and the Barcelona / Bartaco block):
 //     w88236356  953 Farmington   Arugula Bistro; two storeys, cream painted brick, flat roof with a front parapet (8.8 m)
-//     w88236374  959 Farmington   a front-gabled two-storey house turned shops, white clapboard, ridge 9.4 m
-//     w62371720  965 Farmington   one tall storey + mezzanine, white painted brick, dark canopy (6.9 m)
-//     w62371721  967 Farmington   Milkcraft, Robeks, The Toy Shop, Les Cheveux: white shopfront arcade on Farmington,
+//     w88236374  959 Farmington   a front-gabled two-storey shop building, beige stucco over ledgestone, ridge 9.4 m
+//     w62371720  965 Farmington   Hartford Baking Co.: one tall storey + mezzanine, white painted brick (6.9 m)
+//     w62371721  967 Farmington   Milkcraft, Robeks, Ten Thousand Villages (Les Cheveux behind): red brick on Farmington,
 //                                 a long two-storey red-brick back wing with white cornices on the parking lot (6.6 m)
 //   north side:
 //     w59652347  968 Farmington   a two-storey shop-and-office block, front painted cream (8.4 m): Kimberly Boutique,
@@ -12,37 +12,15 @@
 //
 // Sources: the 2019 drone photo of the Center (Flickr, looking east over this row), Esri aerial, the We-Ha 2021 street
 // photo next door, the Commons night photo of the white pier arcade further along Farmington; heights from USGS 2016
-// LiDAR. No close street-level photo of 953-968 was found: facade detail here is the street's common vocabulary.
-import { makeCenterKit, CA, board, letters } from './center-a-kit.js';
+// LiDAR. Shop names, signs, colours and upper-floor details: Google Street View (Sep 2024; visual reference only).
+import { makeCenterKit, CA } from './center-a-kit.js';
 import { windows } from './blue-back-kit.js';
-import { makeDress } from './sign-text.js';
-
-// a run of shopfronts on an edge frame: piers, glass, transom, sign board with lettering, optional awning
-function shops(kit, e, s0, s1, list, { SH = 3.9, pier = CA.white, frame = CA.dark, foot = -0.6 } = {}) {
-  e.box(s0 - 0.1, s1 + 0.1, foot, 0.35, -0.3, 0.14, CA.castStone);
-  const w = (s1 - s0) / list.length;
-  list.forEach((sh, i) => {
-    const a = s0 + i * w + 0.35, b = s0 + (i + 1) * w - 0.35;
-    e.plane(a, b, 0.35, SH - 1.15, 0.06, CA.shopGlass);
-    e.box(a, b, SH - 1.15, SH - 1.0, 0, 0.12, frame);
-    const n = Math.max(2, Math.round((b - a) / 1.6));
-    for (let k = 1; k < n; k++) { const s = a + (b - a) * k / n; e.box(s - 0.05, s + 0.05, 0.35, SH - 1.0, 0, 0.1, frame); }
-    e.plane(sh.door === 'r' ? b - 1.2 : a + 0.2, sh.door === 'r' ? b - 0.2 : a + 1.2, 0.0, 2.35, 0.08, '#454a52');
-    board(e, a + 0.1, b - 0.1, SH - 0.85, SH - 0.2, 0.1, sh.sign || CA.signDark, frame);
-    letters(e, a + 0.5, b - 0.5, SH - 0.66, SH - 0.38, 0.16, sh.text || CA.cream);
-    if (sh.awn) {
-      e.box(a, b, SH - 1.2, SH - 1.05, 0, 1.25, sh.awn, 0.45);
-      e.box(a, b, SH - 1.75, SH - 1.25, 1.12, 1.2, sh.awn);
-    }
-  });
-  for (let i = 0; i <= list.length; i++) { const s = s0 + i * w; e.box(s - 0.35, s + 0.35, 0, SH, -0.2, 0.18, pier); }
-  e.box(s0 - 0.15, s1 + 0.15, SH - 0.05, SH + 0.3, -0.3, 0.24, pier);
-}
+import { makeDress, text } from './sign-text.js';
 
 // ---- 953 Farmington (Arugula) ---------------------------------------------------------------------------------------
 export function centerA953(ctx) {
   const kit = makeCenterKit(ctx), { ring, foot } = kit;
-  const H = 8.0, P = 8.8, COL = '#e4d6b8';
+  const H = 8.0, P = 8.8, COL = '#ecebe6', D = makeDress(ctx, kit), BK = '#1e1e20';
   const E = kit.edges(), eF = kit.edgeNear(-67.2, -13.4, E);
   kit.prism(ring, foot, H, COL);
   kit.cap(ring, H + 0.01, CA.roof, 0.25);
@@ -52,8 +30,14 @@ export function centerA953(ctx) {
     if (e === eF) {
       e.box(-0.05, e.len + 0.05, H, P, -0.3, 0.06, COL);                     // front parapet
       e.box(-0.25, e.len + 0.25, P - 0.25, P + 0.05, -0.3, 0.3, CA.white);
-      shops(kit, e, 0.3, e.len - 0.3, [{ sign: '#3f4f36', text: '#e8dcb4', awn: '#4a5b3e' }, { sign: CA.cream, text: '#7d2f3a', door: 'r' }], { foot });
-      windows(e, 0.8, e.len - 0.8, [[4.8, 6.7]], { bay: 2.5, w: 1.15, frame: CA.white, sill: CA.white, head: CA.white, glass: CA.glassUp });
+      // Street View (Sep 2024): white with black trim; a lavender awning, then ARUGULA on a white board; lavender
+      // umbrellas over the sidewalk patio
+      D.shopRow(e, 0.3, e.len - 0.3, [
+        { w: 1.0, name: '', awn: '#7f76c8', frame: BK, door: 'c', bulk: BK },
+        { w: 1.2, name: 'ARUGULA', board: '#f4f2ec', col: '#2a2a2e', h: 0.34, border: BK, frame: BK, door: 'r', bulk: BK },
+      ], { SH: 3.9, foot, pier: BK, piers: 0.3 });
+      windows(e, 0.8, e.len - 0.8, [[4.8, 6.7]], { bay: 2.5, w: 1.15, frame: BK, sill: CA.white, head: BK, glass: CA.glassUp });
+      for (const f of [0.25, 0.5, 0.75]) { const [x, z] = e.at(e.len * f, 2.4); D.cafe(x, z, { chairs: 2, umbrella: '#7f76c8' }); }
     } else {
       windows(e, 1.2, e.len - 1.2, [[4.8, 6.6]], { bay: 3.6, w: 1.0, frame: CA.white, sill: CA.white, head: null, glass: CA.glassUp, mullion: false });
     }
@@ -65,7 +49,7 @@ export function centerA953(ctx) {
 export function centerA959(ctx) {
   const kit = makeCenterKit(ctx), { ring, foot } = kit;
   kit.fascia = CA.white;
-  const EAVE = 6.4, RIDGE = 9.4, COL = '#ebe7dd';
+  const EAVE = 6.4, RIDGE = 9.4, COL = '#ddd3c2', DR = makeDress(ctx, kit), BK = '#1e1e20';
   const E = kit.edges(), eF = kit.edgeNear(-77.4, -9.2, E);
   // the gabled main house: a rectangle from the Farmington face back 13 m
   const A = eF.at(eF.len, 0), B = eF.at(eF.len, -13.6), C = eF.at(0, -13.6), D = eF.at(0, 0);
@@ -74,12 +58,18 @@ export function centerA959(ctx) {
   kit.prism([D, A, B, C], foot, EAVE, COL);
   // ridge runs back from the street: A-B is one eave line, D-C the other
   kit.pitched(A, B, C, D, EAVE, RIDGE, CA.slate, { wallCol: COL, over: 0.35, gableOver: 0.35 });
-  // clapboard lines on the front and the house sides
-  for (const e of kit.edges([D, A, B, C])) for (let y = 0.6; y < EAVE - 0.2; y += 0.42) e.box(-0.02, e.len + 0.02, y, y + 0.05, -0.1, 0.04, '#d9d4c8');
-  shops(kit, eF, 0.3, eF.len - 0.3, [{ sign: '#6d2b2b', text: CA.cream, awn: '#7a2e2a' }], { foot, SH: 3.8 });
+  // Street View (Sep 2024): beige stucco over a ledgestone shop storey, a balustraded balcony band, a black awning and a
+  // black name board (its name is not legible in any capture: it ends "-WANI", so the board is left blank)
+  eF.box(-0.05, eF.len + 0.05, foot, 3.9, -0.3, 0.06, '#a89379');
+  DR.shopRow(eF, 0.3, eF.len - 0.3, [{ w: 1, name: '', awn: BK, frame: BK, door: 'r', bulk: '#a89379' }], { SH: 3.8, foot, pier: null });
+  eF.box(eF.len / 2 - 1.5, eF.len / 2 + 1.5, 3.25, 3.7, 0.1, 0.2, BK);
+  eF.box(-0.15, eF.len + 0.15, 3.9, 4.1, -0.3, 0.3, CA.white);
+  eF.box(0.2, eF.len - 0.2, 4.1, 4.2, 0, 0.3, CA.white);
+  for (let s2 = 0.5; s2 < eF.len - 0.3; s2 += 0.32) eF.box(s2 - 0.06, s2 + 0.06, 4.2, 4.85, 0.12, 0.24, CA.white);
+  eF.box(0.2, eF.len - 0.2, 4.85, 4.97, 0, 0.3, CA.white);
   // corner boards and the gable window pair
   for (const s of [0.05, eF.len - 0.05]) eF.box(s - 0.12, s + 0.12, 0, EAVE, -0.1, 0.08, CA.white);
-  windows(eF, eF.len / 2 - 1.6, eF.len / 2 + 1.6, [[4.6, 6.2]], { bay: 1.6, w: 0.95, frame: CA.white, sill: CA.white, head: CA.white, glass: CA.glassUp });
+  windows(eF, eF.len / 2 - 1.6, eF.len / 2 + 1.6, [[5.05, 6.2]], { bay: 1.6, w: 0.95, frame: BK, sill: CA.white, head: CA.white, glass: CA.glassUp });
   eF.box(eF.len / 2 - 0.45, eF.len / 2 + 0.45, 7.1, 7.9, 0, 0.05, CA.glassUp);
   return kit.mesh();
 }
@@ -87,7 +77,7 @@ export function centerA959(ctx) {
 // ---- 965 Farmington -------------------------------------------------------------------------------------------------
 export function centerA965(ctx) {
   const kit = makeCenterKit(ctx), { ring, foot } = kit;
-  const H = 6.9;
+  const H = 6.9, D = makeDress(ctx, kit), OR = '#d4532a';
   const E = kit.edges(), eF = kit.edgeNear(-87.8, -5.6, E);
   kit.prism(ring, foot, H, CA.paintWhite);
   kit.cap(ring, H + 0.01, CA.roof, 0.25);
@@ -95,10 +85,14 @@ export function centerA965(ctx) {
     if (e.len < 1) continue;
     e.box(-0.15, e.len + 0.15, H - 0.3, H + 0.08, -0.3, 0.2, CA.white);
     if (e === eF) {
-      shops(kit, e, 0.3, e.len - 0.3, [{ sign: '#1f2a3d', text: '#e9e2cf' }], { foot, SH: 4.1, pier: CA.paintWhite });
-      // the dark standing-seam canopy over the shop (the row's shared vocabulary)
-      e.box(-0.1, e.len + 0.1, 4.25, 4.4, 0, 1.6, CA.slate, 0.55);
-      windows(e, 1.0, e.len - 1.0, [[5.0, 6.2]], { bay: 2.3, w: 1.2, frame: CA.white, sill: CA.white, head: null, glass: CA.glassUp });
+      // Hartford Baking Co. (Street View Sep 2024): white-painted brick, orange window frames, "hartford" in big orange
+      // letters (script on the real wall) with BAKING CO under it, black gooseneck lamps, white bistro chairs
+      D.shopRow(e, 0.3, e.len - 0.3, [{ w: 1, name: '', frame: OR, door: 'l', bulk: OR, mull: 1.2 }], { SH: 3.6, foot, pier: null });
+      text(e, e.len * 0.42, 3.95, 'HARTFORD', { h: 0.6, col: OR, d: 0.1, w: e.len * 0.6 });
+      text(e, e.len * 0.42 + e.len * 0.15, 3.68, 'BAKING CO', { h: 0.17, col: '#8a8a8a', d: 0.1 });
+      windows(e, 1.0, e.len - 1.0, [[5.2, 6.3]], { bay: 2.3, w: 1.6, frame: OR, sill: CA.white, head: null, glass: CA.glassUp });
+      for (let k = 1; k <= 4; k++) { const s2 = e.len * k / 5; e.box(s2 - 0.04, s2 + 0.04, 6.4, 6.55, 0, 0.5, '#1e1e20'); e.box(s2 - 0.1, s2 + 0.1, 6.3, 6.4, 0.42, 0.6, '#1e1e20'); }
+      for (const f of [0.35, 0.65]) { const [x, z] = e.at(e.len * f, 1.8); D.cafe(x, z, { chairs: 2, chair: '#f1efe9', top: '#f1efe9' }); }
     }
   }
   return kit.mesh();
@@ -107,23 +101,34 @@ export function centerA965(ctx) {
 // ---- 967 Farmington --------------------------------------------------------------------------------------------------
 export function centerA967(ctx) {
   const kit = makeCenterKit(ctx), { ring, foot } = kit;
-  const H = 6.7, FRONT = 9.5;
+  const H = 6.7, FRONT = 9.5, D = makeDress(ctx, kit);
   const E = kit.edges(), eF = kit.edgeNear(-98.9, -0.8, E), eLot = kit.edgeNear(-85, 14, E);
   kit.prism(ring, foot, H, CA.brick);
   kit.cap(ring, H + 0.01, CA.roof, 0.25);
   // the white front part on Farmington
   const F = [eF.at(0, 0.02), eF.at(eF.len, 0.02), eF.at(eF.len, -FRONT), eF.at(0, -FRONT)];
-  kit.prism(F, foot, H + 0.25, CA.paintWhite);
+  kit.prism(F, foot, H + 0.25, CA.brick);
   kit.cap(F, H + 0.26, CA.roof, 0.2);
   const fe = kit.edges(F);
   for (const e of fe) e.box(-0.15, e.len + 0.15, H - 0.1, H + 0.45, -0.3, 0.26, CA.white);
-  shops(kit, fe[0], 0.3, fe[0].len - 0.3, [
-    { sign: '#f3e6ef', text: '#9a4a78' },                 // Milkcraft
-    { sign: '#2f6b3a', text: '#f1ead8', door: 'r' },      // Robeks
-    { sign: '#24406a', text: '#f0c94a', awn: '#b83a2e' }, // The Toy Shop
-  ], { foot, SH: 3.9, pier: CA.white });
-  fe[0].box(-0.1, fe[0].len + 0.1, 4.25, 4.4, 0, 1.6, CA.slate, 0.55);       // dark canopy over the walk
-  windows(fe[0], 0.8, fe[0].len - 0.8, [[4.8, 6.1]], { bay: 2.5, w: 1.2, frame: CA.white, sill: CA.white, head: null, glass: CA.glassUp });
+  // Street View (Sep 2024): red brick, three wide upper windows in white pedimented frames with black Juliet balconies;
+  // Milkcraft (timber board, black-and-white striped awning), Robeks Juice, Ten Thousand Villages (OSM still lists
+  // The Toy Shop at 967C; it is not on this front)
+  const e0 = fe[0];
+  D.shopRow(e0, 0.3, e0.len - 0.3, [
+    { w: 1, name: 'MILKCRAFT', board: '#6b5a44', col: '#f1ede4', h: 0.3, awn: '#1e1e20', stripe: '#f4f2ec', frame: '#1e1e20', door: 'r', bulk: '#1e1e20' },
+    { w: 1, name: 'ROBEKS JUICE', board: '#f4f2ec', col: '#2f8a3a', h: 0.26, frame: '#1e1e20', door: 'l', bulk: CA.brick },
+    { w: 1, name: 'TEN THOUSAND VILLAGES', board: '#f4f2ec', col: '#7a2a2a', h: 0.16, frame: '#1e1e20', door: 'c', bulk: CA.brick },
+  ], { SH: 3.9, foot, pier: null });
+  e0.bays(0.3, e0.len - 0.3, e0.len / 3, c => {
+    e0.box(c - 1.6, c + 1.6, 4.4, 6.1, 0, 0.1, CA.white);
+    e0.plane(c - 1.4, c + 1.4, 4.55, 5.95, 0.16, CA.glassUp);
+    for (const k of [-0.47, 0.47]) e0.box(c + k - 0.04, c + k + 0.04, 4.55, 5.95, 0.1, 0.2, CA.white);
+    kit.pediment(e0, c - 1.75, c + 1.75, 6.1, 0.35, 0.0, 0.2, CA.white);
+    e0.box(c - 0.6, c + 0.6, 4.55, 4.6, 0.3, 0.6, '#1e1e20');                  // Juliet balcony
+    e0.box(c - 0.6, c + 0.6, 5.05, 5.1, 0.3, 0.6, '#1e1e20');
+    for (const k of [-0.55, 0, 0.55]) e0.box(c + k - 0.025, c + k + 0.025, 4.6, 5.05, 0.5, 0.55, '#1e1e20');
+  });
   // the brick back wing: white cornices, two floors of windows facing the lot, a bay at the south end
   for (const e of E) {
     if (e.len < 2 || e === eF) continue;
