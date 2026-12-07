@@ -544,6 +544,7 @@ function buildingMaterial() {
         vec3 n = normalize(vN), col = vCol;
         float u = vFac.x, v = vFac.y, top = vFac.z, kind = vFac.w;
         float glowW = 0.0;                                                 // lit window glass at night (daylight.js uNight)
+        float glowY = 0.6, glowX = 0.3, glowH = 0.5;                       // where in its window, and which window (look.js litGlass)
         if (kind > 0.5) {
           float code = vExt.y + 0.5, type = floor(mod(code, 10.0)), vari = floor(mod(code / 10.0, 10.0));
           float mat = floor(mod(code / 100.0, 10.0)), door = floor(code / 1000.0);   // town only: finish, front-door wall
@@ -634,7 +635,14 @@ function buildingMaterial() {
               col = mix(far, near, detail);
               float hl = fract(sin(floor(u / bay) * 7.13 + fl * 3.71 + floor(top) * 1.37 + vExt.x * 0.29) * 43758.5453);
               if (shop && v < sf) hl = fract(sin(floor(u / (bay * 2.0)) * 5.3 + floor(top) * 1.37 + vExt.x * 0.29) * 43758.5453);
-              glowW = mix(glowW, clamp(glass, 0.0, 1.0) * step(hl, litP) * (0.6 + 0.6 * fract(hl * 13.7)), detail);
+              float gy = clamp(p.y / max(wh, 0.1) + 0.5, 0.0, 1.0), gx = clamp(abs(p.x) / max(ww * 0.5, 0.1), 0.0, 1.0), gs = 1.0;
+              if (shop && v < sf) {                                        // a shop: lit from the ceiling; displays darker low down
+                float sb = bay * 2.0;
+                gy = clamp((v - 0.6) / max(sf - 2.15, 0.5), 0.0, 1.0); gx = clamp(abs((fract(u / sb) - 0.5) * 2.0), 0.0, 1.0);
+                gs = 1.0 - 0.45 * step(0.5, h21(vec2(floor(u / 0.9), floor(top)))) * (1.0 - smoothstep(0.22, 0.36, gy));
+              }
+              glowY = mix(glowY, gy, detail); glowX = mix(glowX, gx, detail); glowH = mix(glowH, fract(hl * 29.3), detail);
+              glowW = mix(glowW, clamp(glass, 0.0, 1.0) * step(hl, litP) * (0.6 + 0.6 * fract(hl * 13.7)) * gs, detail);
             } else col = far;
           }
           }
@@ -643,7 +651,7 @@ function buildingMaterial() {
           float tv = vWorld.y / 0.14, k = 1.0 - smoothstep(0.012, 0.035, fwidth(vWorld.y));
           col *= 1.0 - k * 0.12 * smoothstep(0.75, 1.0, fract(tv));
         }
-        gl_FragColor = vec4(fog(twoTone(col, n, sunShadow(vWorld, n)) + uNight * glowW * vec3(1.0, 0.66, 0.32) * 0.75, vWorld), 1.0);
+        gl_FragColor = vec4(fog(twoTone(col, n, sunShadow(vWorld, n)) + uNight * glowW * litGlass(glowY, glowX, glowH) * 0.8, vWorld), 1.0);
         #include <colorspace_fragment>
       }`,
   });

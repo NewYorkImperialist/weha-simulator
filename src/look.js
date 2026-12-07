@@ -108,6 +108,14 @@ vec3 twoTone(vec3 albedo, vec3 n, float shadow) {
   sun *= mix(1.0, mix(0.82, 1.0, clamp(ndl, 0.0, 1.0)), wall); // two sunlit faces of a box still differ
   return mix(shade, sun, lit);
 }
+// A lit window at night: the room's light as seen through the glass. y: up the window (0 sill .. 1 head), x: out from
+// its middle (0 .. 1 at the jambs), h: a per-window random. Amber low down, a paler warm white toward the ceiling lights
+// at the top, a little dimmer at the sides; each window a little warmer or cooler. About the old flat amber on average.
+vec3 litGlass(float y, float x, float h) {
+  vec3 warm = mix(vec3(1.0, 0.3, 0.07), vec3(1.0, 0.43, 0.13), h);   // (linear: amber, not the cream the old flat colour read as)
+  vec3 top = mix(warm, vec3(1.0, 0.64, 0.34), 0.55);
+  return mix(warm * 0.5, top * 1.25, smoothstep(0.0, 1.0, y)) * (1.0 - 0.35 * x * x);
+}
 // Light given off at night (uNight 0 by day), added after twoTone: parts painted brighter than 1 (lamp globes, the lit
 // signal lens: streets/props.js), the kits' lamp heads (town-bishops-kit BC.lamp, painted exactly #f4efdf), and dark
 // blue-grey glass on walls, lit warm in a random ~40% of 2.6 x 3.1 m cells (a window, an office bay).
@@ -118,7 +126,12 @@ vec3 nightGlow(vec3 a, vec3 n, vec3 wp) {
   if (abs(n.y) < 0.35 && a.b > a.r * 1.45 && a.b > a.g * 1.2 && luma(a) < 0.12) {
     vec3 c = floor(wp / vec3(2.6, 3.1, 2.6));
     float h = fract(sin(dot(c, vec3(12.9898, 78.233, 37.719))) * 43758.5453);
-    if (h < 0.4) return vec3(1.0, 0.66, 0.32) * (0.3 + 0.55 * fract(h * 17.3)) * uNight;
+    if (h < 0.4) {
+      // up the storey (cells are a floor high) and along the wall: light pooled under the ceiling, uneven across a bay
+      float t = dot(wp.xz, normalize(vec2(-n.z, n.x) + 1e-5)), y = fract(wp.y / 3.1);
+      float x = 0.6 * abs(sin(t * 1.2 + h * 40.0));
+      return litGlass(y * 1.1 - 0.05, x, fract(h * 53.1)) * (0.36 + 0.66 * fract(h * 17.3)) * uNight;
+    }
   }
   return vec3(0.0);
 }`;

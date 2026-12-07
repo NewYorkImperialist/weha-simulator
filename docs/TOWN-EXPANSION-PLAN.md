@@ -783,3 +783,10 @@ User: "all of the parking lots dont look correct as if they would if they were o
   fighting); no console errors desk/phone. Cost: same-page pools on/off at 21:00 (load average 6-8 from other jobs, so
   +-0.5-1 ms noise): desktop -1.0..+0.6 ms, phone -0.1..+0.8 ms (median about +0.3); the disc instead of the square
   cut the fill by ~40 %. ?time=golden: the material is hidden, frame unchanged.
+- 2026-12-07 — Lit windows at night read as flat cream panels: the old colour, linear (1.0, 0.66, 0.32), shows as
+  cream once encoded. look.js litGlass(y, x, h) is the room light through the glass: deep amber low in the window,
+  a paler warm white under the ceiling (brighter and less saturated toward the top), a little dimmer at the jambs, each
+  window a little warmer or cooler. Kit glass (nightGlow: y up the 3.1 m storey cell, x a soft unevenness along the
+  wall) and procedural windows (buildings.js: y and x inside each window; storefronts lit from the ceiling with darker
+  display blocks in their lower third) both use it. Average brightness about the old one; no extra bloom. By day
+  (uNight 0) nothing changes.
