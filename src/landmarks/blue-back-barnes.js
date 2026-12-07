@@ -21,6 +21,13 @@
 //   carries a small Cinépolis blade sign; a tall vertical blade sign hangs on the Isham Rd face. The real terrace is
 //   ~3 m above the plaza walk; the game's ground is a smooth ramp there, so it is paving on the ground and the
 //   lettered wall stands about a metre high.
+// - Barnes & Noble: a tall tan drum at the plaza / Isham corner, proud of the brick, with BARNES & NOBLE /
+//   BOOKSELLERS round its top, a two-storey glass bay between two broad piers, a curved canopy over the doors and the
+//   name again on a panel above it; red brick with tall windows over a shop storey with black awnings either side.
+// - The plaza east of the cinema steps: blue picnic tables under blue umbrellas, a timber pergola on paired white
+//   columns by Isham Rd (LiDAR ~4.2 m), a blue bench, grey bowl planters, double-globe lamps, and the wide steps down
+//   from the walk below the cinema terrace (level treads with risers over the game's ramp, a cheek wall and rail).
+//   The library's own white colonnade on the plaza is built by center-d-library.js.
 // - The old model's tall 19 m "cinema" mass over the west half is gone: LiDAR has no such thing.
 import { BB } from './blue-back-kit.js';
 import { makeBC } from './town-bishops-kit.js';
@@ -383,7 +390,7 @@ export default function blueBackBarnes(ctx) {
       e.box(c - 0.7, c + 0.7, gl, gl + 2.6, -0.1, 0.05, DOOR);
       e.box(c - 0.9, c + 0.9, gl + 2.6, gl + 2.85, -0.1, 0.12, STONE);
       if (e.nz < -0.5) {                                        // the blade, projecting north from the tower's west end
-        const sb = from(e, V(70.9, 132.2))(0.6), y0 = gl + 6.2, [ax, az] = e.at(sb, 0.2), [bx, bz] = e.at(sb, 1.9);
+        const sb = from(e, V(78.8, 130.7))(0.6), y0 = gl + 8.6, [ax, az] = e.at(sb, 0.2), [bx, bz] = e.at(sb, 1.9);
         e.box(sb - 0.1, sb + 0.1, y0, y0 + 1.0, 0.06, 1.95, '#1f2a44');
         for (const side of [1, -1]) {
           let B = K.frame(ax + e.ux * side * 0.11, az + e.uz * side * 0.11, bx + e.ux * side * 0.11, bz + e.uz * side * 0.11);
@@ -394,20 +401,110 @@ export default function blueBackBarnes(ctx) {
     }
   }
 
-  // the B&N rotunda at the plaza / Isham corner (simple until it gets its own pass)
+  // ---- Barnes & Noble: the tan drum at the plaza / Isham corner ---------------------------------------------------
+  // a tall drum standing proud of the brick: BARNES & NOBLE / BOOKSELLERS round its top, a two-storey glass bay
+  // between two broad piers facing the corner, a curved canopy over the doors with the name again on a panel above it
+  const TAN = '#bcae98', TAN_DK = '#a99a83';
   {
-    const [cx, cz] = C, seg = 16, gl = gy(cx - 5, cz - 5);
-    K.cyl(cx, cz, R + 0.2, R + 0.2, gl - 0.6, gl + 0.5, STONE, seg);
-    K.cyl(cx, cz, R - 0.25, R - 0.25, gl + 0.5, gl + 11, GLASS, seg);
-    K.cyl(cx, cz, R + 0.12, R + 0.12, gl + 5.1, gl + 5.9, STONE, seg);
-    K.cyl(cx, cz, R + 0.15, R + 0.15, gl + 10.8, yMain - 0.2, '#d4c6aa', seg);
-    K.cyl(cx, cz, R + 0.4, R + 1.3, yMain - 0.2, yMain + 0.5, STONE, seg);
-    K.cyl(cx, cz, R + 1.3, R + 1.3, yMain + 0.5, yMain + 1.0, STONE, seg);
-    K.cyl(cx, cz, R + 0.6, R + 0.6, yMain + 1.0, yMain + 1.1, ROOF, seg);
-    for (let k = 0; k < 6; k++) {
-      const th = Math.PI * 0.75 + (k - 2.5) * 0.5;
-      if (Math.abs(th - Math.PI * 0.75) > 1.75) continue;
-      K.box(cx + Math.sin(th) * R, gl + 0.5, cz + Math.cos(th) * R, 1.4, 10.3, 0.7, STONE, th);
+    const [cx, cz] = C, seg = 28, cm = lerp2(V(103.5, 138.9), V(106.4, 140.8), 0.5);
+    const th0 = Math.atan2(cm[0] - cx, cm[1] - cz), gl = gy(cx + Math.sin(th0) * (R + 1), cz + Math.cos(th0) * (R + 1));
+    const at = (th, r) => [cx + Math.sin(th) * r, cz + Math.cos(th) * r];
+    const span = 0.42, yG = Y(7.6), yTop = Y(10.5);
+    K.cyl(cx, cz, R + 0.2, R + 0.2, gl - 0.6, gl + 0.6, TAN_DK, seg);
+    K.cyl(cx, cz, R, R, gl + 0.6, yTop, TAN, seg);
+    // the glass bay: shop windows and doors below the canopy, two storeys of glass above the name panel
+    K.cyl(cx, cz, R + 0.08, R + 0.08, gl + 0.6, gl + 4.2, GLASS, seg, true, th0 - span, 2 * span);
+    K.cyl(cx, cz, R + 0.08, R + 0.08, gl + 6.9, yG, GLASS_UP, seg, true, th0 - span, 2 * span);
+    for (let k = -2; k <= 2; k++) {                                       // mullions
+      const th = th0 + k * span / 2.5, [x, z] = at(th, R + 0.14);
+      K.box(x, gl + 0.6, z, 0.12, yG - gl - 0.6, 0.1, '#55565a', th);
+    }
+    for (const y of [gl + 9.2, gl + 11.0]) K.cyl(cx, cz, R + 0.15, R + 0.15, y, y + 0.1, '#55565a', seg, true, th0 - span, 2 * span);
+    for (const k of [-0.9, -0.3, 0.3, 0.9]) { const [x, z] = at(th0 + k * span / 2.5, R + 0.16); K.box(x, gl + 0.6, z, 1.1, 2.5, 0.06, DOOR, th0 + k * span / 2.5); }
+    for (const sd of [-1, 1]) {                                            // the two broad piers
+      const th = th0 + sd * (span + 0.09), [x, z] = at(th, R + 0.2);
+      K.box(x, gl - 0.6, z, 1.35, yG + 0.5 - gl + 0.6, 1.0, TAN_DK, th);
+      K.box(x, yG + 0.5, z, 1.6, 0.35, 1.2, TAN, th);
+    }
+    K.cyl(cx, cz, R + 0.25, R + 0.25, gl + 4.55, gl + 6.9, TAN_DK, seg, true, th0 - span, 2 * span);       // the name panel
+    K.cyl(cx, cz, R + 2.3, R + 2.3, gl + 4.2, gl + 4.55, '#4a4c50', seg, false, th0 - span - 0.2, 2 * span + 0.4); // canopy
+    K.cyl(cx, cz, R + 0.12, R + 0.12, yTop - 0.3, yTop, TAN_DK, seg);
+    K.cyl(cx, cz, R + 0.12, R + 0.7, yTop, yTop + 0.35, TAN_DK, seg);
+    K.cyl(cx, cz, R + 0.7, R + 0.7, yTop + 0.35, yTop + 0.75, TAN, seg);
+    K.cyl(cx, cz, R + 0.4, R + 0.4, yTop + 0.75, yTop + 0.8, ROOF, seg);
+    K.cyl(cx, cz, R + 0.1, R + 0.1, gl + 0.6, gl + 0.75, TAN_DK, seg);
+    // letters round the drum, one flat glyph per character on a chord (centred on th0, reading left to right)
+    const arcText = (str, y, h, r, col) => {
+      const adv = h / 7 * 6.6, n = str.length, dth = adv / r;
+      [...str].forEach((ch, i) => {
+        if (ch === ' ') return;
+        const th = th0 + (i - (n - 1) / 2) * dth, [ax, az] = at(th - dth / 2, r), [bx, bz] = at(th + dth / 2, r);
+        let B = K.frame(ax, az, bx, bz); if (B.nx * Math.sin(th) + B.nz * Math.cos(th) < 0) B = K.frame(bx, bz, ax, az);
+        K.text(B, B.len / 2, y, ch, { h, col, d: 0.05, bold: 0.14 });
+      });
+    };
+    arcText('BARNES & NOBLE', Y(8.95), 1.15, R + 0.08, TRIM);
+    arcText('BOOKSELLERS', Y(8.0), 0.62, R + 0.08, TRIM);
+    arcText('BARNES&NOBLE', gl + 5.75, 0.62, R + 0.3, TRIM);
+    arcText('BOOKSELLERS', gl + 4.95, 0.42, R + 0.3, TRIM);
+  }
+
+  // ---- the plaza east of the steps: blue tables and umbrellas, the timber pergola by Isham Rd, bowls, lamps ----
+  {
+    const BLUE = '#2f5fae', BLUE_DK = '#264d8c', ryP = -Math.atan2(140.1 - 138.3, 96.6 - 80.5);
+    const Fp = K.axes([98.2, 118.8], [Math.cos(-ryP), Math.sin(-ryP)]);
+    const picnic = (x, z, ry, umb = true) => {
+      const y = gy(x, z), c = Math.cos(ry), sn = Math.sin(ry);
+      K.box(x, y + 0.72, z, 1.8, 0.06, 0.8, BLUE, ry);
+      for (const sd of [-1, 1]) {
+        K.box(x - sn * sd * 0.75, y + 0.42, z - c * sd * 0.75, 1.8, 0.05, 0.3, BLUE, ry);
+        for (const e of [-0.7, 0.7]) K.box(x + c * e, y, z - sn * e, 0.06, 0.74, 1.7, BLUE_DK, ry);
+      }
+      if (!umb) return;
+      K.cyl(x, z, 0.03, 0.03, y + 0.75, y + 2.45, '#cfcfcf', 4);
+      for (let k = 0; k < 8; k++) K.cyl(x, z, 1.35, 0.1, y + 2.0, y + 2.6, k % 2 ? BLUE : '#3a6cbd', 2, false, k * Math.PI / 4, Math.PI / 4);
+    };
+    for (const [x, z, u] of [[81.5, 120.6, 1], [86.6, 120.0, 1], [91.6, 120.8, 1], [82.2, 125.6, 1], [87.2, 125.2, 1], [92.4, 126.0, 1],
+      [83.4, 130.4, 1], [88.6, 130.2, 1], [93.6, 131.0, 0]]) picnic(x, z, ryP + (x % 3) * 0.08, u);
+    // the pergola: paired white columns at the corners, a timber top (LiDAR ~4.2 m)
+    const P = (t, s) => Fp.xz(t, s), g0 = gy(...P(2.8, -4.2)), yb = g0 + 3.3;
+    for (const t of [0.4, 1.3, 4.5, 5.4]) for (const sv of [-0.4, -8.2]) {
+      const [x, z] = P(t, sv); K.box(x, gy(x, z) - 0.3, z, 0.8, 0.8, 0.8, PLANTER, ryP); K.column(x, z, 0.26, gy(x, z) + 0.5, yb, TRIM, 10);
+    }
+    const beam = (a, b, y, w, h, col) => { const [ax, az] = P(...a), [bx, bz] = P(...b); K.box((ax + bx) / 2, y, (az + bz) / 2, Math.hypot(bx - ax, bz - az), h, w, col, -Math.atan2(bz - az, bx - ax)); };
+    for (const sv of [-0.4, -8.2]) beam([-0.4, sv], [6.2, sv], yb, 0.7, 0.35, TRIM);
+    for (const t of [0.85, 4.95]) beam([t, 0.4], [t, -9.0], yb + 0.35, 0.22, 0.32, '#8a6a4c');
+    for (let sv = 0.2; sv > -8.9; sv -= 0.6) beam([-0.6, sv], [6.4, sv], yb + 0.67, 0.12, 0.22, '#8a6a4c');
+    // the blue bench beside it, grey bowl planters along the Isham Rd walk, double-globe lamps
+    { const [x, z] = P(2.8, -9.8), [bx, bz] = P(2.8, -9.52), y = gy(x, z);
+      K.box(x, y + 0.42, z, 1.8, 0.07, 0.55, BLUE, ryP); K.box(bx, y + 0.5, bz, 1.8, 0.5, 0.07, BLUE, ryP);
+      for (const e of [-0.8, 0.8]) { const [lx, lz] = P(2.8 + e, -9.8); K.box(lx, y, lz, 0.07, 0.45, 0.55, BLUE_DK, ryP); } }
+    for (const [x, z] of [[105.6, 127.8], [107.6, 132.6], [102.8, 131.4], [96.4, 132.6], [109.4, 137.6]]) {
+      const y = gy(x, z); K.cyl(x, z, 0.22, 0.28, y - 0.1, y + 0.35, '#7d7e80', 8); K.cyl(x, z, 0.35, 0.8, y + 0.35, y + 0.9, '#8a8b8d', 12);
+      const g = new THREE.IcosahedronGeometry(0.55, 0); g.scale(1, 0.6, 1); K.add(g.translate(x, y + 1.0, z), (x | 0) % 2 ? SHRUB : SHRUB2);
+    }
+    for (const [x, z] of [[104.4, 135.2], [77.2, 126.4]]) K.globeLamp(x, z, { ry: ryP });
+    // the wide steps down from the cinema walk to the plaza: stone treads with dark risers, low cheek walls and rails
+    // (each tread is level at the highest ground under it, so the ramp never shows through; a riser drops to the next)
+    const n = 16, x0 = 63.2, x1 = 73.2, z0 = 125.7, z1 = 129.4, Yt = [];
+    for (let i = 0; i < n; i++) {
+      const xa = x0 + (x1 - x0) * i / n, xb = x0 + (x1 - x0) * (i + 1) / n;
+      let m = -1e9; for (const x of [xa, xb]) for (let j = 0; j <= 3; j++) m = Math.max(m, gy(x, z0 + (z1 - z0) * j / 3));
+      Yt.push(m + 0.16);
+    }
+    for (let i = 1; i < n; i++) Yt[i] = Math.min(Yt[i], Yt[i - 1]);          // never step back up
+    for (let i = 0; i < n; i++) {
+      const xa = x0 + (x1 - x0) * i / n, xb = x0 + (x1 - x0) * (i + 1) / n, y = Yt[i], yn = i + 1 < n ? Yt[i + 1] : Math.min(gy(xb, z0), gy(xb, z1)) - 0.1;
+      K.quad([xa, y, z0], [xb, y, z0], [xb, y, z1], [xa, y, z1], '#cfc8ba', [0, 1, 0]);
+      K.quad([xb, y, z0], [xb, y, z1], [xb, yn, z1], [xb, yn, z0], '#8d877c', [1, 0, 0]);
+      if (i === 0) K.quad([xa, y, z0], [xa, y, z1], [xa, Math.min(gy(xa, z0), gy(xa, z1)) - 0.1, z1], [xa, Math.min(gy(xa, z0), gy(xa, z1)) - 0.1, z0], '#8d877c', [-1, 0, 0]);
+      K.quad([xa, y, z1], [xb, y, z1], [xb, Math.min(gy(xb, z1), yn) - 0.1, z1], [xa, Math.min(gy(xa, z1), y) - 0.1, z1], '#8d877c', [0, 0, 1]);
+    }
+    for (const z of [z1 + 0.25]) for (let i = 0; i < 5; i++) {        // (the library's wall is the north side)
+      const xa = x0 + (x1 - x0) * i / 5, xb = x0 + (x1 - x0) * (i + 1) / 5, xm = (xa + xb) / 2, g = Math.min(gy(xa, z), gy(xb, z)), top = Math.max(gy(xa, z), gy(xb, z)) + 0.55;
+      K.box(xm, g - 0.3, z, xb - xa + 0.02, top - g + 0.3, 0.4, STONE);
+      K.box(xm, top + 0.85, z, xb - xa + 0.02, 0.06, 0.06, IRON);
+      K.box(xa + 0.1, top, z, 0.05, 0.88, 0.05, IRON);
     }
   }
 
@@ -478,5 +575,7 @@ blueBackBarnes.clearTrees = (() => {
     [[0, -8.5], [L, -8.5], [L, 0], [0, 0]].map(xz),                    // patios and the portico
     [[36.5, 129], [58, 129.2], [67, 131.5], [67, 136], [36.5, 138]],   // the terrace
     [[6.5, 184], [13, 184], [14, 200], [7.5, 200]],                    // the planter lawn
+    [[78.5, 117.5], [105, 117.5], [105, 132.5], [78.5, 132.5]],        // the plaza tables and the pergola
+    [[62.5, 125.5], [73.8, 125.5], [73.8, 129.9], [62.5, 129.9]],      // the steps
   ];
 })();
