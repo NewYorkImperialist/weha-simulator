@@ -48,12 +48,12 @@ export default function bank(ctx) {
   // a tall round-arched window: white frame, keystone, fanlight muntins
   const arched = (e, c, w = 2.3) => {
     const y0 = FLOOR + 1.0, ys = TOP - 3.0;
-    kit.archSolid(e, c, w + 0.36, y0 - 0.05, ys, 0.0, 0.06, CA.white);
-    kit.archSolid(e, c, w, y0, ys, 0.0, 0.14, CA.glassUp);
+    kit.archSolid(e, c, w + 0.36, y0 - 0.05, ys, -0.05, 0.06, CA.white);
+    kit.archSolid(e, c, w, y0, ys, -0.05, 0.14, CA.glassUp);
     e.box(c - w / 2 - 0.25, c + w / 2 + 0.25, y0 - 0.25, y0, -0.1, 0.2, CA.castStone);      // sill
-    for (const f of [-0.17, 0.17]) e.box(c + f * w - 0.05, c + f * w + 0.05, y0, ys, 0, 0.2, CA.white);
-    for (let k = 1; k < 3; k++) e.box(c - w / 2, c + w / 2, y0 + (ys - y0) * k / 3 - 0.05, y0 + (ys - y0) * k / 3 + 0.05, 0, 0.2, CA.white);
-    e.box(c - w / 2, c + w / 2, ys - 0.05, ys + 0.05, 0, 0.2, CA.white);
+    for (const f of [-0.17, 0.17]) e.box(c + f * w - 0.05, c + f * w + 0.05, y0, ys, -0.05, 0.2, CA.white);
+    for (let k = 1; k < 3; k++) e.box(c - w / 2, c + w / 2, y0 + (ys - y0) * k / 3 - 0.05, y0 + (ys - y0) * k / 3 + 0.05, -0.05, 0.2, CA.white);
+    e.box(c - w / 2, c + w / 2, ys - 0.05, ys + 0.05, -0.05, 0.2, CA.white);
     e.box(c - 0.22, c + 0.22, ys + w / 2 - 0.05, ys + w / 2 + 0.5, -0.1, 0.18, CA.white);  // keystone
   };
   // North Main front: arches at bays 1, 2, 4, 5; the pedimented door at 3
@@ -64,7 +64,7 @@ export default function bank(ctx) {
     e.box(c - 1.5, c + 1.5, FLOOR, FLOOR + 3.3, 0, 0.3, CA.white);                         // door surround
     e.plane(c - 0.9, c + 0.9, FLOOR, FLOOR + 2.8, 0.32, '#3d434b');
     kit.pediment(e, c - 1.8, c + 1.8, FLOOR + 3.3, 1.1, 0, 0.42, CA.white);
-    kit.archSolid(e, c, 1.8, FLOOR + 4.3, FLOOR + 4.3, 0, 0.1, CA.glassUp);                 // fanlight over the door
+    kit.archSolid(e, c, 1.8, FLOOR + 4.3, FLOOR + 4.3, -0.05, 0.1, CA.glassUp);                 // fanlight over the door
     // steps and the ramp with black rails
     e.box(c - 1.8, c + 1.8, foot, FLOOR, 0, 1.6, CA.castStone);
     e.box(c - 1.8, c + 1.8, foot, FLOOR * 0.5, 1.6, 2.4, CA.castStone);

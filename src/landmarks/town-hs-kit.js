@@ -228,7 +228,7 @@ export function makeHS(ctx, { fast = false } = {}) {
       for (const t of order) { if (t.h <= b.h + 0.01) break; if (shares(b.ring, t.ring)) k = Math.max(k, (inset.get(t) ?? 0) + 0.04); }
       inset.set(b, k);
     }
-    for (const b of blocks) { const k = inset.get(b); if (k) b.ring = K.insetRing(b.ring, k); }
+    for (const b of blocks) { const k = inset.get(b); b.inset = k || 0; if (k) b.ring = K.insetRing(b.ring, k); }
   }
   // build all registered blocks; dress(E, b, runsAt(y)) is called per wall edge
   function buildBlocks(dress) {
@@ -243,6 +243,14 @@ export function makeHS(ctx, { fast = false } = {}) {
       for (const e of E) {
         if (e.len < 0.2) continue;
         const runsAt = runsOf(e, b);
+        // the roof membrane stops 0.3 m in from the wall line; where a neighbour of the same height (or a taller one)
+        // closes this wall, fill that margin (and any stagger inset) so the brick wall tops don't show as a red crack
+        // across the roof where wings meet
+        let sPrev = 0;
+        for (const [r0, r1] of [...runsAt(b.h), [e.len, e.len]]) {
+          if (r0 - sPrev > 0.2) e.box(sPrev, r0, b.h - 0.02, b.h + 0.04, -0.3, b.inset - 0.005, roof);
+          sPrev = r1;
+        }
         for (const [r0, r1] of runsAt(b.h)) {
           e.box(r0 - (r0 < 0.01 ? proj : 0), r1 + (r1 > e.len - 0.01 ? proj : 0), b.h - copH, b.h + 0.22, -0.25, proj, coping);
           // the standing-seam battens of the metal coping (a darker line every ~1.4 m)

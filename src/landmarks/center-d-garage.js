@@ -17,6 +17,16 @@ export default function garage(ctx) {
   const deck = Y(13.0), par = Y(14.05), levels = [3.7, 6.8, 9.9].map(Y);
   K.prism(K.insetRing(ring, 0.35), foot, deck, DARK);           // the dark open decks behind the spandrels
   K.cap(ring, deck + 0.01, DECK);
+  // inside (seen through the open bays, or by a camera that gets in): a concrete ground floor following the slope, and
+  // the three decks as slabs with undersides, so the inside reads as a garage rather than grass under an open sky
+  {
+    const inner = K.insetRing(ring, 0.4);
+    const g = new K.THREE.ShapeGeometry(new K.THREE.Shape(inner.map(p => new K.THREE.Vector2(p[0], -p[1])))).rotateX(-Math.PI / 2);
+    const P = g.attributes.position;
+    for (let i = 0; i < P.count; i++) P.setY(i, Y(ctx.heightAt(P.getX(i), P.getZ(i))) + 0.12);
+    K.add(g, DECK);
+    for (const y of levels) K.prism(inner, y - 0.3, y, DECK);
+  }
   const E = K.edges(ring);
   for (const e of E) {
     if (e.len < 1) continue;
