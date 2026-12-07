@@ -48,7 +48,7 @@ residence3.clearTrees = [
   [[2398.0, -1441.3], [2436.0, -1441.3], [2436.0, -1437.4], [2407.4, -1437.4], [2407.4, -1429.8], [2398.0, -1429.8]],
 ];
 
-export default function residence3(ctx) {
+export default function* residence3(ctx) {
   const K = makeBC(ctx), { THREE } = ctx;
   const F = K.axes(O, U);
   const W = (a, b) => F.xz(a, b);
@@ -203,6 +203,7 @@ export default function residence3(ctx) {
       fbox(Math.min(a0, a1) - 0.05, Math.max(a0, a1) + 0.05, Math.min(b0, b1) - 0.05, Math.max(b0, b1) + 0.05, y0 + 0.86, y0 + 0.93, C.trim);
       fbox(Math.min(a0, a1) - 0.03, Math.max(a0, a1) + 0.03, Math.min(b0, b1) - 0.03, Math.max(b0, b1) + 0.03, y0 + 0.08, y0 + 0.13, C.trim); } }
 
+  yield 'lm-part';
   // ---- walls: foundation, corner boards, clapboards, cornice --------------------------------------------------------
   const mid = [MA1 / 2, MB1 / 2];
   const front = wallE(0, 0, MA1, 0, ...mid), back = wallE(0, MB1, EA0, MB1, ...mid);
@@ -228,6 +229,7 @@ export default function residence3(ctx) {
     for (const s of spouts) { E.bx(s - 0.045, s + 0.045, foot - G0 + 0.2, yEdge - 0.1, 0.16, 0.25, C.trim); E.bx(s - 0.045, s + 0.045, yEdge - 0.16, yEdge - 0.05, 0.16, out + 0.1, C.trim); }
   }
 
+  yield 'lm-part';
   // front: brick ground floor, white clapboard above; five bays; door with sidelights
   const sF = a => front.sA(a, 0);
   const BAYS = [1.45, 3.25, 7.9, 9.7], DOORA = MA1 / 2, UP0 = 4.25, UP1 = 5.33, LO0 = 1.42, LO1 = 2.95, WW = 0.82;
@@ -275,6 +277,7 @@ export default function residence3(ctx) {
       for (let k = 0; k < 7; k++) band(k < 4 ? dA + 0.26 : dA, dB, k, k + 1, k % 2 ? '#f0ede6' : C.flagRed);
       band(dA, dA + 0.26, 0, 4, C.flagBlue); }
   }
+  yield 'lm-part';
   // south and north gable ends: two windows per floor, attic windows; the north chimney (exterior) in the middle
   const gableClip = E => (y => { const h = (RIDGE - y) / SLOPE - 0.36; if (h <= 0) return null; const s0 = E.sA(E === south ? 0 : MA1, MB1 / 2 - h + 0.06), s1 = E.sA(E === south ? 0 : MA1, MB1 / 2 + h - 0.06); return [Math.min(s0, s1), Math.max(s0, s1)]; });
   for (const E of [south, north]) {
@@ -308,6 +311,7 @@ export default function residence3(ctx) {
     fbox(0.5, 1.4, 4.6, 5.45, 11.15, 11.28, C.mortarCap);
     fbox(0.62, 1.28, 4.72, 5.33, 11.28, 11.5, C.chimneyCap);
     fbox(0.58, 1.32, 4.68, 5.37, 11.5, 11.55, C.chimneyCap); }
+  yield 'lm-part';
   // back wall: windows above the porch roof, a small window by the ell, the foundation
   { const sB = a => back.sA(a, MB1), holes = [];
     found(back);
@@ -318,6 +322,7 @@ export default function residence3(ctx) {
     cornice(back, 0, back.len, true);
     { const s = sB(0), i = s < back.len / 2 ? 1 : -1; back.bx(s - i * 0.05, s + i * 0.16, 0.55, WALL - 0.46, -0.1, 0.13, C.trim); }
     gutter(back, Math.min(sB(-OV), sB(EA0 - OV)), Math.max(sB(-OV), sB(EA0 - OV)), WALL - SLOPE * OV, OV, [sB(0.3)]); }
+  yield 'lm-part';
   // ell: west wall (back door, windows, basement window), north wall, south wall, the dormer windows
   { const sW = a => eWest.sA(a, EB1), holes = [];
     found(eWest);
@@ -350,6 +355,7 @@ export default function residence3(ctx) {
     const dh = [win(Dn, sD(9.75), 0.68, 6.95, 7.95, { shut: false, cw: 0.08 }), win(Dn, sD(10.65), 0.68, 6.95, 7.95, { shut: false, cw: 0.08 })];
     clap(Dn, Math.min(sD(MB1), sD(EB1)), Math.max(sD(MB1), sD(EB1)), LOWY, DTOP - 0.05, dh);
     Dn.bx(Math.min(sD(MB1), sD(EB1)) - 0.05, Math.max(sD(MB1), sD(EB1)) + 0.05, DTOP - 0.28, DTOP - 0.06, -0.04, 0.08, C.trim); }
+  yield 'lm-part';
   // porch walls: windows on the west and south, a door to the deck walk, a band under the roof
   { for (const E of [pWest, pSouth, pNorth]) { found(E, 0, E.len, -0.3); corners(E, PTOP - 0.25, { y0: -0.3 }); }
     const sw = a => pWest.sA(a, PB1), ss = b => pSouth.sA(PA0, b), hw = [], hs = [];
@@ -361,6 +367,7 @@ export default function residence3(ctx) {
     clap(pSouth, 0, pSouth.len, -0.25, PTOP - 0.25, hs);
     clap(pNorth, 0, pNorth.len, -0.25, PTOP - 0.25, []); }
 
+  yield 'lm-part';
   // ---- the roofs' extras: gutters on the main front done above; plumbing vent, skylights on the back slope ---------
   { const [x, z] = W(3.0, 6.6); K.cyl(x, z, 0.05, 0.05, G0 + mainY(6.6) - 0.2, G0 + mainY(6.6) + 0.45, '#3c3a3a', 6);
     for (const a of [2.3, 4.0]) { const b0 = 5.6, b1 = 6.5, y0 = mainY(b0) + 0.17, y1 = mainY(b1) + 0.17;
@@ -374,6 +381,7 @@ export default function residence3(ctx) {
       for (const [a0, a1] of segs) if (a1 - a0 > 0.2) rq(C.roofLine, P(a0, bB + 0.04 + o, y + o), P(a1, bB + 0.04 + o, y + o), P(a1, bB - 0.07 + o, y + o + 0.07 * SLOPE), P(a0, bB - 0.07 + o, y + o + 0.07 * SLOPE), [F.v[0], 1, F.v[1]]);
     } }
 
+  yield 'lm-part';
   // ---- front steps, walk, lot --------------------------------------------------------------------------------------
   // brick steps: a landing at the sill and three treads down to the walk, bluestone caps, iron rails either side
   { const a0 = DOORA - 1.2, a1 = DOORA + 1.2;
@@ -431,6 +439,7 @@ export default function residence3(ctx) {
   drape([W(MA1, -0.4), W(MA1 + 0.95, -0.4), W(MA1 + 0.95, EB1), W(MA1, EB1)], '#8f887c', 0.04);
   for (const b of [2.6, 6.3]) { const [x, z] = W(MA1 + 0.55, b); blob(x, z, 0.5, 0.9, C.shrub[b > 4 ? 0 : 3]); }
 
+  yield 'lm-part';
   // ---- back: the deck around the south-west corner and the walk past the porch to the ell's back door ------------
   { const parts = [[-3.9, 0.0, 7.0, 13.1], [0.0, PA0, MB1, 13.1], [PA0, 8.1, PB1, 13.1], [PA1, EA0, MB1, PB1], [EA0, 8.1, EB1, PB1]];
     for (const [a0, a1, b0, b1] of parts) fbox(a0, a1, b0, b1, DECK - 0.1, DECK, C.deck);
@@ -453,6 +462,7 @@ export default function residence3(ctx) {
     const gP = K.gy(...W(7.2, 14.4)) - G0, nP = Math.max(2, Math.round((DECK - gP) / 0.19));
     for (let k = 0; k < nP; k++) { const y = DECK - (k + 1) * (DECK - gP) / nP, a = 8.1 + k * 0.27; fbox(a, a + 0.29, 12.0, 13.1, y - 0.05, y + 0.02, C.deck); } }
 
+  yield 'lm-part';
   // ---- a white car on the pad (ortho / aerial) -------------------------------------------------------------------------
   { const cx = 2404.6, cz = -1433.4, y = K.gy(cx, cz) + 0.05;
     K.box(cx, y + 0.32, cz, 1.78, 0.62, 4.7, C.car);
@@ -464,6 +474,7 @@ export default function residence3(ctx) {
       const g = new THREE.CylinderGeometry(0.33, 0.33, 0.22, 10).rotateZ(Math.PI / 2); K.add(g.translate(cx + dx, y + 0.33, cz + dz), C.tire); }
     for (const sx of [-0.6, 0.6]) { K.box(cx + sx, y + 0.62, cz - 2.36, 0.32, 0.1, 0.04, '#f1eddc'); K.box(cx + sx, y + 0.65, cz + 2.36, 0.3, 0.1, 0.04, '#a8282c'); } }
 
+  yield 'lm-part';
   for (const [col, Pt] of RAW) K.tris(Pt, col);
   return K.mesh();
 }

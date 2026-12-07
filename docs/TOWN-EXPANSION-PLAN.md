@@ -765,3 +765,7 @@ User: "all of the parking lots dont look correct as if they would if they were o
 - Decisions delegated to me (user, 2026-12-07: "make a call"): stall stripes 15 cm; rebuild the Center-only lots like
   the rest of town; raised curbs where the real lot has them, paint elsewhere; lighter, less blue asphalt; parcel ids
   stay in git history; the GTA pivot forks a new repo, WeHa stays live.
+- 2026-12-07 — Build steps: residence 3 (town-home3.js) and Black Bamboo (town-bamboo.js) are generators now and yield
+  'lm-part' between sections (10 and 9 yields; same geometry). Per-landmark build step, two runs each: residence 3
+  23-32 ms in one step -> worst 4.2-5.9 ms (12 steps); Black Bamboo ~21 ms -> worst 4.6-6.4 ms (11 steps). phases2
+  over the two teleports: landmarks:lm-build max 37.6 -> 19.6 ms (the rest of that step is other landmarks in the tile).

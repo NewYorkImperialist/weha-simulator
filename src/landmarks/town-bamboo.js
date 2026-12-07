@@ -50,7 +50,7 @@ blackBamboo.clearTrees = (() => {
   return [[[tW, 1.2], [BX0 - 0.6, 1.2], [BX0 - 0.6, BS0], [BX1 + 0.8, BS0], [BX1 + 0.8, -1.3], [tE, -1.3], [tE, SW(tE) - 3], [tW, SW(tW) - 3]].map(xz)];
 })();
 
-export default function blackBamboo(ctx) {
+export default function* blackBamboo(ctx) {
   const K = makeFA(ctx), { THREE } = ctx;
   const F = K.axes(ORIGIN, ALONG);
   const W = (t, s) => F.xz(t, s);
@@ -176,6 +176,7 @@ export default function blackBamboo(ctx) {
   const TOP = yG + 4.45, LED = yG + 3.55, HEAD = yG + 2.8, SILL = yG + 0.7, FL = yG + 0.12;
   const WALL = 0.38;                                      // front wall thickness: windows sit back in it
 
+  yield 'lm-part';
   // ---- the house: walls, hipped roof, dormers, chimney -------------------------------------------------------------------
   const HT0 = 0, HT1 = 10.1, HS0 = 0, HS1 = 19.35, EAVE = yH + 7.15, RIDGE = yH + 11.05, OV = 0.45;
   K.prism(K.rect(F, HT0, HT1, HS0, HS1), K.foot, EAVE, C.siding);
@@ -299,6 +300,7 @@ export default function blackBamboo(ctx) {
     K.box(x, RIDGE + 0.6, z, 0.88, 0.16, 0.72, C.chimCap, RY);
   }
 
+  yield 'lm-part';
   // ---- the restaurant box -----------------------------------------------------------------------------------------------
   // walls: west, east (black front part + wood-clad back part), roof slab, parapet; the front is built piece by piece so
   // the window bays open into a lit dining room
@@ -319,6 +321,7 @@ export default function blackBamboo(ctx) {
     const [x2, z2] = W(2.4, -1.6); K.box(x2, TOP - 0.25, z2, 1.6, 0.9, 1.0, '#b3b4b2', RY);
   }
 
+  yield 'lm-part';
   // -- front facade (south) --
   // pieces: base wall under the sills, piers, the head over the openings, the fascia above
   const BAYS = [[0.12, 3.02], [3.38, 6.28], [6.64, 9.2]], DOOR = [9.58, 10.52];
@@ -347,6 +350,7 @@ export default function blackBamboo(ctx) {
     for (let i = 0; i < n; i++) { const t = t0 + (t1 - t0) * (i + 0.5) / n, [x, z] = W(t, BS0 + WALL * 0.45); K.cyl(x, z, 0.09, 0.09, HEAD - 0.03, HEAD + 0.005, C.puck, 8); }
     Ef.box(sf(t1), sf(t0), HEAD - 0.06, HEAD, -WALL, -0.02, C.blackSoft);           // the head's soffit
   }
+  yield 'lm-part';
   // window bays: sill, frame, bi-fold leaves; open leaves zig-zag out of the wall
   const LEAF = 3, yW0 = SILL + 0.03, yW1 = HEAD - 0.08, sPlane = BS0 + WALL - 0.06;   // s of the glass line
   BAYS.forEach(([t0, t1], bi) => {
@@ -391,6 +395,7 @@ export default function blackBamboo(ctx) {
   // corner light / camera on the parapet ends
   for (const s of [sf(BX1) + 0.15, sf(BX0) - 0.15]) { Ef.box(s - 0.08, s + 0.08, TOP - 0.55, TOP - 0.38, 0.16, 0.3, '#d9d9d6'); }
 
+  yield 'lm-part';
   // -- the dining room behind the glass (lit warm) --
   {
     const s0 = BS0 + WALL, s1 = BS1 - 0.35, t0 = BX0 + 0.3, t1 = BX1 - 0.3;
@@ -420,6 +425,7 @@ export default function blackBamboo(ctx) {
     }
   }
 
+  yield 'lm-part';
   // -- west wall: plain black, the LED wrapping round, a service door; a black board fence off the corner --
   Ew.box(sw(BS1), sw(BS0) + 0.02, LED - 0.045, LED + 0.012, 0, 0.05, C.led);
   Ew.box(sw(BS1), sw(BS0) + 0.02, LED, TOP, 0, 0.04, C.black);
@@ -458,6 +464,7 @@ export default function blackBamboo(ctx) {
     Ee.box(se(-0.3) - 0.15, se(-0.3) + 0.15, yG + 1.2, yG + 1.65, 0.07, 0.17, '#4b4e52');   // mailbox
   }
 
+  yield 'lm-part';
   // ---- outside: pavers, planters, the lot, railing, pylon --------------------------------------------------------------
   // paver apron along the front and down the east side to the wood section, with joints
   const PV = BS0 - 1.45;
@@ -483,6 +490,7 @@ export default function blackBamboo(ctx) {
   }
   for (const t of [0.55, 2.95, 5.6, 8.1]) planter(t, BS0 - 0.42);
   planter(BX1 + 0.42 + 0.75, -5.85, 1.1, 0.5, 0.62, false);
+  yield 'lm-part';
   // the lot: new asphalt from the drive by the shop row round the front to Vanderbilt Rd
   drape([[tW, 1.2], [BX0 - 0.6, 1.2], [BX0 - 0.6, PV], [tW, PV]], C.asphalt, 0.045, 2);
   drape([[tW, PV], [tE, PV], [tE, SW(tE)], [tW, SW(tW)]], C.asphalt, 0.045, 2);
@@ -521,6 +529,7 @@ export default function blackBamboo(ctx) {
     }
     tsBox(rt - 0.25, rt + 0.15, rs1 - 0.2, rs0 + 0.2, gyTS(rt, -5) - 0.3, gyTS(rt, -5) + 0.0, '#9d9a94');   // curb under it
   }
+  yield 'lm-part';
   // the pylon at the corner: a tall black post, the angled green sign box on top with the name both sides
   {
     const pt = 14.6, ps = SW(14.6) + 0.9, y0 = gyTS(pt, ps), [px, pz] = W(pt, ps);
@@ -563,5 +572,6 @@ export default function blackBamboo(ctx) {
   }
   // the concrete walk from the Vanderbilt Rd sidewalk to the side door, and its lawn edge
   drape([[BX1 + 0.85, -1.3], [tE, -0.3], [tE, 0.9], [BX1 + 0.85, -0.2]], '#bdb8ad', 0.05, 2);
+  yield 'lm-part';
   return K.mesh();
 }
