@@ -39,18 +39,24 @@ const FLOATS = 8; // per instance: root x, y, z, h (m; < 0 = a fallen leaf, -siz
 // Low, up-facing landmark triangles (plinths, porches, steps, plaza decks) as flat [ax, az, bx, bz, cx, cz, ...], for the
 // turf mask to keep grass off. The streamed town scans its landmarks once and hands each tile this list.
 export function landmarkLowTris(landmarks, heightAt) {
+  const g = landmarkLowTrisSteps(landmarks, heightAt); for (;;) { const r = g.next(); if (r.done) return r.value; }
+}
+// the same, yielding 'g-lowtris' every ~20k triangles (a tile's landmarks: up to ~20 ms in one step)
+export function* landmarkLowTrisSteps(landmarks, heightAt) {
   const out = [];
-  lowTrisOf(landmarks, heightAt, (ax, az, bx, bz, dx, dz) => out.push(ax, az, bx, bz, dx, dz));
+  yield* lowTrisOf(landmarks, heightAt, (ax, az, bx, bz, dx, dz) => out.push(ax, az, bx, bz, dx, dz));
   return Float32Array.from(out);
 }
 // every flat-ish landmark triangle within ~1.3 m of the ground: cb(ax, az, bx, bz, dx, dz) in world metres. The same
 // arithmetic, in the same order, as Vector3 fromBufferAttribute / applyMatrix4 / subVectors / cross / length, on the raw
 // arrays (the Center's ~0.5M triangles: ~0.6 s through Vector3 methods, a fraction of that here)
-function lowTrisOf(landmarks, heightAt, cb) {
+function* lowTrisOf(landmarks, heightAt, cb) {
   landmarks.updateMatrixWorld(true);
-  const P = new Float64Array(9);
-  landmarks.traverse(o => {
-    if (!o.isMesh || o.isInstancedMesh || !o.geometry?.attributes?.position) return;
+  const P = new Float64Array(9), meshes = [];
+  landmarks.traverse(o => meshes.push(o));
+  let work = 0;
+  for (const o of meshes) {
+    if (!o.isMesh || o.isInstancedMesh || !o.geometry?.attributes?.position) continue;
     const pos = o.geometry.attributes.position, idx = o.geometry.index, n = idx ? idx.count : pos.count, r = o.matrixWorld.elements;
     const raw = !pos.isInterleavedBufferAttribute && !pos.normalized && pos.itemSize === 3 ? pos.array : null, I = idx?.array;
     const put = (i, q) => {
@@ -60,6 +66,7 @@ function lowTrisOf(landmarks, heightAt, cb) {
       P[q] = (r[0] * x + r[4] * y + r[8] * z + r[12]) * s; P[q + 1] = (r[1] * x + r[5] * y + r[9] * z + r[13]) * s; P[q + 2] = (r[2] * x + r[6] * y + r[10] * z + r[14]) * s;
     };
     for (let k = 0; k + 2 < n; k += 3) {
+      if (k && k % 60000 === 0) yield 'g-lowtris'; // (a merged batch can be ~100k triangles)
       put(idx ? I[k] : k, 0); put(idx ? I[k + 1] : k + 1, 3); put(idx ? I[k + 2] : k + 2, 6);
       const e1x = P[3] - P[0], e1y = P[4] - P[1], e1z = P[5] - P[2], e2x = P[6] - P[0], e2y = P[7] - P[1], e2z = P[8] - P[2];
       const nx = e1y * e2z - e1z * e2y, ny = e1z * e2x - e1x * e2z, nz = e1x * e2y - e1y * e2x;
@@ -68,7 +75,8 @@ function lowTrisOf(landmarks, heightAt, cb) {
       if (y < -0.25 || y > 1.3) continue; // buried, or clear of the blades
       cb(P[0], P[2], P[3], P[5], P[6], P[8]);
     }
-  });
+    if ((work += n / 3) > 20000) { work = 0; yield 'g-lowtris'; }
+  }
 }
 
 // The litter channel's soft spots, one per tree, into a context in world metres ('lighter': they add up). world: each
@@ -127,7 +135,7 @@ function* turfMaskSteps({ data, field, ground, landmarks, lowTris, heightAt, wor
     }
   } else if (landmarks) {
     c.lineWidth = 0.35; c.beginPath();
-    lowTrisOf(landmarks, heightAt, (ax, az, bx, bz, dx, dz) => { c.moveTo(ax, az); c.lineTo(bx, bz); c.lineTo(dx, dz); c.closePath(); stamped++; });
+    yield* lowTrisOf(landmarks, heightAt, (ax, az, bx, bz, dx, dz) => { c.moveTo(ax, az); c.lineTo(bx, bz); c.lineTo(dx, dz); c.closePath(); stamped++; });
     c.fill(); c.stroke();
   }
   yield 'g-r-paint';

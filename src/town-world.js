@@ -35,7 +35,7 @@ import { placeTreesSteps, createTreeRenderer } from './trees.js';
 import { streetsSteps } from './streets.js';
 import { surfaceFieldSteps } from './roads.js';
 import { buildBridges } from './bridges.js';
-import { grassSteps, landmarkLowTris } from './grass.js';
+import { grassSteps, landmarkLowTris, landmarkLowTrisSteps } from './grass.js';
 import { buildPoolsCourts, poolClock } from './pools-courts.js';
 import { buildSky } from './sky.js';
 import { createPlayer } from './player.js';
@@ -307,7 +307,7 @@ export async function runTownWorld({ canvas, bar }) {
     yield;
     phase = 'grass';
     let tileLow = centerTile ? lowTris : null;
-    if (tileLm) { const t = landmarkLowTris(tileLm.group, heightAt); tileLow = tileLow ? Float32Array.from([...tileLow, ...t]) : t; }
+    if (tileLm) { const t = yield* landmarkLowTrisSteps(tileLm.group, heightAt); if (tileLow) { const u = new Float32Array(tileLow.length + t.length); u.set(tileLow); u.set(t, tileLow.length); tileLow = u; } else tileLow = t; }
     const grass = yield* grassSteps({ data: { buildings: A.maskB, areas: lots.walks.length ? paved.concat(lots.walks) : paved }, field: { ...tileField, heightAt }, ground, mobile, rect, lowTris: tileLow, clock: grassClock, lazy: true, quiet: true });
     yield;
     phase = 'upload'; renderer.initTexture(ground.texture); yield;
