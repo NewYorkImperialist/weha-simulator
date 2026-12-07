@@ -22,16 +22,20 @@ import { solidMaterial } from './look.js';
 import { makeLatticeField } from './terrain.js';
 
 const MAX_FETCHES = 2;
-const ASPHALT = new THREE.Color('#58585d'), ASPHALT_RES = new THREE.Color('#68676a'); // (terrain.js SURF)
+// One asphalt for every ribbon: terrain.js SURF.asphalt. The town's streets are mostly the paler SURF.asphaltRes, but its
+// ground shader darkens that with the paint's tint and grime, and on screen they match SURF.asphalt drawn flat (measured
+// at the two town-line seams); ribbons in asphaltRes read as a different, lighter road where they met the town's.
+const ASPHALT = new THREE.Color('#58585d'), ASPHALT_RES = ASPHALT;
 const distToBox = (x, z, [x0, z0, x1, z1]) => Math.hypot(Math.max(x0 - x, 0, x - x1), Math.max(z0 - z, 0, z - z1));
 const hash2 = (x, z) => { let h = Math.imul(Math.round(x * 2) | 0, 73856093) ^ Math.imul(Math.round(z * 2) | 0, 19349663); h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
 
 // ring: manifest.ring; heightAt: the town lattice; terrain: the regional grid; farStep: the far terrain's lattice (m);
 // townTile(id): true where the town builds a tile of its own (its lattice may be drawn there)
-export function createRing({ ring, base, heightAt, terrain, farStep, townTile, treeR, styleTransform, mobile, shadows, range = 1000, keep = 200 }) {
+// onBuilt(box): a ring tile's scenery is in (the town re-plants grass chunks by the line off its road ribbons)
+export function createRing({ ring, base, heightAt, terrain, farStep, townTile, treeR, styleTransform, mobile, shadows, range = 1000, keep = 200, onBuilt = null }) {
   const group = new THREE.Group(); group.name = 'ring';
   const list = Object.entries(ring?.tiles || {}).map(([id, [bytes, ...box]]) => ({ id, bytes, box, state: 'new' }));
-  if (!list.length) return { group, plan() {}, pump() {}, ready: async () => true, stats: { tiles: 0 }, tiles: [] };
+  if (!list.length) return { group, plan() {}, pump() {}, ready: async () => true, roadsIn: () => null, stats: { tiles: 0 }, tiles: [] };
   const farAt = makeLatticeField({ ...terrain, detail: undefined }, farStep).heightAt;
   const roadMat = solidMaterial(); roadMat.polygonOffset = true; roadMat.polygonOffsetFactor = -1; roadMat.polygonOffsetUnits = -4;
   const kinds = ring.kinds || [], roofs = ring.roofs || [];
@@ -87,19 +91,21 @@ export function createRing({ ring, base, heightAt, terrain, farStep, townTile, t
     g.add(b.group);
     yield;
     const roads = roadMesh(D.roads, low, high); g.add(roads);
+    const segs = [];  // the ribbons as segments [ax, az, bx, bz, half width] (roadsIn: the town's grass keeps off them)
+    for (const r of D.roads) for (let i = 0; i + 3 < r.p.length; i += 2) segs.push(r.p[i], r.p[i + 1], r.p[i + 2], r.p[i + 3], r.w / 2);
     yield;
     const [ix, iz] = T.id.match(/x([+-]\d+)_z([+-]\d+)/).slice(1).map(Number), rect = [ix * 1000, iz * 1000, (ix + 1) * 1000, (iz + 1) * 1000];
     const ground = { maskAt: () => 0, litterSteps: function* () {} }; // (no ground paint out here)
     const seed = (Math.imul(ix, 73856093) ^ Math.imul(iz, 19349663) ^ 0x5bd1e995) >>> 0;
     const place = !D.lidar.d.length ? null : yield* placeTreesSteps({ trees: [], lidar: [D.lidar], areas: [], fields: [], paths: D.roads, terrain: { x0: rect[0], z0: rect[1], dx: 1000, dz: 1000, nx: 2, nz: 2 } },
       low, { grid: b.grid, records: b.records }, ground, { x: 1e9, z: 1e9 }, seed, { rect });
-    return { group: g, place, counts: [D.buildings.length, place?.N || 0, D.roads.length] };
+    return { group: g, place, segs: new Float32Array(segs), counts: [D.buildings.length, place?.N || 0, D.roads.length] };
   }
   const attach = (T, B) => {
     group.add(B.group); B.trees = B.place ? treeR.add(B.place) : null;
     T.built = B; T.state = 'built'; T.data = null; stats.built++;
     stats.buildings += B.counts[0]; stats.trees += B.counts[1]; stats.roads += B.counts[2];
-    shadows?.rescan();
+    shadows?.rescan(); if (B.segs.length) onBuilt?.(T.box);
   };
   const detach = T => {
     const B = T.built; if (!B) return;
@@ -137,7 +143,30 @@ export function createRing({ ring, base, heightAt, terrain, farStep, townTile, t
       if (r.done) { attach(building.T, r.value); stats.builds.push({ id: building.T.id, cpuMs: Math.round(building.cpu), wallMs: Math.round(performance.now() - building.t0) }); building = null; }
     }
   };
+  // the built ribbons near a box (a grass chunk by the town line): null when none, else a test (x, z) -> on a ribbon
+  // (with 0.3 m to spare, so no blade stands at its edge)
+  const roadsIn = (x0, z0, x1, z1) => {
+    const near = [];
+    for (const T of list) {
+      if (!T.built || distToBox((x0 + x1) / 2, (z0 + z1) / 2, T.box) > Math.hypot(x1 - x0, z1 - z0) / 2 + 30) continue;
+      const S = T.built.segs;
+      for (let k = 0; k + 4 < S.length; k += 5) {
+        const r = S[k + 4] + 0.3;
+        if (Math.max(S[k], S[k + 2]) < x0 - r || Math.min(S[k], S[k + 2]) > x1 + r || Math.max(S[k + 1], S[k + 3]) < z0 - r || Math.min(S[k + 1], S[k + 3]) > z1 + r) continue;
+        near.push(k, S);
+      }
+    }
+    if (!near.length) return null;
+    return (x, z) => {
+      for (let n = 0; n < near.length; n += 2) {
+        const k = near[n], S = near[n + 1], ax = S[k], az = S[k + 1], dx = S[k + 2] - ax, dz = S[k + 3] - az, r = S[k + 4] + 0.3;
+        const t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1)));
+        if ((x - ax - dx * t) ** 2 + (z - az - dz * t) ** 2 < r * r) return true;
+      }
+      return false;
+    };
+  };
   // resolves once every tile in range is built (the frame loop must be running)
   const ready = (timeout = 60000) => new Promise(res => { const t0 = performance.now(); const poll = () => { const ok = wanted.every(T => T.built || T.state === 'error'); if (ok || performance.now() - t0 > timeout) res(ok); else setTimeout(poll, 50); }; poll(); });
-  return { group, plan, pump, ready, stats, tiles: list, range };
+  return { group, plan, pump, ready, roadsIn, stats, tiles: list, range };
 }

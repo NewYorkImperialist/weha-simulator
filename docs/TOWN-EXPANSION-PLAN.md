@@ -794,3 +794,15 @@ User: "all of the parking lots dont look correct as if they would if they were o
   map under the labels toward a dusky slate blue (88, 100, 146 at full night) and darkens the rim vignette; street
   names, landmark pins, the north marker and the arrow keep their day colours, so it stays readable. One fillRect per
   redraw (it only redraws on movement). The full-screen map (M) stays in day colours.
+- 2026-12-07 — Town-line road seam (QA #5), cosmetic. Measured on top-down shots at both seams (cast shadows off):
+  the ring's wide ribbons (SURF.asphalt, flat) already match the town's streets on screen, but its narrower ribbons
+  were drawn in the paler asphaltRes and read as a lighter road where they met the town's (89/70/58 vs ~64/49/40
+  sRGB); the town draws asphaltRes darkened by its ground tint and grime. Every ribbon now uses SURF.asphalt. Grass:
+  the straddling town tile grew blades and fallen leaves over the ribbons. town-ring.js keeps each built ring tile's
+  ribbons as segments (roadsIn(box) -> a test or null); grassSteps takes avoid(box) and skips blades within half width
+  + 0.3 m of a ribbon, and when a ring tile builds after the grass, onBuilt re-plants the chunks under it (grass
+  refresh(box)). Widths already agree at the two seams (ribbons overlap the town junctions), so no taper was added.
+  Not changed: at ?time=golden the town side of the north seam sits in the long cast shadow of the town's trees while
+  the ring's land is lit (the ring's trees cast none), so the town road still reads navy against a grey ribbon by day;
+  at night and with shadows off the join is seamless. A first try clipped all grass past the line instead; it left a
+  visible edge in the lawns and was dropped. Golden frame elsewhere unchanged (pixel diff Center 0.000, Bishops 0.002).

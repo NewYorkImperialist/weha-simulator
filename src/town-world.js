@@ -134,6 +134,7 @@ export async function runTownWorld({ canvas, bar }) {
   if (!boundaryLL?.length) fail('The municipal boundary file has no exterior ring.');
   const boundary = boundaryLL.map(([lon, lat]) => llToTown(lat, lon)), boundaryBox = flatBox(boundary.flat());
   const withinBoundary = (x, z) => inside([boundary], x, z);
+  let ringRoads = () => null; // town-ring.js roadsIn once the ring exists: the grass keeps off its road ribbons
   const covered = new Map();
   const tileCovered = r => { const k = r.join(); if (!covered.has(k)) covered.set(k, coveredNow(r)); return covered.get(k); };
   const coveredNow = r => {
@@ -309,7 +310,8 @@ export async function runTownWorld({ canvas, bar }) {
     phase = 'grass';
     let tileLow = centerTile ? lowTris : null;
     if (tileLm) { const t = yield* landmarkLowTrisSteps(tileLm.group, heightAt); if (tileLow) { const u = new Float32Array(tileLow.length + t.length); u.set(tileLow); u.set(t, tileLow.length); tileLow = u; } else tileLow = t; }
-    const grass = yield* grassSteps({ data: { buildings: A.maskB, areas: lots.walks.length ? paved.concat(lots.walks) : paved }, field: { ...tileField, heightAt }, ground, mobile, rect, lowTris: tileLow, clock: grassClock, lazy: true, quiet: true });
+    const grass = yield* grassSteps({ data: { buildings: A.maskB, areas: lots.walks.length ? paved.concat(lots.walks) : paved }, field: { ...tileField, heightAt }, ground, mobile, rect, lowTris: tileLow, clock: grassClock, lazy: true, quiet: true,
+      avoid: (x0, z0, x1, z1) => ringRoads(x0, z0, x1, z1) }); // (no blades on the ring's road ribbons past the town line)
     yield;
     phase = 'upload'; renderer.initTexture(ground.texture); yield;
     renderer.initTexture(surface.tex); yield;
@@ -493,8 +495,9 @@ export async function runTownWorld({ canvas, bar }) {
   // ---- scenery past the town line (town-ring.js): the neighbours' roads, buildings and trees, looked at, never walked (?ring=0: off)
   const ring = createRing({ ring: params.get('ring') === '0' ? null : manifest.ring, base: 'data/tiles/weha-town/', heightAt, terrain: terrainData.terrain, farStep: mobile ? 100 : 50,
     townTile: id => { const [ix, iz] = id.match(/x([+-]\d+)_z([+-]\d+)/).slice(1).map(Number); return manifestTiles.has(id) || tileCovered(rectOf(ix, iz)); },
-    treeR: ringTrees, styleTransform, mobile, shadows, range: tier.load, keep: tier.keep - tier.load });
-  scene.add(ring.group);
+    treeR: ringTrees, styleTransform, mobile, shadows, range: tier.load, keep: tier.keep - tier.load,
+    onBuilt: box => { for (const T of tiles.values()) if (T.built && hits(T.rect, box)) T.built.grass.refresh?.(box); } });
+  scene.add(ring.group); ringRoads = ring.roadsIn;
   const post = createPost({ renderer, scene, camera, mobile, before: () => shadows.render(player.pos) });
   const daylight = createDaylight(); // the sun, sky and lamps follow the real clock in West Hartford (?time=HH:MM pins it)
   const resize = () => { const w = innerWidth || 1280, h = innerHeight || 800; renderer.setSize(w, h); camera.aspect = w / h; camera.updateProjectionMatrix(); post.resize(w, h); };

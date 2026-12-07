@@ -327,7 +327,9 @@ function bladeGeometry() {
 // lazy = make the blade buffer only when the player first comes near, quiet = no window.__grass.
 const drain = drainG;
 export const buildGrass = opts => drain(grassSteps(opts));
-export function* grassSteps({ data, field, ground, landmarks, mobile, rect = null, lowTris = null, clock = null, lazy = false, quiet = false }) {
+// avoid(x0, z0, x1, z1): optional, for a chunk's box a test (x, z) -> true where no blade may stand (or null): the
+// streamed town's ring road ribbons past the town line (town-ring.js roadsIn), which its turf mask knows nothing of
+export function* grassSteps({ data, field, ground, landmarks, mobile, rect = null, lowTris = null, clock = null, lazy = false, quiet = false, avoid = null }) {
   const q = new URLSearchParams(location.search).get('grass');
   const info = { on: q !== '0', tier: q === 'low' || q === 'high' ? q : mobile ? 'low' : 'high', blades: 0, leaves: 0, chunks: 0, built: 0 };
   const group = new THREE.Group();
@@ -343,12 +345,13 @@ export function* grassSteps({ data, field, ground, landmarks, mobile, rect = nul
   const cand = Math.round(CH / tier.spacing), cell = CH / cand;
   const buildChunk = (ci, cj) => {
     const r = rng((ci * 73856093) ^ (cj * 19349663) ^ 0x5bd1e995), out = [];
-    const X0 = ci * CH, Z0 = cj * CH;
+    const X0 = ci * CH, Z0 = cj * CH, away = avoid?.(X0, Z0, X0 + CH, Z0 + CH);
     for (let j = 0; j < cand; j++) for (let i = 0; i < cand; i++) {
       const x = X0 + (i + 0.1 + r() * 0.8) * cell, z = Z0 + (j + 0.1 + r() * 0.8) * cell;
       const r0 = r(), r1 = r(), r2 = r(), r3 = r(), r4 = r();
       const g = mask.grow(x, z); if (g < 0.5 + (r4 - 0.5) * 0.3) continue;
       const e = edge(x, z); if (e < 0.06 + r4 * 0.1) continue;
+      if (away && away(x, z)) continue;
       const lit = mask.litter(x, z), mown = mask.mown(x, z);
       if (lit > 0.08 && r0 < lit * 0.16) { // a fallen leaf instead of a blade
         out.push(x, heightAt(x, z), z, -(0.07 + 0.06 * r1), r2, r3, r1, r4); continue;
@@ -433,12 +436,13 @@ export function* grassSteps({ data, field, ground, landmarks, mobile, rect = nul
   };
   const dispose = () => { if (mesh) { geo.dispose(); mat.dispose(); } mask.tex.dispose(); cache.clear(); };
   // a neighbour's trees by the seam (town-world.js): their litter into the mask, and the chunks under it rebuilt
-  const addLitter = (items, renderer) => {
-    const b = mask.addLitter(items, renderer); if (!b) return;
+  // drop the cached chunks over box b [x0, z0, x1, z1] and re-plan the window (rebuilds them, then repacks)
+  const refresh = b => {
     for (const k of [...cache.keys()]) { const [i, j] = k.split(',').map(Number); if ((i + 1) * CH > b[0] && i * CH < b[2] && (j + 1) * CH > b[1] && j * CH < b[3]) cache.delete(k); }
-    want = ''; // re-plan the window (rebuilds the dropped chunks, then repacks)
+    want = '';
   };
-  const api = { mesh: group, update, info, mask, edge, addLitter, get material() { return mat; }, dispose };
+  const addLitter = (items, renderer) => { const b = mask.addLitter(items, renderer); if (b) refresh(b); };
+  const api = { mesh: group, update, info, mask, edge, addLitter, refresh, get material() { return mat; }, dispose };
   if (!quiet) window.__grass = api; // debug: mask.grow/litter/mown(x, z), edge(x, z), info
   return api;
 }
