@@ -737,3 +737,16 @@ User: "all of the parking lots dont look correct as if they would if they were o
   office, Cornerstone, Saint Peter Claver, Luna, One West Hartford, Cogswell, Northwest Catholic, Federation Square):
   all edge speckle (0-139 px) except Federation Square, 3731 px: fill-row siding panels (town-rest3-kit.js) began
   at 0.4 m inside the 0.5 m base band with the same face depth. They now start at 0.52 m: 341 px.
+- 2026-12-07 — Target / Marshalls / Noodles (town-bishops-sw.js), from Google Street View (Jun/Sep 2024, scratch only)
+  checked against the Patch photos and the 2023 ortho. The old build put Target's red entrance box on the east front;
+  it is on the west (Sims Rd lot) front, south of the Salons by JC stair tower and the clapboard order-pickup wall, with
+  the drive-up canopy to its south. East front now: plain wall with the tall taupe bullseye panel, the cream-sided
+  Marshalls & HomeGoods tower on the footprint's bump (dark canopy, glass entry), Poke City, the long dark Massage
+  Envy / Noodles & Company box wrapping the north-east corner (red Noodles oval, patio with three red umbrellas), and
+  Chopt on the north wall. A second bullseye on the south face of the white mass over the loading yard. Noodles had been
+  one of the guessed names rotating on the office building; that building's boards now carry its real tenants (Koma,
+  GNC, Restore, AT&T, Orangetheory, Salsa Fresca, Blue Plate Kitchen, plus The Paper Store / Bank of America from OSM)
+  on dark boards, and its glass bands are teal. Block letters only, so the lowercase brand marks are approximated.
+  Checks (clean worktree vs fd4e2ad): no console errors desktop/phone; flick 6 views 10-233 px edge speckle except
+  e-mar 895 (892-952 before, unchanged); bench A/B desk -0.4..+0.2 ms, phone 0..+0.3 ms; Target tile lm-build 17.8 ->
+  18.3 ms.
