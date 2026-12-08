@@ -858,3 +858,17 @@ User: "all of the parking lots dont look correct as if they would if they were o
   step over 4 teleports 24.8 ms (landmarks; base 23.7), streets steps under 14 ms.
   Left: the ?data=weha Center-only route still draws no stall paint (it never did; the town route is the default);
   angled stalls are still drawn square; shaded lawn edges with no lit reading along them stay flush.
+- 2026-12-07 — Town-line seam by day (follow-up to QA #5): diagnosis only, no code change. The 12-07 note above says
+  the ring's trees cast no shadows; that is wrong. Ring trees in the near tier (within 150 m, ringTrees) cast like the
+  town's (castShadow on the shared near meshes, picked up by the shadows.js scan), and the ring's ribbons
+  (solidMaterial) and the far terrain both call sunShadow. Checked at ?time=golden on the north seam with a debug
+  twoTone that paints the shadow term: with only ring trees casting, their shadows fall on the ring ribbons and ground;
+  with only town trees casting, the navy road is their shadow. Raising every receiver 2 m moves the lit edge ~9 m
+  back toward the trees (2 m / tan 12 deg), and the edge moves with the sun (14:30, 15:30, golden), so it is the real
+  shadow tip, not a cut in casting or receiving. The edge sits at the join because the forest ends there in the data:
+  the town's tree list runs ~25 m past the line (to z ~ -4789 west of the junction) and the ring's 4 m-CHM tops are
+  much sparser on the same land (10 m cells past the line that hold town trees: 217 town vs 64 ring trees on the
+  north seam, 250 vs 49 on the south; similar crown sizes, s ~1.5 both). Their shadow tips then make a near-straight
+  edge ~35 m north of the last town trees, about where the ring ribbon starts. Fixing that is a data change
+  (denser ring tops near the line in tools/town_ring.py, or keeping one source per side of the line), not a lighting
+  one; nothing was changed.
