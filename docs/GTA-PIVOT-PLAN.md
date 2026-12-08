@@ -105,7 +105,7 @@ The full research reports (file:line citations into gta-ref) are in docs/gta-por
 ## Order of work
 1. **Prep in WeHa** (useful there too): upgrade three to r187, make the town a library API, and fix the exporter's junction loss.
    - Status 2026-12-07: three r187 done (vendor/three from the npm tarball, HDRLoader added; no source changes needed, pixel-identical within noise).
-   - Status 2026-12-07: town library done: `createTown()` in src/town-world.js (scene, heightAt, colliders, tile events; no loop or HUD); WeHa's `runTownWorld` runs on it. The exporter's junction loss is still open.
+   - Status 2026-12-07: town library done: `createTown()` in src/town-world.js (scene, heightAt, colliders, tile events; no loop or HUD); WeHa's `runTownWorld` runs on it. Junction loss: solved for driving by the separate car graph (tools/fetch_nav.py + build_nav.py, built 2026-12-06: junctions from shared OSM node ids, so crossings without one stay grade-separated; 2,127 nodes, 2,938 edges, 0 dangling ends, 2,096 of 2,127 nodes in one component, test routes across town and along I-84 all resolve). The drawn tiles keep their 0.5 m simplify: that only affects looks. Step 1 is done.
 2. **Fork** the new repo. Add the notices, the disclaimer and an empty `game/` that boots the town.
 3. **Drivable car:** static, then keyboard, then hills, then streaming, then phone controls, then feel, then sound.
 4. **Road graph:** fetch_nav and build_nav, then traffic lights, then traffic.
