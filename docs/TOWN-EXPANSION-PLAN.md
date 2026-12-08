@@ -858,3 +858,21 @@ User: "all of the parking lots dont look correct as if they would if they were o
   step over 4 teleports 24.8 ms (landmarks; base 23.7), streets steps under 14 ms.
   Left: the ?data=weha Center-only route still draws no stall paint (it never did; the town route is the default);
   angled stalls are still drawn square; shaded lawn edges with no lit reading along them stay flush.
+
+### 2026-12-07: minified three r187, and the parking curbs' desktop cost re-measured
+- vendor/three/build/three.core.js and three.module.js minified with terser 5 (ES module, mangle + compress, the
+  @license header kept; run from a scratch folder, nothing added to the repo): core 1,474,799 -> 395,485 B, module
+  658,900 -> 374,551 B, together 2.13 MB -> 0.77 MB raw and 419 KB -> 190 KB gzip -9. three.module.js still imports
+  ./three.core.js; both files export the same names as before (443 / 448, checked by importing old and new in node).
+  The module file stays at 375 KB because most of it is shader-chunk strings, which terser cannot shrink. examples/jsm is
+  unchanged: src/ imports only utils/BufferGeometryUtils.js (39 KB). The only jsm file over 300 KB is
+  RectAreaLightTexturesLib.js, and nothing imports it.
+  Checks: no console errors on the town route or ?data=weha, desktop or phone. ?time=golden gta-shots against abe8289
+  show the same differences as two runs of abe8289 against each other (mean 0-0.27 vs 0-0.29; moving traffic and
+  people), so the minified build adds no visible change.
+- Parking round two (raised lot curbs, 15 cm stall lines, lot asphalt) re-measured against 10c1d48 (the commit before
+  the parking merge), ab2 ?time=golden, load ~3: desktop, 9 reps: Center eye 9.8 -> 9.7 ms, Corbins eye 6.4 -> 6.3,
+  the other views within +-0.4 apart from two views whose reps spread over 10 ms (elmwood-air, gta-aerial).
+  Phone, 5 reps: Corbins eye +0.9 and Center eye +0.5. A second phone run on the eye views with 9 reps gave Corbins
+  5.0 -> 5.0 and Center 9.1 -> 9.2. The +0.5 / +0.3 ms seen earlier was noise. Nothing to trim: the curbs share each
+  tile's existing curb mesh and material, add no draw calls, and do not cast shadows (castShadow is never set on them).
