@@ -47,7 +47,7 @@ import { installDebug } from './debug.js';
 import { U, solidMaterial } from './look.js';
 import { createShadows } from './shadows.js';
 import { createMinimap } from './minimap.js';
-import { LANDMARKS, buildLandmarks, buildLandmarksSteps, clearTreesOf } from './landmarks/index.js';
+import { LANDMARKS, buildLandmarks, buildLandmarksSteps, clearTreesOf, blocksOf } from './landmarks/index.js';
 import { Grid, inside, toPts, area } from './geom.js';
 import { farLevels } from './lod.js';
 import { createRing } from './town-ring.js';
@@ -488,9 +488,11 @@ export async function createTown({ renderer, scene, camera, start = null, onProg
     for (const T of tiles.values()) if (T.built && x >= T.rect[0] - 60 && x <= T.rect[2] + 60 && z >= T.rect[1] - 60 && z <= T.rect[3] + 60) for (const b of T.built.buildings.grid.at(x, z)) out.push(b);
     return out;
   } };
-  // pools and court fences (each built tile's own colliders: they come and go with the tile)
+  // pools and court fences (each built tile's own colliders: they come and go with the tile), and the Center
+  // landmarks' walk blocks (a hedge, a fence: landmarks/index.js blocksOf, in town metres)
+  const landmarkBlocks = blocksOf(landmarkRecords, heightAt, centerToTown);
   const obstacleIndex = { at(x, z) {
-    const out = [];
+    const out = [...landmarkBlocks.at(x, z)];
     for (const T of tiles.values()) if (T.built && x >= T.rect[0] - 60 && x <= T.rect[2] + 60 && z >= T.rect[1] - 60 && z <= T.rect[3] + 60) for (const b of T.built.pools.colliders.at(x, z)) out.push(b);
     return out;
   } };

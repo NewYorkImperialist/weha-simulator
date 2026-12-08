@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { palette, paint, solidMaterial } from '../look.js';
 import { lampPools } from '../lamp-pools.js';
+import { Grid } from '../geom.js';
 import exampleTower from './example.js';
 import blueBackBarnes from './blue-back-barnes.js';
 import blueBackCheesecake from './blue-back-cheesecake.js';
@@ -248,6 +249,27 @@ export function clearTreesOf(records, map = null) {
     catch (e) { console.warn(`landmark ${b.id}: clearTrees failed:`, e); }
   }
   return out;
+}
+
+// Walk blocks: a builder may carry `blocks`, rings [[x, z], ...] in its frame (or a function of the building record
+// returning them) that the walker and the bike can't pass but that aren't its footprint (a hedge, a garden fence).
+// Returns a Grid of footprint-like obstacle records ({ rings, base, top }: player.js) in the caller's frame (map:
+// frame -> the caller's, as clearTreesOf), 2.2 m tall over the highest ground under the ring so it can't be jumped.
+export function blocksOf(records, heightAt, map = null) {
+  const grid = new Grid(16);
+  for (const b of records) {
+    const c = LANDMARKS[b.id]?.blocks;
+    if (!c) continue;
+    try {
+      for (const r of typeof c === 'function' ? c(b) : c) {
+        const ring = map ? r.map(([x, z]) => map(x, z)) : r;
+        let lo = Infinity, hi = -Infinity, x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
+        for (const [x, z] of ring) { const h = heightAt(x, z); lo = Math.min(lo, h); hi = Math.max(hi, h); x0 = Math.min(x0, x); z0 = Math.min(z0, z); x1 = Math.max(x1, x); z1 = Math.max(z1, z); }
+        grid.add({ rings: [ring], base: lo, top: hi + 2.2, box: [x0, z0, x1, z1] }, x0, z0, x1, z1);
+      }
+    } catch (e) { console.warn(`landmark ${b.id}: blocks failed:`, e); }
+  }
+  return grid;
 }
 
 export function buildLandmarks(records, heightAt, opts) {

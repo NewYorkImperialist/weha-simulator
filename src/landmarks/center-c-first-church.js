@@ -15,8 +15,27 @@
 //   ridge ~12 m) with a row of dormers on the west slope, a flat-roofed east wing; and a lower east-west wing on the
 //   north end (eaves ~5.6 m, ridge ~8.4 m) with a cross gable.
 // The ground falls ~5 m from South Main to the parking lot on the east, so the east walls stand taller.
+//
+// The Memorial Garden, between the meetinghouse's south wall and the library's north wall (Noah Webster Memorial
+// Library, center-d-library.js): the church's garden for ashes, "a planned garden of beauty, dignity, and meditation"
+// with a terrace (bronze name plates on its south side) and the Kilbourn Room's door straight onto it
+// (https://whfirstchurch.org/welcome/building-use/memorial-garden/; its title photo: a boulder with a bronze
+// "First Church Memorial Garden" plaque in periwinkle, clipped evergreens, brick walls behind). Laid out from the CT ECO
+// 2023 orthophoto (3 inch, https://cteco.uconn.edu/ctraster/rest/services/images/Ortho_2023_CTspNAD83_2011/ImageServer):
+// from the west, a planted bed of clipped evergreens, yews and a blue spruce fills the gap wall to wall (the lawn on
+// South Main stops at it: there is no way through from the street); then the brick terrace with the Kilbourn Room's
+// little white porch; a low fieldstone-walled bed; shrubs by the east end; a brick walk along the library wall out to
+// the church's east drive, the garden's only open side. The bed's footprint is in firstChurch.blocks (the walker and
+// the bike can't pass it; landmarks/index.js blocksOf).
 import { CC, makeCC } from './center-c-kit.js';
 import { windows } from './blue-back-kit.js';
+
+// ---- the Memorial Garden's frame: the meetinghouse's local axes (C.local(33.0, 52.85, TH): a east along the nave, b
+// south) and the library's north wall, (40.9, 72.4) -> (79.5, 77.72) (its footprint), as a local b for each a
+const TH0 = 0.0873, cT = Math.cos(TH0), sT = Math.sin(TH0), kLib = (77.72 - 72.4) / (79.5 - 40.9);
+const gardenW = (a, b) => [33.0 + a * cT - b * sT, 52.85 + a * sT + b * cT];
+const bLib = a => (72.4 + kLib * (33.0 + a * cT - 40.9) - 52.85 - a * sT) / (cT + kLib * sT);
+const HEDGE0 = gardenW(6.9, 8.75), HEDGE1 = [40.6, 72.9];   // the west hedge: the church's south wall to the library's NW corner
 
 export default function firstChurch(ctx) {
   const { heightAt } = ctx;
@@ -191,5 +210,40 @@ export default function firstChurch(ctx) {
   for (const [E, gx] of [[Q.faceA(QA0, 0.7, QB0, -1), Q.W(-8, -8)], [Q.faceA(8.1, QA1, QB0, -1), Q.W(12, -8)], [Q.faceB(-7.6, QB0, 0.7, -1), Q.W(-1, -7)], [Q.faceB(-7.6, QB0, 8.1, 1), Q.W(10, -7)], [Q.faceA(QA0, QA1, QB1, 1), Q.W(0, 8)], [Q.faceB(QB0, QB1, QA0, -1), Q.W(-18, 0)], [Q.faceB(QB0, QB1, QA1, 1), Q.W(18, 0)]]) {
     windows(E, 0.9, E.len - 0.9, rows(heightAt(...gx), QE), { ...W, bay: 3.0 });
   }
+
+  // ---------------------------------------------------------------------------------------------- the Memorial Garden
+  { const { THREE } = ctx, gA = (a, b) => Y(heightAt(...gardenW(a, b)));
+    const HEDGE = '#33502f', YEW = '#2e4a2b', SPRUCE = '#5d7d78', COVER = '#3f5f37', PAVER = '#9b6650', STONE = '#98918a';
+    // a level-stepped slab over a0..a1 x b0..b1 (b1 may be a function of a), n steps along a, top dy over the ground
+    const slab = (a0, a1, b0, b1, dy, col, n) => { for (let i = 0; i < n; i++) { const p = a0 + (a1 - a0) * i / n, q = a0 + (a1 - a0) * (i + 1) / n, bb = typeof b1 === 'function' ? Math.min(b1(p), b1(q)) : b1;
+      const lo = Math.min(gA(p, b0), gA(q, b0), gA(p, bb), gA(q, bb)); N.box(p, q, lo - 0.3, gA((p + q) / 2, (b0 + bb) / 2) + dy, b0, bb, col); } };
+    // the west hedge, wall to wall, clipped flat with a rounded top
+    { const [x0, z0] = HEDGE0, [x1, z1] = HEDGE1, L = Math.hypot(x1 - x0, z1 - z0), H = C.local((x0 + x1) / 2, (z0 + z1) / 2, Math.atan2(z1 - z0, x1 - x0));
+      for (let i = 0; i < 4; i++) { const a0 = -L / 2 + L * i / 4, a1 = -L / 2 + L * (i + 1) / 4, g = Y(heightAt(...H.W((a0 + a1) / 2, 0)));
+        H.box(a0 - 0.05, a1 + 0.05, g - 0.3, g + 1.65, -0.6, 0.6, HEDGE); H.box(a0 - 0.05, a1 + 0.05, g + 1.65, g + 1.85, -0.42, 0.42, HEDGE); } }
+    // the planted bed behind it: periwinkle ground cover, yews, a blue spruce
+    slab(7.4, 16.3, 8.6, a => bLib(a) - 0.1, 0.12, COVER, 3);
+    { const g = gA(11.8, 14.6); N.cyl(11.8, 14.6, 1.7, 0.08, g, g + 4.8, SPRUCE, 8); N.cyl(11.8, 14.6, 0.15, 0.15, g - 0.2, g + 0.6, '#4a3a2c', 5); }
+    for (const [a, b, r] of [[9.2, 11.0, 1.1], [14.6, 10.6, 1.0], [13.0, 17.4, 0.9], [9.6, 16.4, 0.9], [15.6, 14.2, 0.8]]) { const g = gA(a, b);
+      const [x, z] = gardenW(a, b); kit.add(new THREE.SphereGeometry(r, 8, 5).scale(1, 0.85, 1).translate(x, g + r * 0.7, z), YEW); }
+    // the brick terrace, stepping down the slope toward the east drive, and the Kilbourn Room's porch on the church wall
+    slab(16.3, 28.6, 9.0, a => bLib(a) - 0.05, 0.1, PAVER, 4);
+    { const a0 = 15.7, a1 = 18.9, g = gA(17.3, 9.0), yE = g + 2.75, yR = g + 3.55;
+      N.box(16.7, 17.9, g + 0.05, g + 2.35, 8.44, 8.56, CC.door);                                              // the door
+      for (const a of [a0 + 0.15, a1 - 0.15]) N.box(a - 0.09, a + 0.09, g, yE, 10.35, 10.53, WHITE);          // two posts
+      N.box(a0, a1, yE - 0.3, yE, 8.5, 10.6, WHITE);
+      N.gable(a0, a1, 8.5, 10.6, yE, yR, ROOF, WHITE, { along: 'b', oa: 0.2, ob: 0.15, t: 0.15, trimCol: WHITE }); }
+    // the fieldstone-walled bed and the memorial boulder with its bronze plaque
+    { const a0 = 29.0, a1 = 35.4, b0 = 9.2, b1 = 13.8, top = Math.max(gA(a0, b0), gA(a0, b1)) + 0.45, lo = Math.min(gA(a1, b0), gA(a1, b1)) - 0.3;
+      N.box(a0, a1, lo, top, b0, b1, STONE); N.box(a0 + 0.35, a1 - 0.35, top - 0.1, top + 0.04, b0 + 0.35, b1 - 0.35, COVER);
+      const [x, z] = gardenW(31.2, 12.6); kit.add(new THREE.SphereGeometry(0.75, 8, 5).scale(1.35, 0.75, 0.9).translate(x, top + 0.25, z), '#a49e94');
+      const P = C.local(x, z, TH0); P.box(-0.35, 0.35, top + 0.25, top + 0.65, 0.7, 0.74, '#3a3a36'); }
+    // shrubs by the east end, and the brick walk along the library wall out to the east drive
+    for (const [a, b, r] of [[37.0, 10.6, 1.0], [39.4, 12.0, 1.1], [41.4, 10.2, 0.9]]) { const g = gA(a, b), [x, z] = gardenW(a, b); kit.add(new THREE.SphereGeometry(r, 8, 5).scale(1, 0.85, 1).translate(x, g + r * 0.7, z), YEW); }
+    slab(28.6, 44.6, 13.8, a => bLib(a) - 0.05, 0.08, PAVER, 5);
+    slab(35.4, 44.6, 9.0, 13.8, 0.12, COVER, 2); }
   return kit.mesh();
 }
+
+// the Memorial Garden's west bed (hedge, yews, spruce) blocks the walker and the bike: a ring a little into both walls
+firstChurch.blocks = [[gardenW(6.3, 8.0), gardenW(16.3, 8.0), gardenW(16.3, bLib(16.3) + 0.6), [41.3, 73.4], [40.0, 73.4], [HEDGE0[0] - 0.7, HEDGE0[1] - 0.2]]];

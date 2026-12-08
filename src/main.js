@@ -18,7 +18,7 @@ import { createPost } from './post.js';
 import { createDaylight } from './daylight.js';
 import { createShadows } from './shadows.js';
 import { U } from './look.js';
-import { LANDMARKS, buildLandmarks, clearTreesOf } from './landmarks/index.js';
+import { LANDMARKS, buildLandmarks, clearTreesOf, blocksOf } from './landmarks/index.js';
 import { toPts, inside, area } from './geom.js';
 import { createMinimap } from './minimap.js';
 import { runTownWorld } from './town-world.js';
@@ -83,7 +83,8 @@ async function main() {
   scene.add(grass.mesh);
   const streets = await buildStreets({ data, name, heightAt, buildings, mobile });
   scene.add(streets.group);
-  const player = createPlayer({ camera, dom: canvas, heightAt, buildings, obstacles: pools.colliders }); // pools and court fences block too
+  const blocks = blocksOf(buildings.records, heightAt), obstacles = { at: (x, z) => { const b = blocks.at(x, z); return b.length ? [...pools.colliders.at(x, z), ...b] : pools.colliders.at(x, z); } };
+  const player = createPlayer({ camera, dom: canvas, heightAt, buildings, obstacles }); // pools, court fences and landmark blocks (hedges) block too
   scene.add(player.rig);
   // sun shadows (shadows.js): casters are meshes with castShadow; the player rig (and anything with userData.avatar)
   // casts through its own fine map. The starter capsule doesn't set castShadow itself, so give it one here unless the

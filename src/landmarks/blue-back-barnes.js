@@ -16,11 +16,29 @@
 //   Main corner with CRATE&BARREL on the parapet (lawn, concrete planters and a brick walk in front); a white wall,
 //   two transformer cabinets and a two-bay loading dock with a grey panel band on Memorial Rd; two storeys of glass
 //   and louvres between white piers towards Isham Rd; a glazed clerestory along the roof.
-// - Cinépolis: the entrance is on the library plaza side, a terrace with a brick wall painted with big letters
-//   ("...xyz!") and an iron fence along it, red doors under a black marquee; a buff-brick stair tower east of it
-//   carries a small Cinépolis blade sign; a tall vertical blade sign hangs on the Isham Rd face. The real terrace is
-//   ~3 m above the plaza walk; the game's ground is a smooth ramp there, so it is paving on the ground and the
-//   lettered wall stands about a metre high.
+// - Cinépolis (opened 2007 as Criterion Cinemas at Blue Back Square; Cinépolis from 2016, a luxury refit in 2019):
+//   the entrance is on the library side, at the east end of a paved terrace that runs level from the brick court
+//   off South Main (round stone planter, tree) along Fleming's north front (buff piers, white windows, dark awnings)
+//   to the cinema. The doors face WEST down the terrace, in the short wall where the block steps north: a bank of
+//   seven red-framed glass doors under a red transom grid, a red-framed poster case beside them on Fleming's front,
+//   and a deep black marquee over them (downlit soffit; white changeable-letter boards with the Cinépolis name over
+//   each, a third board on its north end) that runs on past the corner over the head of a narrow fenced passage. The
+//   passage carries on east along the cinema's brick north wall to a door in the buff-brick stair tower, which has a
+//   small Cinépolis blade sign; a tall vertical blade sign hangs on the Isham Rd face. North of the terrace, below
+//   it, is the walk past the library's south wall: the terrace's edge is a ~3 m brick retaining wall with an iron
+//   fence on stone-capped piers, painted with the alphabet in big serif letters ("a" at the stair tower ... "xyz!"
+//   at the west end, white, red, blue and rust), a WEST HARTFORD tile panel past the "!", a planting bed behind a
+//   low stone curb at its foot; steps climb from the walk's west end to the South Main court, and the plaza steps
+//   drop from its east end. The game's ground is one smooth ramp there (terrace and walk within ~0.3 m), so the
+//   terrace is paving on the ground and the wall stands about a metre high; the visitor's route is the real one
+//   (from South Main along the terrace, or from the plaza up past the stair tower along the passage).
+//   Sources: Google Street View, May 2018 panoramas on the terrace (pano ffOXeNqMiqWNCTXXMCc49g, t5IeRwG-svqZGmbIdNC8MA),
+//   the walk below it (qawU2DTg9gzqdiC3g9V7yw) and the South Main court (Ph-dh56zGPl2Xsx88u6BUA), reference only;
+//   Wikimedia Commons, "Blue Back Square in West Hartford, Connecticut, August 10, 2008.jpg" and "Outside the library
+//   at Blue Back Square in West Hartford, Connecticut, August 10, 2008.jpg" (the plaza, the stair tower, the CRITERION
+//   blade on Isham Rd), "2 Blue Back Square June 2012.jpg"; history from https://cinematreasures.org/theaters/22142,
+//   https://we-ha.com/cinepolis-west-hartford-reopens-as-luxury-cinema-complex and
+//   https://we-ha.com/cinepolis-reveals-renovation-plans-for-west-hartford-movie-theater.
 // - Barnes & Noble: a tall tan drum at the plaza / Isham corner, proud of the brick, with BARNES & NOBLE /
 //   BOOKSELLERS round its top, a two-storey glass bay between two broad piers, a curved canopy over the doors and the
 //   name again on a panel above it; red brick with tall windows over a shop storey with black awnings either side.
@@ -341,25 +359,55 @@ export default function blueBackBarnes(ctx) {
     const [mx, mz] = mid(e);
     if (e.len < 1) continue;
     if (Math.hypot(mx - C[0], mz - C[1]) < R + 0.5) continue;                      // inside the rotunda
-    if (isEdge(e, (ent0[0] + 70.7) / 2, (ent0[1] + 135.0) / 2, 4)) {               // Cinépolis: red doors, black marquee
-      const gl = GL(e, e.len / 2), f = from(e, ent0);
-      e.box(0.5, e.len - 0.5, gl - 0.6, gl + 0.3, -0.2, 0.05, STONE);
-      for (const c of [f(3.2), f(5.6), f(8.0)]) {
-        e.box(c - 1.05, c + 1.05, gl + 0.3, gl + 2.75, -0.1, 0.06, '#5d2424');
-        for (const sd of [-1, 1]) e.plane(c + sd * 0.5 - 0.45, c + sd * 0.5 + 0.45, gl + 0.3, gl + 2.6, 0.12, RED);
-        e.plane(c - 0.95, c + 0.95, gl + 2.95, gl + 3.5, 0.12, GLASS);
+    if (isEdge(e, (NE[0] + ent0[0]) / 2, (NE[1] + ent0[1]) / 2, 2)) {              // Cinépolis: the doors face west, down the terrace
+      // a bank of red-framed glass doors under a red transom grid, and over them the black marquee: a soffit with
+      // downlights, a tall box with two white letter boards and the CINEPOLIS name over each, running on past the
+      // doors' north corner over the head of the passage, with a third board on its north end
+      const gl = GL(e, e.len / 2) + 0.15, f = from(e, ent0), RF = '#b3262c', BOARD = '#efece4', INK = '#222226';
+      e.box(-0.05, e.len + 0.05, gl - 0.75, gl + 0.2, -0.25, 0.08, STONE);
+      const [d0, d1] = span(e, ent0, 0.5, e.len - 0.5), n = 7, w = (d1 - d0) / n;
+      e.box(d0 - 0.12, d1 + 0.12, gl + 0.15, gl + 3.3, -0.12, 0.04, RF);                // the red frame
+      for (let i = 0; i < n; i++) {
+        const c = d0 + w * (i + 0.5);
+        e.plane(c - w / 2 + 0.07, c + w / 2 - 0.07, gl + 0.22, gl + 2.5, 0.06, GLASS);
+        e.box(c - w / 2 + 0.15, c + w / 2 - 0.15, gl + 1.05, gl + 1.11, 0.06, 0.12, '#cfcfcf');   // push bars
       }
-      const ym = gl + 3.8;
-      const [m0, m1] = span(e, ent0, 1.3, 9.9);
-      e.box(m0, m1, ym, ym + 0.95, -0.2, 2.7, AWN);
-      e.box(m0, m1, ym - 0.06, ym, 0.1, 2.6, '#f1e7c8');                          // lit soffit
-      K.text(e, f(5.6), ym + 0.22, 'CINEPOLIS', { h: 0.5, col: TRIM, d: 2.76, w: 7.4, bold: 0.12 });
-      for (const [y0, y1] of rows) if (y0 > ym + 1.6) e.bays(1, e.len - 1, 4.2, c => sash(e, c, 1.9, y0, y1));
+      e.box(d0, d1, gl + 2.5, gl + 2.68, -0.1, 0.1, RF);                                // the transom bar
+      e.plane(d0 + 0.05, d1 - 0.05, gl + 2.68, gl + 3.25, 0.05, GLASS);
+      for (let i = 0; i <= 2 * n; i++) { const s = d0 + w * i / 2; e.box(s - 0.035, s + 0.035, gl + 2.68, gl + 3.25, 0.04, 0.09, RF); }
+      e.box(d0, d1, gl + 2.93, gl + 2.99, 0.04, 0.09, RF);
+      // the marquee (black, ~3.4 m out, its top ~5.5 m up)
+      const ym = gl + 3.75, [m0, m1] = span(e, ent0, -2.5, e.len + 0.35), out = 3.4;
+      e.box(m0, m1, ym, ym + 0.3, -0.1, out, AWN);
+      e.box(m0, m1, ym - 0.05, ym, 0.15, out - 0.12, '#f1e7c8');                        // lit soffit
+      e.box(m0, m1, ym + 0.3, ym + 1.85, out - 0.45, out, AWN);                          // the sign box
+      e.box(m0, m1, ym + 0.3, ym + 1.4, 0, out - 0.45, AWN);
+      for (const [a, b, lines] of [[-2.3, 1.0, ['NOW', 'SHOWING']], [1.25, e.len + 0.15, ['LUXURY CINEMAS', 'CINEPOLISUSA.COM']]]) {
+        const [s0, s1] = span(e, ent0, a, b), sc = (s0 + s1) / 2;
+        e.plane(s0, s1, ym + 0.42, ym + 1.32, out + 0.02, BOARD);
+        lines.forEach((t, k) => K.text(e, sc, ym + 0.96 - k * 0.4, t, { h: 0.24, col: INK, d: out + 0.04, w: s1 - s0 - 0.4, bold: 0.1 }));
+        K.text(e, sc, ym + 1.44, 'CINEPOLIS', { h: 0.3, col: TRIM, d: out + 0.02, w: Math.min(3.2, s1 - s0), bold: 0.12 });
+      }
+      { // the board on the marquee's north end
+        const sN = f(-2.5), dir = Math.sign(f(-1) - f(0)), [ax, az] = e.at(sN, 0.25), [bx, bz] = e.at(sN, out - 0.1);
+        let B = K.frame(ax, az, bx, bz); if (B.nx * e.ux * dir + B.nz * e.uz * dir < 0) B = K.frame(bx, bz, ax, az);
+        B.plane(0.3, B.len - 0.3, ym + 0.42, ym + 1.32, 0.02, BOARD);
+        K.text(B, B.len / 2, ym + 0.75, 'NOW SHOWING', { h: 0.22, col: INK, d: 0.04, w: B.len - 0.8, bold: 0.1 });
+      }
+      for (const [y0, y1] of rows) if (y0 > ym + 2.2) e.bays(1, e.len - 1, 4.2, c => sash(e, c, 1.9, y0, y1));
       e.box(-0.05, e.len + 0.05, yMain - 1.4, yMain - 0.6, -0.3, 0.2, STONE);
+    } else if (isEdge(e, (ent0[0] + 70.7) / 2, (ent0[1] + 135.0) / 2, 4)) {       // the passage east of the doors: plain brick
+      brickFace(e, 0.4, e.len - 0.4, { shop: false });
+      const gl = GL(e, e.len / 2);
+      e.box(-0.05, e.len + 0.05, gl - 0.6, gl + 0.45, -0.25, 0.08, STONE);
+      { const c = from(e, V(70.7, 135.0))(1.6); e.box(c - 0.6, c + 0.6, gl + 0.15, gl + 2.45, -0.1, 0.05, '#4a3b36'); } // an exit door
     } else if (mz < 141 && mx < 57 && e.len > 15) {                                // on the terrace, west of the entrance
       brickFace(e, 0.4, e.len - 0.4, { shop: false });
       e.bays(1.5, e.len - 1.5, 6.5, c => { const gl = GL(e, c) + 0.15;
         e.box(c - 1.1, c + 1.1, gl, gl + 2.7, -0.1, 0.08, STONE); e.plane(c - 0.9, c + 0.9, gl, gl + 2.5, 0.1, GLASS); awning(e, c, 2.4, gl + 3.2, AWN); });
+      // two red-framed poster cases by the cinema's corner
+      for (const d of [1.0, 2.6]) { const c = from(e, NE)(d), gl = GL(e, c);
+        e.box(c - 0.62, c + 0.62, gl + 0.55, gl + 2.45, -0.1, 0.1, RED); e.plane(c - 0.48, c + 0.48, gl + 0.68, gl + 2.32, 0.11, '#3c4250'); }
     } else if (e.nz < -0.5 || e.nx > 0.5 || e.nx < -0.5) {
       brickFace(e, 0.3, e.len - 0.3);
       if (e.nx > 0.5 && e.len > 20) {                                                 // the Cinépolis blade sign on Isham Rd
@@ -540,9 +588,9 @@ export default function blueBackBarnes(ctx) {
       }
       K.tris(P, col);
     };
-    const eT = Fn.ts(ent0)[0], sEnt = Fn.ts(ent0)[1];
+    const eT = Fn.ts(ent0)[0], sEnt = Fn.ts(ent0)[1], tW = Fn.ts(V(70.9, 132.2))[0] - 0.1; // (tW: the stair tower's corner)
     drapeN(-3, eT, 0.1, 9, 0.15, PAVE);
-    drapeN(eT, 29, sEnt + 0.1, 9, 0.15, PAVE);
+    drapeN(eT, tW, sEnt + 0.1, 9, 0.15, PAVE);                             // the passage on to the stair tower
     // the lettered wall along the terrace's north edge, an iron fence on top
     // (its top follows the paving a metre up, so it ramps down with the ground as the real terrace's steps do)
     const wall = (t0, t1, s, th = 0.42) => {
@@ -567,17 +615,34 @@ export default function blueBackBarnes(ctx) {
       pe(t0, 0); pe(t1, n);
       return T;
     };
-    wall(4, 29, 9);
-    // the painted letters on its north face (big serif letters in the original; block letters here)
-    const [ax, az] = Wn(29, 9.42), [bx, bz] = Wn(4, 9.42);
+    wall(4, tW, 9);
+    // the painted alphabet on its north face, "a" at the stair tower to "z!" at the west end (big serif letters in
+    // white, red, blue and rust in the original; block capitals here), the WEST HARTFORD tile panel past the "!"
+    const [ax, az] = Wn(tW, 9.42), [bx, bz] = Wn(4, 9.42);
     let B = K.frame(ax, az, bx, bz); if (B.nz > 0) B = K.frame(bx, bz, ax, az);
-    const letters = [['S', '#e9e4d8'], ['T', '#3e6d8e'], ['U', '#8b2f32'], ['V', '#e9e4d8'], ['W', '#e9e4d8'], ['X', '#3e7fa8'], ['Y', '#8b2f32'], ['Z', '#e9e4d8'], ['!', '#2f5f9e']];
-    letters.forEach(([ch, col], i) => {
-      const t = 26.5 - i * 2.5, s = sOn(B, ...Wn(t, 9.42)), g = Math.max(gy(...Wn(t - 0.4, 9.8)), gy(...Wn(t + 0.4, 9.8)));
-      const top = Math.min(gy(...Wn(t - 0.45, 8.6)), gy(...Wn(t + 0.45, 8.6))) + 1.05;
-      K.text(B, s, g + 0.06, ch, { h: Math.min(0.95, top - g - 0.12), col, d: 0.06, bold: 0.25 });
+    const INKS = ['#e9e4d8', '#8b2f32', '#3e7fa8', '#e9e4d8', '#9a5a3c', '#3e6d8e', '#8b2f32'], abc = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ!';
+    const tA = tW - 0.7, tZ = 9.6, pitch = (tA - tZ) / (abc.length - 1);
+    [...abc].forEach((ch, i) => {
+      const t = tA - i * pitch, s = sOn(B, ...Wn(t, 9.42)), g = Math.max(gy(...Wn(t - 0.4, 9.8)), gy(...Wn(t + 0.4, 9.8)));
+      const top = Math.min(gy(...Wn(t - 0.45, 8.6)), gy(...Wn(t + 0.45, 8.6))) + 1.05, h = Math.min(0.92, top - g - 0.1), col = ch === '!' ? '#2f5f9e' : INKS[(i * 3) % INKS.length];
+      if (ch === '!') { B.plane(s - 0.09, s + 0.09, g + 0.06 + h * 0.3, g + 0.06 + h, 0.06, col); B.plane(s - 0.09, s + 0.09, g + 0.06, g + 0.06 + h * 0.16, 0.06, col); }
+      else K.text(B, s, g + 0.06, ch, { h, col, d: 0.06, bold: 0.25, w: pitch * 0.85 });
     });
-    for (const t of [2, 16]) { const [x, z] = Wn(t, 7.6); K.globeLamp(x, z, { ry: ryN }); }
+    { // the tile panel: a white board of coloured squares with WEST HARTFORD in blue, standing in the bed
+      const t0 = 4.4, t1 = 8.9, s = sOn(B, ...Wn((t0 + t1) / 2, 9.42)), g = Math.max(gy(...Wn(t0, 9.9)), gy(...Wn(t1, 9.9)));
+      B.box(s - (t1 - t0) / 2, s + (t1 - t0) / 2, g - 0.3, g + 1.0, 0.04, 0.24, '#e8e4da');
+      for (let k = 0; k < 9; k++) B.plane(s - 2.0 + k * 0.5, s - 1.72 + k * 0.5, g + 0.62 + (k % 2) * 0.2, g + 0.86 + (k % 2) * 0.2, 0.25, k % 3 ? '#a8323a' : '#3e6d8e');
+      K.text(B, s, g + 0.32, 'WEST HARTFORD', { h: 0.24, col: '#4a78b0', d: 0.26, w: t1 - t0 - 0.5, bold: 0.14 });
+    }
+    // the planting bed at the wall's foot, behind a low stone curb (up to the plaza steps' cheek wall)
+    {
+      const c0 = 4.2, c1 = 27.4, sc = 10.75, n = Math.ceil((c1 - c0) / 2);
+      for (let k = 0; k < n; k++) { const ta = c0 + (c1 - c0) * k / n, tb = c0 + (c1 - c0) * (k + 1) / n, [x, z] = Wn((ta + tb) / 2, sc), y = Math.min(gy(...Wn(ta, sc)), gy(...Wn(tb, sc)));
+        K.box(x, y - 0.25, z, tb - ta + 0.02, 0.6 + (gy(x, z) - y), 0.3, STONE, ryN); }
+      drapeN(c0, c1, 9.45, sc - 0.15, 0.1, MULCH);
+      for (let t = c0 + 1.2; t < c1 - 0.5; t += 1.9) { const [x, z] = Wn(t + ((t * 7) % 1.1) - 0.5, 10.0); shrub(x, z, 0.42 + ((t * 3) % 2) * 0.08, (t | 0) % 2 ? SHRUB : SHRUB2); }
+    }
+    for (const t of [2, 12.5]) { const [x, z] = Wn(t, 7.6); K.globeLamp(x, z, { ry: ryN }); }
   }
   return K.mesh();
 }
@@ -589,7 +654,7 @@ blueBackBarnes.clearTrees = (() => {
   const xz = ([t, s]) => [o[0] + u[0] * t + v[0] * s, o[1] + u[1] * t + v[1] * s];
   return [
     [[0, -8.5], [L, -8.5], [L, 0], [0, 0]].map(xz),                    // patios and the portico
-    [[36.5, 129], [58, 129.2], [67, 131.5], [67, 136], [36.5, 138]],   // the terrace
+    [[36.5, 128.4], [58, 129.6], [71, 131.2], [71, 135.2], [57.8, 133.5], [57, 140], [36.5, 138]], // the terrace, passage and bed
     [[6.5, 184], [13, 184], [14, 200], [7.5, 200]],                    // the planter lawn
     [[78.5, 117.5], [105, 117.5], [105, 132.5], [78.5, 132.5]],        // the plaza tables and the pergola
     [[66.2, 125.6], [75.6, 125.6], [75.6, 130.0], [66.2, 130.0]],      // the steps
